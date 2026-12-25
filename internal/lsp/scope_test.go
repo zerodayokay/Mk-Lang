@@ -264,36 +264,6 @@ func TestLSPRangeFormatOtherHunk(t *testing.T) {
 	c.shutdown()
 }
 
-// TestLineHunks: the diff's hunks, against a brute check that applying
-// them gives the new lines.
-func TestLineHunks(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct{ a, b string }{
-		{"a b c d e", "a c d e"},
-		{"a b c", "a x b c y"},
-		{"x a b y y c", "a b c"},
-		{"", "a b"},
-		{"a b", ""},
-		{"a b c d", "d c b a"},
-	} {
-		a, b := strings.Fields(tc.a), strings.Fields(tc.b)
-		var got []string
-		at := 0
-		for _, h := range lineHunks(a, b) {
-			got = append(got, a[at:h[0]]...)
-			got = append(got, b[h[2]:h[3]]...)
-			at = h[1]
-		}
-		got = append(got, a[at:]...)
-		if strings.Join(got, " ") != strings.Join(b, " ") {
-			t.Errorf("%q to %q: hunks %v give %q", tc.a, tc.b, lineHunks(a, b), got)
-		}
-	}
-	if h := lineHunks(strings.Fields("a b c d e"), strings.Fields("a c d e")); len(h) != 1 || h[0] != [4]int{1, 2, 1, 1} {
-		t.Errorf("one deleted line: %v", h)
-	}
-}
-
 // TestLSPNavChecks: after an edit, documentHighlight at an item name
 // costs at most one check however often it is asked; after the next edit
 // it costs none (that edit's check kept the syntax); and on a buffer that

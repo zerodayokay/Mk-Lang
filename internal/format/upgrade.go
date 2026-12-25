@@ -104,10 +104,7 @@ func settle(path string, raw []byte, rules func(tree) []group) ([]byte, error) {
 					return nil, noParse(err)
 				}
 			}
-			next, err := applyGroups(path, cur, rules(cur))
-			if err != nil {
-				return nil, err
-			}
+			next := applyGroups(path, cur, rules(cur))
 			if next.file == cur.file {
 				break
 			}
@@ -156,55 +153,74 @@ var leftAlone func(path string, g group, err error)
 // that applyGroups applies.
 var applied func(path string, g group)
 
+// rewrites, set by tests, is told of every rewrite that is tried.
+var rewrites func()
+
 // applyGroups applies the groups that do not touch each other; the others
 // come up again in the next round. A group whose result does not parse, or
 // does not mean the same, is left out: `Assert` may stand after `try` and be
 // a foreign habit at the start of a line. It returns t when none applies.
-func applyGroups(path string, t tree, gs []group) (tree, error) {
+func applyGroups(path string, t tree, gs []group) tree {
 	if len(gs) == 0 {
-		return t, nil
+		return t
 	}
-	var taken []edit // sorted, of no two groups that touch
+	taken := make([]bool, len(t.text)+1) // the offsets that edits in use meet
 	var use []group
 	for _, g := range gs {
 		if !touches(taken, g.edits) {
-			taken = append(taken, g.edits...)
-			sortEdits(taken)
+			for _, e := range g.edits {
+				for i := e.start; i <= e.end; i++ {
+					taken[i] = true
+				}
+			}
 			use = append(use, g)
 		}
 	}
-	next, err := rewrite(path, t, use)
+	use, next, err := goodGroups(path, t, use)
 	if err != nil {
-		// One of them is at fault; find it by trying each alone.
-		var good []group
-		for _, g := range use {
-			if _, err := rewrite(path, t, []group{g}); err == nil {
-				good = append(good, g)
-			} else if leftAlone != nil {
-				leftAlone(path, g, err)
-			}
-		}
-		if len(good) == 0 {
-			return t, nil
-		}
-		if next, err = rewrite(path, t, good); err != nil {
-			return tree{}, noParse(err)
-		}
-		use = good
+		return t
 	}
 	if applied != nil {
 		for _, g := range use {
 			applied(path, g)
 		}
 	}
-	return next, nil
+	return next
 }
 
-// touches reports whether an edit of es meets one of taken, which is sorted.
-func touches(taken, es []edit) bool {
+// goodGroups are the groups of gs that can be applied together, and t with
+// them applied; an error when there are none. A fault is found by halves, so
+// one bad group among many costs few parses.
+func goodGroups(path string, t tree, gs []group) ([]group, tree, error) {
+	next, err := rewrite(path, t, gs)
+	if err == nil {
+		return gs, next, nil
+	}
+	if len(gs) == 1 {
+		if leftAlone != nil {
+			leftAlone(path, gs[0], err)
+		}
+		return nil, tree{}, err
+	}
+	a, ta, errA := goodGroups(path, t, gs[:len(gs)/2])
+	b, tb, errB := goodGroups(path, t, gs[len(gs)/2:])
+	switch {
+	case errA != nil:
+		return b, tb, errB
+	case errB != nil:
+		return a, ta, nil
+	}
+	both := slices.Concat(a, b)
+	if next, err := rewrite(path, t, both); err == nil {
+		return both, next, nil
+	}
+	return a, ta, nil // the others come up again in the next round
+}
+
+// touches reports whether an edit of es meets an offset in taken.
+func touches(taken []bool, es []edit) bool {
 	for _, e := range es {
-		i, _ := slices.BinarySearchFunc(taken, e.start, func(x edit, at uint32) int { return int(x.end) - int(at) })
-		if i < len(taken) && taken[i].start <= e.end {
+		if slices.Contains(taken[e.start:e.end+1], true) {
 			return true
 		}
 	}
@@ -223,6 +239,9 @@ func sortEdits(es []edit) {
 
 // rewrite is t with gs applied, parsed and checked against t.
 func rewrite(path string, t tree, gs []group) (tree, error) {
+	if rewrites != nil {
+		rewrites()
+	}
 	var es []edit
 	for _, g := range gs {
 		es = append(es, g.edits...)

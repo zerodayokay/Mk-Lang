@@ -8,7 +8,7 @@
 // How: a part of a condition is plain when it is an expression that binds no
 // name; two plain parts are joined by `&&`, with parentheses around `||`, and
 // a part that binds a name needs the comma. A type test stands alone. A
-// condition that spans lines, holds a brace or a comment, or would make the
+// condition that spans lines, holds a brace, a comment or a bare jump, or would make the
 // joined head pass MaxLineWidth is left as it is.
 
 package format
@@ -84,6 +84,19 @@ func (t tree) braces(c ast.Node) bool {
 		}
 	}
 	return false
+}
+
+// bareJump reports whether c holds an `else return` or the like without
+// braces, after which more tests are hard to see.
+func bareJump(c ast.Node) bool {
+	found := false
+	ast.Inspect(c, func(n ast.Node) bool {
+		if e, ok := n.(*ast.ElseExpr); ok && e.Handler != nil && e.Handler.Bare && len(e.Handler.Stmts) == 1 && isJump(e.Handler.Stmts[0]) {
+			found = true
+		}
+		return n != nil && !found
+	})
+	return found
 }
 
 // conjunct reports whether no test within the operands of x's `&&` binds a
@@ -171,7 +184,7 @@ func (t tree) nestedIfs(x, in *ast.IfStmt, v Version) []edit {
 	}
 	for _, c := range []ast.Node{x.Cond, in.Cond} {
 		sp := c.Span()
-		if !t.oneLine(sp.Start, sp.End) || t.braces(c) {
+		if !t.oneLine(sp.Start, sp.End) || t.braces(c) || bareJump(c) {
 			return nil
 		}
 	}

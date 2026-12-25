@@ -6,7 +6,7 @@
 // written out.
 //
 // How: longForm works from the tree. A try block is its lines with a `try`
-// each. A comma in a condition, a top-level `&&` and an if that is alone in
+// each, but not where a value may be needed, which only a line can give. A comma in a condition, a top-level `&&` and an if that is alone in
 // another's body are all one `&&`, and a test of a condition stands in
 // parentheses exactly when it is an `||` or an else. An else handler that is
 // one jump has no braces, and a field `x: x` is `x`. Comments keep their
@@ -50,10 +50,11 @@ var (
 
 func longForm(t tree) []sigTok {
 	e := &expander{toks: t.file.Tokens, drop: map[int]bool{}, before: map[int][]sigTok{}, after: map[int][]sigTok{}}
+	tails := valueTails(t.file)
 	inspect(t.file, func(n ast.Node) {
 		switch n := n.(type) {
 		case *ast.Block:
-			if n.Try {
+			if n.Try && !tails[n] {
 				e.tryBlock(n)
 			}
 		case *ast.IfStmt:
@@ -78,6 +79,12 @@ func longForm(t tree) []sigTok {
 			out = append(out, sig(t.text, e.toks[i:i+1], nil, nil)...)
 		}
 		out = append(out, e.after[i]...)
+	}
+	// The comment behind a statement may stand before or after its end.
+	for i := 1; i < len(out); i++ {
+		for j := i; j > 0 && isComment(out[j].kind) && out[j-1].kind == ast.TokTerm; j-- {
+			out[j], out[j-1] = out[j-1], out[j]
+		}
 	}
 	return out
 }

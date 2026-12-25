@@ -10,6 +10,7 @@
 package format
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -93,8 +94,8 @@ try B()
 try C() // c
 // after
 D()`, `
-// before
 try {
+    // before
     A() // a
     // between
 
@@ -128,15 +129,53 @@ try A() // a
 // close
 B()`},
 		{"a line joins the block after it", "try A()\ntry { // two\n    B()\n    C()\n}", "try {\n    A()\n    // two\n    B()\n    C()\n}"},
-		{"a line joins the block before it", "try { // two\n    B()\n    C()\n} // end\ntry A() // a\nD()", "try { // two\n    B()\n    C()\n    // end\n    A() // a\n}\nD()"},
+		{"a line joins the block before it", "try { // two\n    B()\n    C()\n} // end\ntry A() // a\nD()", "try { // two\n    B()\n    C() // end\n    A() // a\n}\nD()"},
 		{"two blocks", "try {\n    A()\n    B()\n    C()\n}\n\ntry {\n    D()\n    E()\n    G()\n} // end", "try {\n    A()\n    B()\n    C()\n\n    D()\n    E()\n    G()\n} // end"},
 		{"in a value arm", "x := match y {\n    A {\n        try B()\n        try C()\n        try D()\n        1\n    }\n    _ { 2 }\n}",
 			"x := match y {\n    A {\n        try {\n            B()\n            C()\n            D()\n        }\n        1\n    }\n    _ { 2 }\n}"},
+		{"a comment behind the brace", "try {\n    A()\n} // why\nB()", "try A() // why\nB()"},
+		{"two comments at the end", "try {\n    A() // a\n} // why\nB()", "try A() // a\n// why\nB()"},
+		{"a comment of the block", "// all\ntry A()\ntry B() // b\ntry C()", "// all\ntry {\n    A()\n    B() // b\n    C()\n}"},
+		{"a comment per line", "D()\n// one\n// more\ntry A()\n// two\ntry B()\ntry C()", "D()\ntry {\n    // one\n    // more\n    A()\n    // two\n    B()\n    C()\n}"},
+		{"a comment of the part", "// part\n\n// one\ntry A()\n// two\ntry B()\ntry C()", "// part\n\ntry {\n    // one\n    A()\n    // two\n    B()\n    C()\n}"},
+		{"a comment per line, one in a block", "// one\ntry A()\ntry {\n    B()\n    // two\n    C()\n}", "try {\n    // one\n    A()\n    B()\n    // two\n    C()\n}"},
+		{"a comment behind the line before", "D() // d\ntry A()\n// two\ntry B()\ntry C()", "D() // d\ntry {\n    A()\n    // two\n    B()\n    C()\n}"},
 		{"try scope", "try A()\ntry scope s := B() {\n    C()\n}\ntry D()\ntry E()", ""},
 	})
 	runUp(t, V014, []upCase{
 		{"0.14 has no block", "try A()\ntry B()\ntry C()", ""},
 		{"a short block goes", "try A()\ntry { B() }\ntry C()", "try A()\ntry B()\ntry C()"},
+	})
+}
+
+// TestUpgradeTryValues: a line that may be the value of its block is taken
+// into no try block, and none is taken apart.
+func TestUpgradeTryValues(t *testing.T) {
+	const lines = "    try A()\n    try B()\n    try C()\n"
+	const four = "    try A()\n    try B()\n    try C()\n    try D()\n"
+	const fourUp = "    try {\n        A()\n        B()\n        C()\n    }\n    try D()\n"
+	const block = "    try {\n        A()\n        B()\n        C()\n    }\n"
+	runUp(t, V016, []upCase{
+		{"else handler", "x := A() else {\n" + lines + "}", ""},
+		{"else handler, four", "x := A() else {\n" + four + "}", "x := A() else {\n" + fourUp + "}"},
+		{"a block and the value", "x := A() else {\n" + fourUp + "}", ""},
+		{"returned", "return A() else {\n" + lines + "}", ""},
+		{"dropped", "_ = A() else {\n" + lines + "}", ""},
+		{"in parentheses", "(A() else {\n" + lines + "})", ""},
+		{"a statement", "A() else {\n" + lines + "}", "A() else {\n" + block + "}"},
+		{"if", "x := if a {\n" + lines + "} else {\n" + lines + "}", ""},
+		{"else if", "x := if a {\n    1\n} else if b {\n" + lines + "} else {\n    2\n}", ""},
+		{"match", "x = match a {\n    1 {\n        try A()\n        try B()\n        try C()\n    }\n    _ { 2 }\n}", ""},
+		{"an if at the end of an arm", "x := if a {\n    if b {\n        try A()\n        try B()\n        try C()\n    } else {\n        2\n    }\n} else {\n    1\n}", ""},
+		{"an else at the end of an arm", "x := if a {\n    D() else {\n        try A()\n        try B()\n        try C()\n    }\n} else {\n    1\n}", ""},
+		{"an if before the end of an arm", "x := if a {\n    if b {\n        try A()\n        try B()\n        try C()\n    } else {\n        D()\n    }\n    2\n} else {\n    1\n}",
+			"x := if a {\n    if b {\n        try {\n            A()\n            B()\n            C()\n        }\n    } else {\n        D()\n    }\n    2\n} else {\n    1\n}"},
+		{"statements", "if a {\n" + lines + "} else if b {\n" + lines + "} else {\n" + lines + "}", "if a {\n" + block + "} else if b {\n" + block + "} else {\n" + block + "}"},
+		{"an assignment at the end", "x := A() else {\n    try A()\n    try B()\n    x = try C()\n}", "x := A() else {\n    try {\n        A()\n        B()\n        x = C()\n    }\n}"},
+		{"a body in a value", "x := if a {\n    F(fn(): E!void {\n        try A()\n        try B()\n        try C()\n    })\n} else {\n    1\n}",
+			"x := if a {\n    F(fn(): E!void {\n        try {\n            A()\n            B()\n            C()\n        }\n    })\n} else {\n    1\n}"},
+		{"a short block as the value", "x := A() else {\n    try {\n        B()\n    }\n}", ""},
+		{"a block as the value", "x := A() else {\n    try B()\n    try C()\n" + block + "}", ""},
 	})
 }
 
@@ -177,6 +216,9 @@ func TestUpgradeConditions(t *testing.T) {
 		{"a comma beside a binding test", "if a, e is .X(n), n > 3 {\n    C()\n}", ""},
 		{"a comma with a comment", "if a, // why\n    b {\n    C()\n}", ""},
 		{"a loop", "for a {\n    if b {\n        C()\n    }\n}", ""},
+		{"a jump in the outer condition", "if A() else return {\n    if b {\n        C()\n    }\n}", ""},
+		{"a jump in the inner condition", "if b {\n    if x := A(1, B() else return) {\n        C()\n    }\n}", ""},
+		{"a jump that loses its braces", "if A() else { return } {\n    if b {\n        C()\n    }\n}", "if A() else return {\n    if b {\n        C()\n    }\n}"},
 	})
 	runUp(t, V014, []upCase{
 		{"an older package keeps its nested ifs", "if a {\n    if b {\n        C()\n    }\n}", ""},
@@ -262,8 +304,12 @@ func TestUpgradeShortForms(t *testing.T) {
 		{"on lines", "x := A() else {\n    fail Bad\n}", "x := A() else fail Bad"},
 		{"jumps", "for {\n    A() else { continue }\n    B() else {\n        break\n    }\n}", "for {\n    A() else continue\n    B() else break\n}"},
 		{"in an argument", "A(B() else { return }, c)", "A(B() else return, c)"},
-		{"in a head", "for {\n    for x := A() else { break } {\n        B()\n    }\n}", "for {\n    for x := A() else break {\n        B()\n    }\n}"},
-		{"nested", "x := A() else { return B() else { return } }", "x := A() else return B() else return"},
+		{"in the head of an if", "if x := A() else { return } {\n    B()\n}", "if x := A() else return {\n    B()\n}"},
+		{"in the head of a for", "for {\n    for x := A() else { break } {\n        B() else { break }\n    }\n}", "for {\n    for x := A() else { break } {\n        B() else break\n    }\n}"},
+		{"in the head of a for in", "for i in A() else { return }..9 {\n    B()\n}", ""},
+		{"a jump with an else", "x := A() else { return B() else { 5 } }", ""},
+		{"a jump with a jump", "x := A() else { return B() else { return } }", "x := A() else { return B() else return }"},
+		{"a jump with a value if", "x := A() else { return if a { 1 } else { 2 } }", ""},
 		{"a comment behind it", "x := A() else { return } // why", "x := A() else return // why"},
 		{"a comment inside", "x := A() else {\n    return // why\n}", ""},
 		{"a comment before", "x := A() else {\n    // why\n    return\n}", ""},
@@ -281,6 +327,7 @@ func TestVariantSpaces(t *testing.T) {
 	runUp(t, V016, []upCase{
 		{"after operators and keywords", "if a == .Red || b != .Blue && c is .Green(g: 1) {\n    d = .Red\n}\nreturn .Red", ""},
 		{"in brackets", "A(.Red, x: .Blue(1), y: [.Red, .Blue])\nx := if a { .Red } else { .Blue }", ""},
+		{"open ranges", "a = x is 3.. && c || x is ..5 && !(x is 1..) || x is 2.. || d\nb = x is 3.. | ..0 && c\ne = x is 1..2 && y[1..] == z[..2]", ""},
 		{"array patterns", "for [a, b] in xs {\n    C()\n}\nfor i, [a, b] in xs {\n    C()\n}\nx := [1, 2] is y", ""},
 	})
 }
@@ -323,6 +370,8 @@ func TestGuardSeesEveryChange(t *testing.T) {
 		{"A() // a", "A()"},
 		{"x := P(a: b)", "x := P(b)"},
 		{"x := A() else { return }", "x := A() else fail"},
+		{"x := A() else { try B() }", "x := A() else { try { B() } }"},
+		{"x := if a { try B() } else { 1 }", "x := if a { try { B() } } else { 1 }"},
 	}
 	for _, c := range differ {
 		if strings.HasSuffix(c[1], "fail") {
@@ -330,6 +379,43 @@ func TestGuardSeesEveryChange(t *testing.T) {
 		}
 		if sameLongForm(parse(c[0]), parse(c[1])) == nil {
 			t.Errorf("%q passes for %q", c[1], c[0])
+		}
+	}
+}
+
+// TestOneBadRewrite: a rewrite that cannot be made does not make the formatter
+// parse the file once for each of the others.
+func TestOneBadRewrite(t *testing.T) {
+	const good = 256
+	src := "F() {\n" + strings.Repeat("    x := P(a: a)\n", good) + "}\n"
+	tr, err := parseText("a.mk", src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gs := shorthands(tr)
+	at := uint32(strings.Index(src, "x"))
+	bad := group{"bad", []edit{{at, at + 1, "y"}}}
+	gs = append(gs[:100:100], append([]group{bad}, gs[100:]...)...)
+	parses := 0
+	rewrites = func() { parses++ }
+	defer func() { rewrites = nil }()
+	next := applyGroups("a.mk", tr, gs)
+	if want := strings.ReplaceAll(src, "a: a", "a"); next.text != want {
+		t.Errorf("the good rewrites are not made:\n%s", next.text)
+	}
+	if parses > 40 {
+		t.Errorf("%d rewrites tried for one bad among %d", parses, good)
+	}
+}
+
+// TestDotLine: a line of a try block that starts with a dot is the file's
+// syntax error, on one line too.
+func TestDotLine(t *testing.T) {
+	for _, src := range []string{"F() {\n    try { .A() }\n}\n", "F() {\n    try {\n        .A()\n    }\n}\n", "F() {\n    try { .A().B() }\n}\n"} {
+		_, err := Source("a.mk", []byte(src))
+		var se *SyntaxError
+		if !errors.As(err, &se) {
+			t.Errorf("%q: %v", src, err)
 		}
 	}
 }

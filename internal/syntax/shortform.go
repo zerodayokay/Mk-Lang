@@ -54,6 +54,11 @@ func (p *parser) tryLine(s ast.Stmt) {
 	case *ast.BadStmt:
 		return // reported already
 	case *ast.ExprStmt:
+		if p.text[x.Sp.Start] == '.' {
+			// `try { .A() }`; on a line of its own primary reports the dot.
+			p.syntaxErr(s.Span(), "a line cannot start with a dot")
+			return
+		}
 		at = &x.X
 	case *ast.DiscardStmt:
 		at = &x.Value
