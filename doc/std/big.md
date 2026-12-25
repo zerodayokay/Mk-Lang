@@ -100,10 +100,10 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
         n := try big.FromI64(sys.arena, i64(i))
         f = try f.Mul(sys.arena, &n) // each step writes a new value in sys.arena
     }
-    try sys.Print("30! = {f}\n", (f: &f)) // Format writes decimal
+    try sys.Print("30! = {f}\n") // Format writes decimal
     try sys.Print("bits: {b}\n", (b: f.BitLen()))
     hex := try f.Text(sys.arena, 16)
-    try sys.Print("hex:  {hex}\n", (hex))
+    try sys.Print("hex:  {hex}\n")
     try sys.Print("fits in i64: {fits}\n", (fits: f.ToI64().IsSome()))
 }
 ```
@@ -130,19 +130,21 @@ Show(sys: &System, s: str, base: int): OutOfMemory|WriteError!void {
             OutOfMemory { fail OutOfMemory }
             _ { "other" } // big.Error is open
         }
-        try sys.Print("{s}: {why}\n", (s, why))
+        try sys.Print("{s}: {why}\n")
         return
     }
-    try sys.Print("{s} = {x}\n", (s, x: &x))
+    try sys.Print("{s} = {x}\n")
 }
 
 export Main(sys: &System): OutOfMemory|WriteError!void {
-    try Show(sys, "-ff", 16)
-    try Show(sys, "1010", 2)
-    try Show(sys, "0x10", 16)  // no prefix allowed
-    try Show(sys, "12 34", 10) // no spaces either
-    try Show(sys, "1234567890123456789012345678901234567890", 10)
-    try Show(sys, "12345678901234567890123456789012345678901", 10)
+    try {
+        Show(sys, "-ff", 16)
+        Show(sys, "1010", 2)
+        Show(sys, "0x10", 16)  // no prefix allowed
+        Show(sys, "12 34", 10) // no spaces either
+        Show(sys, "1234567890123456789012345678901234567890", 10)
+        Show(sys, "12345678901234567890123456789012345678901", 10)
+    }
 }
 ```
 
@@ -170,25 +172,23 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     y := try big.FromI64(a, 3)
     (q, r) := try x.DivMod(a, &y) // truncates toward zero, as / and % do
     m := try x.Mod(a, &y)         // Euclidean: never negative
-    try sys.Print("-7 divmod 3 = {q}, {r}; -7 mod 3 = {m}\n", (q: &q, r: &r, m: &m))
+    try sys.Print("-7 divmod 3 = {q}, {r}; -7 mod 3 = {m}\n")
 
     one := try big.FromI64(a, 1)
     p := try (try one.Shl(a, 127)).Sub(a, &one) // 2^127 - 1, a prime
     base := try big.FromI64(a, 5)
     pm1 := try p.Sub(a, &one)
     fermat := try base.ModPow(a, &pm1, &p) // 5^(p-1) mod p is 1 for a prime p
-    try sys.Print("5^(p-1) mod p = {v}\n", (v: &fermat))
+    try sys.Print("5^(p-1) mod p = {fermat}\n")
 
     g := try (try big.FromI64(a, 84)).Gcd(a, &(try big.FromI64(a, 36)))
-    try sys.Print("gcd(84, 36) = {g}\n", (g: &g))
+    try sys.Print("gcd(84, 36) = {g}\n")
     seven := try big.FromI64(a, 7)
-    inv := try seven.ModInverse(a, &p) else {
-        return
-    }
+    inv := try seven.ModInverse(a, &p) else return
     check := try (try seven.Mul(a, &inv)).Mod(a, &p)
-    try sys.Print("7 * 7^-1 mod p = {c}\n", (c: &check))
+    try sys.Print("7 * 7^-1 mod p = {check}\n")
     s := try p.Sqrt(a)
-    try sys.Print("floor(sqrt(p)) = {s}\n", (s: &s))
+    try sys.Print("floor(sqrt(p)) = {s}\n")
 }
 ```
 
@@ -226,7 +226,7 @@ Fib(a: &Arena, n: int): OutOfMemory!big.Int from a {
 
 export Main(sys: &System): OutOfMemory|WriteError!void {
     f := try Fib(sys.arena, 200)
-    try sys.Print("fib(200) = {f}\n", (f: &f))
+    try sys.Print("fib(200) = {f}\n")
     try sys.Print("{w} words\n", (w: f.Words().Len()))
 }
 ```

@@ -390,16 +390,14 @@ Item(c: &Shop, a: &Arena, io: Io, req: &http.Request, res: mut http.Response): h
         fail http.Status(code: 400) // not a number
     }
     var w := res.Writer()
-    try Print(mut w, "{shop}: item {id}\n", (shop: c.name, id))
+    try Print(mut w, "{c.name}: item {id}\n")
 }
 
 Files(c: &Shop, a: &Arena, io: Io, req: &http.Request, res: mut http.Response): http.Error!void {
-    path := req.Param("path") else {
-        fail http.Status(code: 404)
-    }
+    path := req.Param("path") else fail http.Status(code: 404)
     try res.Header("Content-Type", "text/plain")
     var w := res.Writer()
-    try Print(mut w, "file {path}\n", (path))
+    try Print(mut w, "file {path}\n")
 }
 
 const Routes: []http.Route[Shop] = [
@@ -420,15 +418,17 @@ Answer(sys: &System, shop: &Shop, raw: str): http.Error!void {
     }
     var out := sys.Stdout()
     try res.Send(sys.io, mut out)
-    try sys.Print("\n", ())
+    try sys.Print("\n")
 }
 
 export Main(sys: &System): http.Error!void {
     shop := Shop(name: "corner shop")
-    try Answer(sys, &shop, "GET /items/42 HTTP/1.1\r\nHost: shop\r\n\r\n")
-    try Answer(sys, &shop, "GET /files/docs/a.txt HTTP/1.1\r\nHost: shop\r\n\r\n")
-    try Answer(sys, &shop, "POST /items/42 HTTP/1.1\r\nHost: shop\r\nContent-Length: 0\r\n\r\n")
-    try Answer(sys, &shop, "GET /files/../secret HTTP/1.1\r\nHost: shop\r\n\r\n")
+    try {
+        Answer(sys, &shop, "GET /items/42 HTTP/1.1\r\nHost: shop\r\n\r\n")
+        Answer(sys, &shop, "GET /files/docs/a.txt HTTP/1.1\r\nHost: shop\r\n\r\n")
+        Answer(sys, &shop, "POST /items/42 HTTP/1.1\r\nHost: shop\r\nContent-Length: 0\r\n\r\n")
+        Answer(sys, &shop, "GET /files/../secret HTTP/1.1\r\nHost: shop\r\n\r\n")
+    }
 }
 ```
 
@@ -481,11 +481,7 @@ Hello(
 ): http.Error!void {
     agent := req.Header("user-agent") else { "nobody" } // names ignore case
     var w := res.Writer()
-    try Print(
-        mut w,
-        "{word}, {agent}: {path} with {query}\n",
-        (word: c.word, agent, path: req.path, query: req.query),
-    )
+    try Print(mut w, "{c.word}, {agent}: {req.path} with {req.query}\n")
 }
 
 // Server serves l until its scope is cancelled.
@@ -515,7 +511,7 @@ export Main(sys: &System): http.Error|url.Error|Utf8Error|WriteError!void {
         reply := try Get(&c, sys.arena, sys.io, link)
         s.Cancel()                       // stop the server; the scope waits for its task
         body := try str.From(reply.body) // the body is bytes
-        try sys.Print("{status}\n{body}", (status: reply.status, body))
+        try sys.Print("{reply.status}\n{body}")
     }
 }
 ```
@@ -555,7 +551,7 @@ Count(
 ): http.Error!void {
     for i in 1..c.n + 1 {
         var w := res.Writer()
-        try Print(mut w, "line {i}\n", (i))
+        try Print(mut w, "line {i}\n")
         try res.Flush(io, link) // w's loan of res has ended here
     }
 }

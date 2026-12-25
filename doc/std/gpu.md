@@ -215,10 +215,10 @@ Record(
     group: &gpu.BindGroup,
 ) {
     colors := [gpu.ColorAttachment(
-        target: target,
+        target,
         resolve: none,
-        load: gpu.Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
-        store: gpu.Store.Store,
+        load: .Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
+        store: .Store,
     )]
     desc := gpu.PassDesc(colors: colors[..], depth: none, label: "triangle")
     var pass := enc.RenderPass(&desc)
@@ -334,7 +334,7 @@ RunScale(a: &Arena, io: Io, dev: mut gpu.Device, input: []f32): gpu.Error![]f32 
     cp.End()
     try enc.Submit()
 
-    out := a.Slice[f32](input.Len()) else { fail OutOfMemory }
+    out := a.Slice[f32](input.Len()) else fail OutOfMemory
     try dev.ReadTyped(io, &out_buf, 0, out)
     return out[..]
 }
@@ -381,8 +381,8 @@ MakeTriPipeline(io: Io, dev: mut gpu.Device): gpu.Error!gpu.RenderPipeline {
     layout := try dev.NewPipelineLayout(no_groups[..], int(vs_compiled.immediate_size), "tri_pl")
     defer layout.Close(dev)
 
-    vbufs := [gpu.VertexLayoutOf[VertexIn](gpu.StepMode.Vertex)]
-    targets := [gpu.ColorOf(gpu.TextureFormat.Rgba8Unorm)]
+    vbufs := [gpu.VertexLayoutOf[VertexIn](.Vertex)]
+    targets := [gpu.ColorOf(.Rgba8Unorm)]
     var pd := gpu.DefaultRenderPipeline
     pd.vertex_layouts = vbufs[..]
     pd.targets = targets[..]
@@ -439,7 +439,7 @@ Triangle(
     var td := gpu.DefaultTextureDesc
     td.width = Size
     td.height = Size
-    td.format = gpu.TextureFormat.Rgba8Unorm
+    td.format = .Rgba8Unorm
     td.usage.render_target = true
     td.usage.copy_src = true
     tex := try dev.NewTexture(td)
@@ -450,11 +450,11 @@ Triangle(
     var no_groups: [0]&gpu.BindGroupLayout = []
     layout := try dev.NewPipelineLayout(no_groups[..], 0, "triangle")
     defer layout.Close(dev)
-    vs := try dev.NewShader(vs_code, gpu.Stage.Vertex, "VsMain", "triangle vs")
+    vs := try dev.NewShader(vs_code, .Vertex, "VsMain", "triangle vs")
     defer vs.Close(dev)
-    ps := try dev.NewShader(ps_code, gpu.Stage.Fragment, "PsMain", "triangle ps")
+    ps := try dev.NewShader(ps_code, .Fragment, "PsMain", "triangle ps")
     defer ps.Close(dev)
-    targets := [gpu.ColorOf(gpu.TextureFormat.Rgba8Unorm)]
+    targets := [gpu.ColorOf(.Rgba8Unorm)]
     var pd := gpu.DefaultRenderPipeline
     pd.targets = targets[..]
     pipe := try dev.NewRenderPipeline(io, &layout, &vs, some(&ps), pd)
@@ -465,8 +465,8 @@ Triangle(
     colors := [gpu.ColorAttachment(
         target: &target,
         resolve: none,
-        load: gpu.Load.Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
-        store: gpu.Store.Store,
+        load: .Clear(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
+        store: .Store,
     )]
     desc := gpu.PassDesc(colors: colors[..], depth: none, label: "triangle")
     var pass := enc.RenderPass(&desc)
@@ -474,14 +474,14 @@ Triangle(
     pass.Draw(3, 1, 0, 0)
     pass.End()
     try enc.Submit()
-    region := gpu.TextureRegion(texture: &tex, mip: 0, layer: 0, x: 0, y: 0, aspect: gpu.Aspect.All)
+    region := gpu.TextureRegion(texture: &tex, mip: 0, layer: 0, x: 0, y: 0, aspect: .All)
     return try dev.ReadTexture(a, io, region, gpu.Extent(width: Size, height: Size, layers: 1))
 }
 
 // Run opens WARP, so it runs on any Windows machine, GPU or not.
 Run(sys: &System, vs: gpu.ShaderCode, ps: gpu.ShaderCode): gpu.Error!int {
     var o := gpu.DefaultDeviceOptions
-    o.backend = gpu.Backend.D3d12
+    o.backend = .D3d12
     o.software = true
     var dev := try gpu.Open(sys.heap, sys.io, o)
     onerr dev.Abandon(sys.io)
@@ -524,7 +524,7 @@ Double(
     entries := [gpu.LayoutEntry(
         binding: 0,
         visibility: vis,
-        kind: gpu.BindingKind.Storage(read_only: false, min_size: 4, stride: 4),
+        kind: .Storage(read_only: false, min_size: 4, stride: 4),
     )]
     bgl := try dev.NewBindGroupLayout(entries[..], "data")
     defer bgl.Close(dev)
@@ -533,11 +533,11 @@ Double(
     defer layout.Close(dev)
     binds := [gpu.BindEntry(
         binding: 0,
-        bound: gpu.Bound.Buffer(b: &buf, offset: 0, size: input.Len()),
+        bound: .Buffer(b: &buf, offset: 0, size: input.Len()),
     )]
     group := try dev.NewBindGroup(&bgl, binds[..], "data")
     defer group.Close(dev)
-    cs := try dev.NewShader(cs_code, gpu.Stage.Compute, "CsMain", "double")
+    cs := try dev.NewShader(cs_code, .Compute, "CsMain", "double")
     defer cs.Close(dev)
     pipe := try dev.NewComputePipeline(io, &layout, &cs, "double")
     defer pipe.Close(dev)
@@ -555,7 +555,7 @@ Double(
 
     m := try dev.MapRead(io, &rb, 0, input.Len())
     defer m.Unmap()
-    out := a.Slice[u8](input.Len()) else { fail OutOfMemory }
+    out := a.Slice[u8](input.Len()) else fail OutOfMemory
     out.CopyFrom(m.Bytes())
     return out[..]
 }
@@ -691,9 +691,7 @@ Show(
     var shown: u64 = 0
     for _ in 0..frames {
         picture := (try reader.Latest(dev)) else continue
-        if picture.number == shown {
-            continue
-        }
+        if picture.number == shown { continue }
         // Draw with reader.Buffer(picture.index) here.
         shown = picture.number
     }
@@ -719,8 +717,8 @@ Clear(io: Io, dev: mut gpu.Device, sc: mut gpu.Swapchain, win: &window.Window): 
             colors := [gpu.ColorAttachment(
                 target: frame.View(),
                 resolve: none,
-                load: gpu.Load.Clear(r: 0.1, g: 0.2, b: 0.3, a: 1.0),
-                store: gpu.Store.Store,
+                load: .Clear(r: 0.1, g: 0.2, b: 0.3, a: 1.0),
+                store: .Store,
             )]
             desc := gpu.PassDesc(colors: colors[..], depth: none, label: "clear")
             var pass := enc.RenderPass(&desc)
@@ -739,17 +737,14 @@ Clear(io: Io, dev: mut gpu.Device, sc: mut gpu.Swapchain, win: &window.Window): 
 }
 
 Run(sys: &System, dev: mut gpu.Device, win: mut window.Window): gpu.Error!void {
-    var sc := try dev.NewSwapchain(sys.io, &*win, gpu.DefaultSwapchainOptions)
+    var sc := try dev.NewSwapchain(sys.io, &win, gpu.DefaultSwapchainOptions)
     defer sc.Close(sys.io, dev)
     for !win.CloseRequested() {
         for ev := win.Poll() {
-            match ev.kind {
-                .Resized(width, height) { try dev.Resize(sys.io, mut sc, width, height) }
-                _ {}
-            }
+            if ev.kind is .Resized(width, height) { try dev.Resize(sys.io, mut sc, width, height) }
         }
-        if !try Clear(sys.io, dev, mut sc, &*win) {
-            win.Wait(sys.io) else { return }
+        if !try Clear(sys.io, dev, mut sc, &win) {
+            win.Wait(sys.io) else return
         }
     }
 }
@@ -1171,10 +1166,7 @@ Variants:
 ### `BlendOver`
 
 ```
-export const BlendOver: Blend = Blend(
-    color: BlendComponent(src: BlendFactor.One, dst: BlendFactor.OneMinusSrcAlpha, op: BlendOp.Add),
-    alpha: BlendComponent(src: BlendFactor.One, dst: BlendFactor.OneMinusSrcAlpha, op: BlendOp.Add),
-)
+export const BlendOver: Blend
 ```
 
 Premultiplied-alpha "over".
@@ -4197,7 +4189,14 @@ export gpu Mat4f.MulVec(self, v: Vec4f): Vec4f
 ### `Mat4f.OrthoRhZo`
 
 ```
-export gpu Mat4f.OrthoRhZo(left: f32, right: f32, bottom: f32, top: f32, near: f32, far: f32): Mat4f
+export gpu Mat4f.OrthoRhZo(
+    left: f32,
+    right: f32,
+    bottom: f32,
+    top: f32,
+    near: f32,
+    far: f32,
+): Mat4f
 ```
 
 Right-handed orthographic projection mapping [near, far] to clip depth [0, 1].
@@ -9064,7 +9063,13 @@ export gpu Workgroup[T].AtomicCompareExchangeAt[E: Plain](mut self, idx: u32, cm
 ### `Workgroup.AtomicCompareExchangeAt2`
 
 ```
-export gpu Workgroup[T].AtomicCompareExchangeAt2[E: Plain](mut self, i: u32, j: u32, cmp: E, val: E): E
+export gpu Workgroup[T].AtomicCompareExchangeAt2[E: Plain](
+    mut self,
+    i: u32,
+    j: u32,
+    cmp: E,
+    val: E,
+): E
 ```
 
 - Flows: The result borrows from cmp and val.

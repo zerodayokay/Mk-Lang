@@ -80,9 +80,7 @@ import std.sync
 
 Forget(io: Io, s: &sync.Semaphore, early: bool): Canceled!void {
     p := try s.AcquirePermit(io, 2) // <- E0402
-    if early {
-        return
-    }
+    if early { return }
     p.Release()
 }
 
@@ -260,7 +258,7 @@ export Main(sys: &System): Canceled|WriteError!void {
     r := try Current.LockRead(sys.io)
     c := *r.Ref() // Config is plain: copy it out, then unlock
     r.Unlock()
-    try sys.Print("version {v}: limit {l}\n", (v: c.version, l: c.limit))
+    try sys.Print("version {c.version}: limit {c.limit}\n")
     total := sum.Load()
     try sys.Print(
         "each read saw 10 or 20: {ok}\n",
@@ -382,12 +380,8 @@ import std.sync
 
 Worker(io: Io, results: &Chan[int], logs: &Chan[str], quit: &Chan[int]) {
     for i in 1..4 {
-        results.Send(io, i * 10) else {
-            return
-        }
-        logs.Send(io, "step") else {
-            return
-        }
+        results.Send(io, i * 10) else return
+        logs.Send(io, "step") else return
     }
     quit.Close() // a closed channel stays ready, so every later Select sees it
 }
@@ -417,7 +411,7 @@ export Main(sys: &System): OutOfMemory|Canceled|Closed|WriteError!void {
     results.Free(a)
     logs.Free(a)
     quit.Free(a)
-    try sys.Print("sum {sum} after {steps} steps\n", (sum, steps))
+    try sys.Print("sum {sum} after {steps} steps\n")
 }
 ```
 
@@ -447,18 +441,14 @@ WaitFor(io: Io, b: &Box, n: int): Canceled!int {
         g := try b.ready.Lock(io)
         have := *g.Ref()
         g.Unlock()
-        if have >= n {
-            return have
-        }
+        if have >= n { return have }
         try b.changed.Wait(io) // a NotifyOne since the check is not lost
     }
 }
 
 Producer(io: Io, b: &Box) {
     for _ in 0..5 {
-        var g := b.ready.Lock(io) else {
-            return
-        }
+        var g := b.ready.Lock(io) else return
         *g.Mut() += 1 // change the condition under the lock
         g.Unlock()
         b.changed.NotifyOne() // then notify: takes no Io
@@ -476,7 +466,7 @@ export Main(sys: &System): Canceled|WriteError!void {
     g := try b.ready.Lock(sys.io)
     total := *g.Ref()
     g.Unlock()
-    try sys.Print("ready in the end: {total}\n", (total))
+    try sys.Print("ready in the end: {total}\n")
 }
 ```
 

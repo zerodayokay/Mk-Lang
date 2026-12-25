@@ -16,7 +16,7 @@ import std.decimal
 
 Cents(s: str): decimal.Syntax|decimal.InvalidScale|decimal.Overflow|decimal.Inexact!i64 {
     value := try decimal.Parse(s)
-    cents := try value.Rescale(2, decimal.Rounding.Exact)
+    cents := try value.Rescale(2, .Exact)
     return cents.Coefficient()
 }
 ```

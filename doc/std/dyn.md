@@ -181,7 +181,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
         try sys.Print("{name}: {area}\n", (name: s.Name(), area: s.Area()))
         total += s.Area()
     }
-    try sys.Print("total: {total}\n", (total))
+    try sys.Print("total: {total}\n")
 }
 ```
 
@@ -241,7 +241,7 @@ export Main(sys: &System): WriteError!void {
     s0_copy := s0 // shared handles copy cleanly
     shapes := [s0_copy, ShapeDynShared.Of(&r)]
     // sq can still be read while the shared handles are live
-    try sys.Print("side={side} area={total}\n", (side: sq.side, total: SumArea(shapes[..])))
+    try sys.Print("side={sq.side} area={total}\n", (total: SumArea(shapes[..])))
     _ = s0.Name()
 }
 ```
@@ -278,10 +278,7 @@ struct Small {
 
 impl Sink for Small {
     Put(mut self, x: int): Full!void {
-        _ = x
-        if self.n == 2 {
-            fail Full
-        }
+        if self.n == 2 { fail Full }
         self.n += 1
     }
     Count(&self): int { return self.n }
@@ -303,14 +300,14 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     for i in 0..2 {
         var ok := true
         Fill(mut sinks[i]) else { ok = false }
-        try sys.Print("sink {i}: {n} taken, full: {full}\n", (i, n: sinks[i].Count(), full: !ok))
+        try sys.Print("sink {i}: {n} taken, full: {full}\n", (n: sinks[i].Count(), full: !ok))
     }
     try sys.Print(
         "first is Keep: {a}, is Small: {b}\n",
         (a: sinks[0].obj.Is[Keep](), b: sinks[0].obj.Is[Small]()),
     )
     // sinks holds k's loan until its last use above, so k is free again here
-    try sys.Print("sum: {sum}\n", (sum: k.sum))
+    try sys.Print("sum: {k.sum}\n")
 }
 ```
 

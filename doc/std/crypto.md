@@ -169,10 +169,8 @@ export Main(sys: &System): Canceled|crypto.Error|WriteError!void {
 
     var opened: [14]u8 = [0; 14] // sealed.Len() - 16
     try crypto.ChaCha20Poly1305.Open(&key, &nonce, aad, sealed[..], mut opened[..])
-    text := str.From(opened[..]) else {
-        return
-    }
-    try sys.Print("opened: {text}\n", (text))
+    text := str.From(opened[..]) else return
+    try sys.Print("opened: {text}\n")
 
     sealed[3] = sealed[3] ^ 1 // one flipped bit
     crypto.ChaCha20Poly1305.Open(&key, &nonce, aad, sealed[..], mut opened[..]) else e {
@@ -246,7 +244,7 @@ import std.crypto
 
 // Derive turns an X25519 shared secret into a 32-byte session key.
 Derive(shared: &[32]u8): crypto.Error![32]u8 {
-    var prk := crypto.HkdfExtract("example salt".AsBytes(), shared[..], crypto.HashKind.Sha256)
+    var prk := crypto.HkdfExtract("example salt".AsBytes(), shared[..], .Sha256)
     defer prk.Wipe()
     var key: [32]u8 = [0; 32]
     try crypto.HkdfExpand(&prk, "session key v1".AsBytes(), mut key[..]) // one info per key
@@ -327,7 +325,7 @@ export Main(sys: &System): Canceled|crypto.BadLength|crypto.BadCost|OutOfMemory|
         "".AsBytes(),
         tag[..],
     )
-    try sys.Print("right password: {good}\nwrong password: {bad}\n", (good, bad))
+    try sys.Print("right password: {good}\nwrong password: {bad}\n")
 }
 ```
 
@@ -347,33 +345,21 @@ import std.crypto
 import std.hash
 
 export Main(sys: &System): Canceled|crypto.Error|WriteError!void {
-    var secret := try crypto.EcSecret.Generate(sys.io, crypto.Curve.P256)
+    var secret := try crypto.EcSecret.Generate(sys.io, .P256)
     defer secret.Wipe()
     var public: [65]u8 = [0; 65]
     n := try secret.Public(mut public[..]) // 65 bytes: 0x04, x, y
-    try sys.Print("public key: {n} bytes\n", (n))
+    try sys.Print("public key: {n} bytes\n")
 
     digest := hash.Sha256("invoice 42".AsBytes()) // sign the hash, not the message
     var sig: [72]u8 = [0; 72]                     // a Der signature is at most 72 bytes
-    m := try crypto.EcdsaSign(&secret, digest[..], crypto.SigFormat.Der, mut sig[..])
-    ok := crypto.EcdsaVerify(
-        public[..],
-        crypto.Curve.P256,
-        digest[..],
-        crypto.SigFormat.Der,
-        sig[..m],
-    )
-    try sys.Print("signature verifies: {ok}\n", (ok))
+    m := try crypto.EcdsaSign(&secret, digest[..], .Der, mut sig[..])
+    ok := crypto.EcdsaVerify(public[..], .P256, digest[..], .Der, sig[..m])
+    try sys.Print("signature verifies: {ok}\n")
 
     other := hash.Sha256("invoice 43".AsBytes())
-    bad := crypto.EcdsaVerify(
-        public[..],
-        crypto.Curve.P256,
-        other[..],
-        crypto.SigFormat.Der,
-        sig[..m],
-    )
-    try sys.Print("other digest: {bad}\n", (bad))
+    bad := crypto.EcdsaVerify(public[..], .P256, other[..], .Der, sig[..m])
+    try sys.Print("other digest: {bad}\n")
 }
 ```
 

@@ -75,7 +75,7 @@ export Main(sys: &System): image.Error!void {
         255, 0, 0, 255, 0, 255, 0, 255,
         0, 0, 255, 255, 255, 255, 255, 255,
     ]
-    img := image.Image(width: 2, height: 2, pixels: image.Pixels.Rgba8, data: pixels[..])
+    img := image.Image(width: 2, height: 2, pixels: .Rgba8, data: pixels[..])
     png := try image.EncodePng(sys.arena, img)
     decoded := try image.DecodePng(sys.arena, png, image.DefaultDecodeLimits)
     Assert(decoded.width == 2 && decoded.height == 2)
@@ -89,11 +89,10 @@ export Main(sys: &System): image.Error!void {
 import std.image
 
 export Main(sys: &System): image.Error!void {
-    _ = sys
     var a_px: [4]u8 = [100, 100, 100, 255]
     var b_px: [4]u8 = [101, 100, 100, 255]
-    a := image.Image(width: 1, height: 1, pixels: image.Pixels.Rgba8, data: a_px[..])
-    b := image.Image(width: 1, height: 1, pixels: image.Pixels.Rgba8, data: b_px[..])
+    a := image.Image(width: 1, height: 1, pixels: .Rgba8, data: a_px[..])
+    b := image.Image(width: 1, height: 1, pixels: .Rgba8, data: b_px[..])
     diff := try image.Compare(&a, &b, 2)
     Assert(diff.max == 1 && diff.over == 0 && diff.isolated == 0)
 }

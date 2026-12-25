@@ -66,7 +66,7 @@ import std.regex
 // call; compile once and keep the Regex when you match often.
 FirstNumber(a: &Arena, s: str): regex.Error!?str from s {
     re := try regex.Compile(a, "[0-9]+")
-    m := re.Find(s) else { return none }
+    m := re.Find(s) else return none
     return re.Group(s, m, 0)
 }
 ```
@@ -130,18 +130,18 @@ export Main(sys: &System): regex.Error|WriteError!void {
     // Compile once; matching allocates nothing.
     re := try regex.Compile(sys.arena, r"(?P<key>\w+)=(?P<value>[^;]*)") // r"..." has no escapes
     s := "user=ada; lang=mk"
-    m := re.Find(s) else { return } // the leftmost match
-    try sys.Print("match {lo}..{hi}: {text}\n", (lo: m.lo, hi: m.hi, text: s[m.lo..m.hi]))
+    m := re.Find(s) else return // the leftmost match
+    try sys.Print("match {m.lo}..{m.hi}: {text}\n", (text: s[m.lo..m.hi]))
     key := re.Group(s, m, 1) else { "" }
     value := re.Group(s, m, 2) else { "" }
-    try sys.Print("key {key}, value {value}\n", (key, value))
+    try sys.Print("key {key}, value {value}\n")
 
     digit := try regex.Compile(sys.arena, r"\d")
     try sys.Print("has a digit: {d}\n", (d: digit.IsMatch(s)))
 
     // A bad pattern fails with the byte offset of the error.
     _ = regex.Compile(sys.arena, "a(b") else e {
-        try sys.Print("{e}\n", (e))
+        try sys.Print("{e}\n")
     }
 }
 ```
@@ -174,16 +174,14 @@ export Main(sys: &System): regex.Error|WriteError!void {
 
     // $1 and ${name} expand to a group's text; $$ is a dollar sign.
     us := try re.Replace(sys.arena, s, "$2/$3/$1")
-    try sys.Print("{us}\n", (us))
+    try sys.Print("{us}\n")
 
     // (?i) matches without case; \p{Greek} is a Unicode script.
     word := try regex.Compile(sys.arena, r"(?i)\bmk\b")
     greek := try regex.Compile(sys.arena, r"\p{Greek}+")
     t := "MK and αβγ"
-    try sys.Print(
-        "{a} {b}\n",
-        (a: word.IsMatch(t), b: greek.Group(t, greek.Find(t) else { return }, 0) else { "" }),
-    )
+    m2 := greek.Find(t) else return
+    try sys.Print("{a} {b}\n", (a: word.IsMatch(t), b: greek.Group(t, m2, 0) else { "" }))
 }
 ```
 
@@ -210,7 +208,7 @@ gen regex.Matcher(Hex, "^#[0-9a-fA-F]{6}$") // compiled when the program builds
 
 export Main(sys: &System): WriteError!void {
     for s in ["#1e90ff", "#12345", "red"] {
-        try sys.Print("{s}: {ok}\n", (s, ok: Hex.IsMatch(s))) // no arena, no Compile
+        try sys.Print("{s}: {ok}\n", (ok: Hex.IsMatch(s))) // no arena, no Compile
     }
 }
 ```

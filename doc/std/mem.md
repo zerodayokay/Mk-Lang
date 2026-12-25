@@ -165,7 +165,6 @@ const NoNames: []str = []
 
 // First makes the first version, with no names.
 First(a: &Arena into a, c: mut Add): OutOfMemory!Names from a {
-    _ = c
     return Names(list: NoNames)
 }
 
@@ -181,7 +180,6 @@ Grow(a: &Arena into a, v: &Names, c: mut Add): OutOfMemory!Names from a {
 
 // Count reads a version inside With; nothing borrowed leaves the callback.
 Count(v: &Names, side: int, n: mut int) *n into n {
-    _ = side
     *n = v.list.Len()
 }
 
@@ -202,9 +200,7 @@ Versions(sys: &System): OutOfMemory!int {
     cur.With(0, mut after, Count)
     last := held.Free() // true: the first version's arena is gone
     _ = cur.Free()
-    if !last {
-        return 0
-    }
+    if !last { return 0 }
     return after - before // 1
 }
 ```
@@ -258,7 +254,7 @@ struct Window {
 export Main(sys: &System): WriteError!void {
     var w := mem.Zeroed[Window]()
     w.width = 640
-    try sys.Print("{w} {h} {v}\n", (w: w.width, h: w.height, v: w.visible))
+    try sys.Print("{w.width} {w.height} {w.visible}\n")
 }
 ```
 
@@ -280,7 +276,7 @@ export Main(sys: &System): WriteError!void {
     Claims[7].Store(42, atomic.Release)
     a := Claims[7].Load(atomic.Acquire)
     b := Claims[8].Load(atomic.Acquire)
-    try sys.Print("{a} {b}\n", (a, b))
+    try sys.Print("{a} {b}\n")
 }
 ```
 
@@ -342,7 +338,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
         total += m.Len()
         m.Free(a) // the next round uses these bytes again
     }
-    try sys.Print("{total} entries through 4 KiB\n", (total))
+    try sys.Print("{total} entries through 4 KiB\n")
 }
 ```
 
@@ -380,9 +376,9 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     var buf: [2048]u8 = [0; 2048]
     b := mem.Fallback.New(c.Alloc(), mut buf[..])
     small := try Squares(b.Alloc(), 100)
-    try sys.Print("{small}, with {n} bytes from the heap\n", (small, n: c.Peak()))
+    try sys.Print("{small}, with {n} bytes from the heap\n", (n: c.Peak()))
     large := try Squares(b.Alloc(), 10_000)
-    try sys.Print("{large}, reached the heap: {spilled}\n", (large, spilled: c.Peak() > 0))
+    try sys.Print("{large}, reached the heap: {spilled}\n", (spilled: c.Peak() > 0))
 }
 ```
 
@@ -411,12 +407,12 @@ Distinct(a: &Arena, text: str into a): OutOfMemory!int {
 }
 
 export Main(sys: &System): OutOfMemory|WriteError!void {
-    var buf: [4096]u8 = [0; 4096]
+    var buf: [16384]u8 = [0; 16384]
     f := mem.Fixed.New(mut buf[..])
     var scratch := try Arena.NewIn(f.Alloc()) // every chunk of the arena comes from buf
     onerr scratch.Free()
     n := try Distinct(&scratch, "the cat saw the dog and the bird")
-    try sys.Print("{n} distinct words\n", (n))
+    try sys.Print("{n} distinct words\n")
     scratch.Free()
 }
 ```
@@ -426,7 +422,7 @@ $ mk run budget.mk
 6 distinct words
 ```
 
-- `Distinct` takes an ordinary `&Arena` and knows nothing of the budget. Past 4,096 bytes it fails with `OutOfMemory` instead of reaching the heap.
+- `Distinct` takes an ordinary `&Arena` and knows nothing of the budget. Past 16,384 bytes it fails with `OutOfMemory` instead of reaching the heap.
 
 ### A limit on the heap
 
@@ -449,7 +445,7 @@ Collect(a: &Alloc, n: int): OutOfMemory!int {
 export Main(sys: &System): OutOfMemory|WriteError!void {
     l := mem.Limit.New(sys.heap.Alloc(), 64 * 1024) // at most 64 KiB live at once
     n := try Collect(l.Alloc(), 1_000)
-    try sys.Print("{n} values fit, {left} bytes left\n", (n, left: l.Left()))
+    try sys.Print("{n} values fit, {left} bytes left\n", (left: l.Left()))
     _ = Collect(l.Alloc(), 100_000) else {
         try sys.Print("100,000 values pass the limit\n")
     }
@@ -539,16 +535,13 @@ export Main(sys: &System): WriteError!void {
         }
         at += 1
     }
-    try sys.Print(
-        "{at} requests, {failed} runs failed, {leaked} blocks leaked\n",
-        (at, failed, leaked),
-    )
+    try sys.Print("{at} requests, {failed} runs failed, {leaked} blocks leaked\n")
 }
 ```
 
 ```text
 $ mk run failing.mk
-11 requests, 10 runs failed, 0 blocks leaked
+5 requests, 4 runs failed, 0 blocks leaked
 ```
 
 - Each run fails one request more than the last, so every `try` of `Build` that allocates takes its error path once. The `Counting` beneath shows that each path freed what it had.
@@ -587,7 +580,7 @@ Evens(a: &Alloc, xs: []int): OutOfMemory!int {
 export Main(sys: &System): OutOfMemory|WriteError!void {
     xs := [3, 1, 2]
     n := try Sum(mem.Null(), xs[..]) // it succeeded, so Sum allocated nothing
-    try sys.Print("sum {n}\n", (n))
+    try sys.Print("sum {n}\n")
     _ = Evens(mem.Null(), xs[..]) else {
         try sys.Print("Evens allocates\n")
     }
@@ -617,10 +610,8 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     var p := mem.Pool[Node].New(sys.arena)
     b := try p.Add(Node(name: "b", next: none))
     a := try p.Add(Node(name: "a", next: some(b)))
-    if n := p.Get(a) {
-        if nb := n.next {
-            try sys.Print("a -> {name}\n", (name: p.Get(nb).Must().name))
-        }
+    if n := p.Get(a), nb := n.next {
+        try sys.Print("a -> {name}\n", (name: p.Get(nb).Must().name))
     }
     _ = p.Free(b)
     try sys.Print(
@@ -630,7 +621,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     c := try p.Add(Node(name: "c", next: none)) // reuses b's slot
     try sys.Print("old b names c: {same}, live: {n}\n", (same: p.Get(b).IsSome(), n: p.Len()))
     dropped := p.Sweep(fn(h: mem.Handle[Node], n: &Node): bool { return n.name != "c" })
-    try sys.Print("swept {d}, live: {n}\n", (d: dropped, n: p.Len()))
+    try sys.Print("swept {dropped}, live: {n}\n", (n: p.Len()))
     _ = c
 }
 ```
@@ -672,7 +663,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     try replacement.Push(a, "updated")
     (ok: replaced, value: prev) := pool.Replace(h, replacement)
     onerr prev.Free(a)
-    try sys.Print("replaced={r}, was={s}\n", (r: replaced, s: prev.Str()))
+    try sys.Print("replaced={replaced}, was={s}\n", (s: prev.Str()))
     prev.Free(a)
 
     if text := pool.Take(h) {

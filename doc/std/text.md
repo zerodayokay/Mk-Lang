@@ -132,7 +132,7 @@ export Main(sys: &System): WriteError!void {
         }
         try sys.Print(
             "{w}  bytes: {bytes}  clusters: {n}  columns: {cols}\n",
-            (w, bytes: w.Len(), n, cols: text.Width(w)),
+            (bytes: w.Len(), cols: text.Width(w)),
         )
     }
 }
@@ -158,8 +158,8 @@ import std.text
 // Same reports whether a and b are the same text, ignoring case and
 // the way accents are spelled.
 Same(a: &Arena, x: str, y: str): OutOfMemory!bool {
-    fx := try text.FoldCase(a, try text.Normalize(a, x, text.Form.Nfd))
-    fy := try text.FoldCase(a, try text.Normalize(a, y, text.Form.Nfd))
+    fx := try text.FoldCase(a, try text.Normalize(a, x, .Nfd))
+    fy := try text.FoldCase(a, try text.Normalize(a, y, .Nfd))
     return fx == fy
 }
 
@@ -171,7 +171,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     folded := try text.FoldCase(sys.arena, "Straße")
     try sys.Print(
         "FoldCase: {folded}, ToLower: {lower}\n",
-        (folded, lower: try "Straße".ToLower(sys.arena)),
+        (lower: try "Straße".ToLower(sys.arena)),
     )
 }
 ```
@@ -235,15 +235,15 @@ import std.text
 
 export Main(sys: &System): OutOfMemory|WriteError!void {
     s := "car \u{5DE}\u{5DB}\u{5D5}\u{5E0}\u{5D9}\u{5EA} (red)" // English with a Hebrew word
-    levels := try text.BidiLevels(sys.arena, s, text.Direction.Auto)
+    levels := try text.BidiLevels(sys.arena, s, .Auto)
     try sys.Print("paragraph level {b}\n", (b: levels.Base()))
     runs := try levels.Line(sys.arena, 0, s.Len()) // display order, left to right
     for r in runs {
         dir := if r.level % 2 == 1 { "rtl" } else { "ltr" }
-        try sys.Print("{dir} [{t}]\n", (dir, t: s[r.start..r.end]))
+        try sys.Print("{dir} [{t}]\n", (t: s[r.start..r.end]))
     }
     m := text.Mirror('(') else { '?' }
-    try sys.Print("mirror of ( is {m}\n", (m))
+    try sys.Print("mirror of ( is {m}\n")
 }
 ```
 
@@ -285,17 +285,19 @@ export Main(sys: &System): WriteError!void {
     var w := c.Writer()
     try Print(mut w, "{n} items ready", (n: 42))
     kept := str.From(c.Bytes()) else { "?" }
-    try sys.Print("kept [{kept}], dropped {d}\n", (kept, d: c.Dropped()))
+    try sys.Print("kept [{kept}], dropped {d}\n", (d: c.Dropped()))
 
     // A Sink's Writer gathers small writes in its buffer.
     var dev := Counter(calls: 0, bytes: 0)
     var small: [4]u8 = [0; 4]
     var sw := (&Port).Writer(mut dev, mut small[..])
-    try sw.Str("ab")
-    try sw.Str("0123456789")
-    try sw.Str("cd")
-    try sw.Flush()
-    try sys.Print("{calls} calls, {bytes} bytes\n", (calls: dev.calls, bytes: dev.bytes))
+    try {
+        sw.Str("ab")
+        sw.Str("0123456789")
+        sw.Str("cd")
+        sw.Flush()
+        sys.Print("{dev.calls} calls, {dev.bytes} bytes\n")
+    }
 }
 ```
 
@@ -317,10 +319,10 @@ kept [42 items], dropped 6
 import std.text
 
 export Main(sys: &System): WriteError!void {
-    var ar := Arena.New(sys.heap) else { return }
+    var ar := Arena.New(sys.heap) else return
     defer ar.Free()
-    up := text.ToUpperFull(&ar, "Straße") else { return }
-    lo := text.ToLowerLocale(&ar, "I", text.CaseLocale.Turkish) else { return }
+    up := text.ToUpperFull(&ar, "Straße") else return
+    lo := text.ToLowerLocale(&ar, "I", .Turkish) else return
     Assert(up == "STRASSE")
     Assert(lo == "\u{0131}")
 }
@@ -338,18 +340,17 @@ export Main(sys: &System): WriteError!void {
 ```mk
 // verdict: ok
 import std.simd
-import std.text
 import std.text.wtf8
 
 export Main(sys: &System): WriteError!void {
-    var ar := Arena.New(sys.heap) else { return }
+    var ar := Arena.New(sys.heap) else return
     defer ar.Free()
-    hi := wtf8.FromUtf16(&ar, [u16(0xD83D)][..]) else { return }
-    lo := wtf8.FromUtf16(&ar, [u16(0xDE00)][..]) else { return }
-    joined := wtf8.Concat(&ar, hi, lo) else { return }
+    hi := wtf8.FromUtf16(&ar, [u16(0xD83D)][..]) else return
+    lo := wtf8.FromUtf16(&ar, [u16(0xDE00)][..]) else return
+    joined := wtf8.Concat(&ar, hi, lo) else return
     Assert((joined.Str() else { "" }) == "\u{1F600}")
-    norm := wtf8.NormalizeWtf8(&ar, wtf8.Wtf8.FromStr("e\u{0301}"), text.Form.Nfc) else { return }
-    Assert(simd.Equal16(wtf8.ToUtf16(&ar, norm) else { return }, [u16(0x00E9)][..]))
+    norm := wtf8.NormalizeWtf8(&ar, wtf8.Wtf8.FromStr("e\u{0301}"), .Nfc) else return
+    Assert(simd.Equal16(wtf8.ToUtf16(&ar, norm) else return, [u16(0x00E9)][..]))
 }
 ```
 

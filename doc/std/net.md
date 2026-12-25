@@ -266,7 +266,7 @@ export Main(sys: &System): net.Error|Utf8Error|OutOfMemory|WriteError!void {
         c := try net.Dial(sys.io, target)
         defer c.Close()
         try c.WriteAll(sys.io, "hello, server\n".AsBytes())
-        try c.Shutdown(sys.io, net.Shutdown.Write) // half-close: the request is complete
+        try c.Shutdown(sys.io, .Write) // half-close: the request is complete
         for {
             got := try c.Read(sys.io, mut reply[n..])
             if got == 0 {
@@ -303,14 +303,14 @@ export Main(sys: &System): net.Error|OutOfMemory|WriteError!void {
         "example.com:80",
     ] {
         a := net.ParseAddr(text) else {
-            try sys.Print("{text}: not an address\n", (text))
+            try sys.Print("{text}: not an address\n")
             continue
         }
-        try sys.Print("{text} -> {a} (IPv6: {v6})\n", (text, a: &a, v6: a.v6))
+        try sys.Print("{text} -> {a} (IPv6: {a.v6})\n")
     }
     addrs := try net.Resolve(sys.arena, sys.io, "localhost")
     for a in addrs[..] {
-        try sys.Print("localhost: {a}\n", (a: &a))
+        try sys.Print("localhost: {a}\n")
     }
 }
 ```
@@ -398,17 +398,15 @@ export Main(sys: &System): net.Error|ReadError|OutOfMemory|WriteError!void {
             scope t := sys.io.Scope() {
                 t.CancelAfter(time.Seconds(1)) // a deadline for this one read
                 line = input.Line(sys.arena) else e {
-                    if !t.Expired() {
-                        fail e
-                    }
+                    if !t.Expired() { fail e }
                     none
                 }
             }
             text := line else {
-                try sys.Print("no line for a second\n", ())
+                try sys.Print("no line for a second\n")
                 break
             }
-            try sys.Print("line: {text}\n", (text))
+            try sys.Print("line: {text}\n")
         }
         try conn.Close(sys.io) // the server's Read returns 0
     }

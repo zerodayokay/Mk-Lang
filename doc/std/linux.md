@@ -70,16 +70,16 @@ export Main(sys: &System): WriteError!void {
     unsafe "write(1, msg, len) reads len bytes of msg and nothing else" {
         r := linux.Syscall(SysWrite, 1, raw.Addr(raw.StrData(msg)), Cast[uint](msg.Len()), 0, 0, 0)
         if r.errno != 0 {
-            try sys.Print("write failed: errno {e}\n", (e: r.errno))
+            try sys.Print("write failed: errno {r.errno}\n")
         }
     }
     unsafe "getpid takes no arguments and cannot fail" {
         pid := linux.Syscall(SysGetpid, 0, 0, 0, 0, 0, 0)
-        try sys.Print("pid {p}\n", (p: pid.r))
+        try sys.Print("pid {pid.r}\n")
     }
     unsafe "close of a descriptor this program never opened touches nothing" {
         bad := linux.Syscall(SysClose, 9999, 0, 0, 0, 0, 0)
-        try sys.Print("close(9999): errno {e}\n", (e: bad.errno)) // 9, EBADF
+        try sys.Print("close(9999): errno {bad.errno}\n") // 9, EBADF
     }
 }
 ```
@@ -100,9 +100,7 @@ error Errno(code: int)
 Dup(fd: uint): Errno!uint {
     unsafe "dup reads only its argument, a descriptor number" {
         r := linux.Syscall(32, fd, 0, 0, 0, 0, 0)
-        if r.errno != 0 {
-            fail Errno(code: r.errno)
-        }
+        if r.errno != 0 { fail Errno(code: r.errno) }
         return r.r
     }
 }
@@ -111,19 +109,17 @@ Dup(fd: uint): Errno!uint {
 Close(fd: uint): Errno!void {
     unsafe "close ends only the descriptor fd, which this program owns" {
         r := linux.Syscall(3, fd, 0, 0, 0, 0, 0)
-        if r.errno != 0 {
-            fail Errno(code: r.errno)
-        }
+        if r.errno != 0 { fail Errno(code: r.errno) }
     }
 }
 
 export Main(sys: &System): Errno|WriteError!void {
     fd := try Dup(1) // a second descriptor for standard output
-    try sys.Print("dup(1) = {fd}\n", (fd))
+    try sys.Print("dup(1) = {fd}\n")
     try Close(fd)
     Close(fd) else e { // closed already
         match e {
-            Errno(code) { try sys.Print("second close: errno {code}\n", (code)) }
+            Errno(code) { try sys.Print("second close: errno {code}\n") }
         }
     }
 }
@@ -140,7 +136,7 @@ A package that builds for Linux and Windows names one module, `pid`, with a dire
 // verdict: parse
 const Package = pkg.Package(
     name: "sel",
-    mk: "0.1",
+    mk: "0.16",
     bins: [pkg.Bin(name: "sel", root: "src/main", subsystem: "console")],
     targets: [
         pkg.Select(os: "linux", modules: [pkg.Module(name: "pid", dir: "src/pid/linux")]),

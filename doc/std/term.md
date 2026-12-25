@@ -182,17 +182,19 @@ import std.term
 // Styled is a warning in bold yellow, then plain text.
 Styled(w: mut Writer): WriteError!void {
     warn := term.Style(
-        fg: some(term.Color.Ansi(n: 3)),
+        fg: some(.Ansi(n: 3)),
         bg: none,
         bold: true,
         underline: false,
         reverse: false,
     )
     plain := term.Style(fg: none, bg: none, bold: false, underline: false, reverse: false)
-    try warn.Format(w) // a Style writes the escape sequence that sets it
-    try w.Str("warning")
-    try plain.Format(w) // nothing set: back to the terminal's default
-    try w.Str(" disk almost full")
+    try {
+        warn.Format(w) // a Style writes the escape sequence that sets it
+        w.Str("warning")
+        plain.Format(w) // nothing set: back to the terminal's default
+        w.Str(" disk almost full")
+    }
 }
 
 // Home moves the cursor to row 2, column 10, and clears the screen.
@@ -213,13 +215,15 @@ Show(sys: &System, out: fn(mut Writer): WriteError!void): OutOfMemory|WriteError
     try out(mut w)
     try w.Flush()
     shown := try t.Str().Replace(sys.arena, "\x1b", "ESC")
-    try sys.Print("{shown}\n", (shown))
+    try sys.Print("{shown}\n")
 }
 
 export Main(sys: &System): OutOfMemory|WriteError!void {
-    try Show(sys, Styled)
-    try Show(sys, Home)
-    try Show(sys, Untrusted)
+    try {
+        Show(sys, Styled)
+        Show(sys, Home)
+        Show(sys, Untrusted)
+    }
 }
 ```
 
@@ -247,23 +251,19 @@ Describe(a: &Arena, ev: term.Event): OutOfMemory!str from a {
     return match ev {
         term.Event.Key(key, ch, mods) {
             name := match key {
-                .Char { try a.Fmt("char {ch}", (ch)) }
+                .Char { try a.Fmt("char {ch}") }
                 .Enter { "Enter" }
                 .Escape { "Escape" }
                 .Up { "Up" }
-                .F(n) { try a.Fmt("F{n}", (n)) }
+                .F(n) { try a.Fmt("F{n}") }
                 _ { "other key" }
             }
-            if mods.ctrl {
-                return try a.Fmt("ctrl+{name}", (name))
-            }
-            if mods.alt {
-                return try a.Fmt("alt+{name}", (name))
-            }
+            if mods.ctrl { return try a.Fmt("ctrl+{name}") }
+            if mods.alt { return try a.Fmt("alt+{name}") }
             name
         }
-        term.Event.Paste(text) { try a.Fmt("paste {text}", (text)) }
-        term.Event.Resize(cols, rows) { try a.Fmt("resize {cols}x{rows}", (cols, rows)) }
+        term.Event.Paste(text) { try a.Fmt("paste {text}") }
+        term.Event.Resize(cols, rows) { try a.Fmt("resize {cols}x{rows}") }
         _ { "mouse or focus" }
     }
 }
@@ -273,18 +273,20 @@ export Main(sys: &System): term.Error|OutOfMemory|WriteError!void {
     defer s.Free()
     io := s.Io()
     // what a user types, as the terminal sends it
-    try s.TermInput("h".AsBytes(), time.Millis(10))
-    try s.TermInput("\x1b[A".AsBytes(), time.Millis(10))                      // the Up arrow
-    try s.TermInput("\x01".AsBytes(), time.Millis(10))                        // Ctrl+A
-    try s.TermInput("\x1bx".AsBytes(), time.Millis(10))                       // Alt+x
-    try s.TermInput("\x1bOP".AsBytes(), time.Millis(10))                      // F1
-    try s.TermInput("\x1b[200~two words\x1b[201~".AsBytes(), time.Millis(10)) // a bracketed paste
-    try s.TermInput("\r".AsBytes(), time.Millis(10))                          // Enter
-    try s.TermInput("q".AsBytes(), time.Millis(10))
+    try {
+        s.TermInput("h".AsBytes(), time.Millis(10))
+        s.TermInput("\x1b[A".AsBytes(), time.Millis(10))                      // the Up arrow
+        s.TermInput("\x01".AsBytes(), time.Millis(10))                        // Ctrl+A
+        s.TermInput("\x1bx".AsBytes(), time.Millis(10))                       // Alt+x
+        s.TermInput("\x1bOP".AsBytes(), time.Millis(10))                      // F1
+        s.TermInput("\x1b[200~two words\x1b[201~".AsBytes(), time.Millis(10)) // a bracketed paste
+        s.TermInput("\r".AsBytes(), time.Millis(10))                          // Enter
+        s.TermInput("q".AsBytes(), time.Millis(10))
+    }
     var t := try term.Open(io)
     onerr t.Close(io)
     (cols, rows) := try t.Size(io)
-    try sys.Print("terminal {cols}x{rows}\n", (cols, rows))
+    try sys.Print("terminal {cols}x{rows}\n")
     try t.Raw(io)
     for {
         ev := try t.Read(sys.arena, io)
@@ -292,7 +294,7 @@ export Main(sys: &System): term.Error|OutOfMemory|WriteError!void {
         if d == "char q" { // q quits
             break
         }
-        try sys.Print("{d}\n", (d))
+        try sys.Print("{d}\n")
     }
     try t.Restore(io)
     t.Close(io)
@@ -357,10 +359,12 @@ Draw(t: mut term.Term, io: Io, msg: str): term.Error|WriteError!void {
     (cols, rows) := try t.Size(io)
     var buf: [1024]u8 = [0; 1024]
     var w := t.Writer(io, mut buf[..])
-    try term.Clear(mut w)
-    try term.MoveTo(mut w, rows / 2, (cols - msg.Len()) / 2)
-    try w.Str(msg)
-    try w.Flush()
+    try {
+        term.Clear(mut w)
+        term.MoveTo(mut w, rows / 2, (cols - msg.Len()) / 2)
+        w.Str(msg)
+        w.Flush()
+    }
 }
 
 // Screen enters (on) or leaves the alternate screen, with the cursor
@@ -369,23 +373,25 @@ Draw(t: mut term.Term, io: Io, msg: str): term.Error|WriteError!void {
 Screen(t: mut term.Term, io: Io, on: bool): WriteError!void {
     var buf: [64]u8 = [0; 64]
     var w := t.Writer(io, mut buf[..])
-    try term.AltScreen(mut w, on)
-    try term.ShowCursor(mut w, !on)
-    try w.Flush()
+    try {
+        term.AltScreen(mut w, on)
+        term.ShowCursor(mut w, !on)
+        w.Flush()
+    }
 }
 
 export Main(sys: &System): term.Error|WriteError!void {
     var t := try term.Open(sys.io) // the terminal itself, even when stdin is a pipe
     onerr t.Close(sys.io)          // Close puts the terminal back on every path
-    try t.Raw(sys.io)
-    try Screen(mut t, sys.io, true)
-    try Draw(mut t, sys.io, "press q to quit")
+    try {
+        t.Raw(sys.io)
+        Screen(mut t, sys.io, true)
+        Draw(mut t, sys.io, "press q to quit")
+    }
     for {
         match try t.Read(sys.arena, sys.io) {
             term.Event.Key(ch) {
-                if ch == 'q' {
-                    break
-                }
+                if ch == 'q' { break }
             }
             term.Event.Resize {
                 try Draw(mut t, sys.io, "press q to quit")

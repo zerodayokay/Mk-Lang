@@ -124,7 +124,7 @@ RunOrJoin(io: Io, work: fn(Io)) {
         return
     }
     for {
-        worker.Join(io.NoCancel()) else { continue }
+        worker.Join(io.NoCancel()) else continue
         return
     }
 }
@@ -146,13 +146,13 @@ Fill(heap: &Heap, status: mut i32) {
     alloc := heap.Alloc()
     var xs := HeapList[int].New(alloc)
     defer xs.Free(alloc)
-    xs.Push(alloc, 42) else { return }
+    xs.Push(alloc, 42) else return
     *status = 0
 }
 
 export extern WarmUp(): i32 {
-    io := runtime.TaskIo() else { return 1 }
-    heap := runtime.LibraryHeap() else { return 1 }
+    io := runtime.TaskIo() else return 1
+    heap := runtime.LibraryHeap() else return 1
     var status: i32 = 2
     scope work := io.Scope() {
         work.go Fill(heap, mut status)
@@ -312,14 +312,14 @@ Ask(io: Io, canceled: mut bool) {
 
 export Main(sys: &System): Canceled|WriteError!void {
     v := try runtime.Blocking(sys.io, 1, Lookup)
-    try sys.Print("lookup 1: {v}\n", (v))
+    try sys.Print("lookup 1: {v}\n")
 
     var canceled := false
     scope s := sys.io.Scope() {
         s.Cancel()
         s.go Ask(sys.io, mut canceled)
     }
-    try sys.Print("lookup 2 cancelled: {canceled}\n", (canceled))
+    try sys.Print("lookup 2 cancelled: {canceled}\n")
 }
 ```
 
@@ -351,9 +351,7 @@ LoopStop(stop: &runtime.Stop): int {
 // ComputeYield yields only when sibling work or a timer is due.
 ComputeYield(io: Io, done: &atomic.Atomic[u32]) {
     for done.Load(atomic.SeqCst) == 0 {
-        runtime.YieldIfNeeded(io) else {
-            return
-        }
+        runtime.YieldIfNeeded(io) else return
     }
 }
 
@@ -475,7 +473,7 @@ export Main(sys: &System): WriteError!void {
         (lo, hi) := runtime.StackBounds()
         ran = hi > lo
     })
-    try sys.Print("external stack ran: {ran}\n", (ran))
+    try sys.Print("external stack ran: {ran}\n")
 }
 ```
 
@@ -552,13 +550,11 @@ const NullLoad: [8]u8 = [0x8B, 0x04, 0x25, 0x00, 0x00, 0x00, 0x00, 0xC3]
 // filter and then to Mk's report. It takes no lock, allocates nothing
 // and never suspends, as a filter must.
 NullCheck(ctx: &runtime.FaultContext): runtime.FaultAction {
-    if ctx.Kind() != runtime.FaultKind.Access || ctx.Addr() != 0 {
-        return runtime.FaultAction.Pass
-    }
+    if ctx.Kind() != .Access || ctx.Addr() != 0 { return .Pass }
     var c := *ctx
     c.SetReg(0, 0xFFFF) // rax, register 0
     c.SetPc(c.Pc() + 7) // skip the load
-    return runtime.FaultAction.Resume(ctx: c)
+    return .Resume(ctx: c)
 }
 
 export Main(sys: &System): vm.Error|WriteError!void {
@@ -603,7 +599,7 @@ export Main(sys: &System): fs.Error|WriteError!void {
         err(e) {
             match e {
                 runtime.Unsupported { try sys.Print("no dumps on this target\n") }
-                runtime.OsError(code) { try sys.Print("the OS refused: {code}\n", (code)) }
+                runtime.OsError(code) { try sys.Print("the OS refused: {code}\n") }
                 _ { try sys.Print("could not write app.dmp\n") }
             }
         }

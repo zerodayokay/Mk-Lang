@@ -77,13 +77,13 @@ export Main(sys: &System): time.OutOfRange|WriteError!void {
     march := try time.CivilDate.New(2000, 3, 1)
     leap := try march.AddDays(-1)
     (year, month, day) := leap.Fields()
-    try sys.Print("{year}-{month:02}-{day:02}\n", (year, month, day))
+    try sys.Print("{year}-{month:02}-{day:02}\n")
 
     last := try time.CivilDate.New(-1, 12, 31)
     next := try last.AddDays(1)
     Assert(next.Fields().year == 0)
     _ = time.CivilDate.New(1900, 2, 29) else e {
-        try sys.Print("{e}\n", (e))
+        try sys.Print("{e}\n")
     }
 }
 ```
@@ -180,9 +180,11 @@ export Main(sys: &System): ParseError|WriteError!void {
     start := try time.ParseRfc3339("2026-03-28T22:15:00+01:00") // an offset is allowed
     d := try time.ParseDuration("2h45m")
     end := start.Add(d)
-    try sys.Print("start {start}\nend   {end}\n", (start, end)) // {} prints RFC 3339 in UTC
-    try sys.Print("span  {span}\n", (span: end.Sub(start)))
-    try sys.Print("unix  {u}\n", (u: end.Unix()))
+    try {
+        sys.Print("start {start}\nend   {end}\n") // {} prints RFC 3339 in UTC
+        sys.Print("span  {span}\n", (span: end.Sub(start)))
+        sys.Print("unix  {u}\n", (u: end.Unix()))
+    }
 }
 ```
 
@@ -204,31 +206,25 @@ import std.time.tzdata
 // Local prints the instant that a wall-clock time in z names, or why there is none.
 Local(sys: &System, z: &time.Zone, hour: int, minute: int): WriteError!void {
     t := time.FromDate(2026, 3, 29, hour, minute, 0, 0, z) else e {
-        try sys.Print("{hour}:{minute:02}: {e}\n", (hour, minute, e))
+        try sys.Print("{hour}:{minute:02}: {e}\n")
         return
     }
-    try sys.Print("{hour}:{minute:02}: {t}\n", (hour, minute, t))
+    try sys.Print("{hour}:{minute:02}: {t}\n")
 }
 
 export Main(sys: &System): time.Error|OutOfMemory|ParseError|WriteError!void {
     paris := try time.Zone.Load(sys.arena, sys.io, "Europe/Paris", some(tzdata.Database))
     t := try time.ParseRfc3339("2026-07-14T08:30:00Z")
     d := t.In(&paris)
-    try sys.Print("{y}-{m:02}-{day:02} {h:02}:{min:02}, weekday {w}, offset {o}s\n",
-        (
-            y: d.year,
-            m: d.month,
-            day: d.day,
-            h: d.hour,
-            min: d.minute,
-            w: d.weekday,
-            o: d.offset_seconds,
-    ))
+    try {
+        sys.Print("{d.year}-{d.month:02}-{d.day:02} {d.hour:02}:{d.minute:02}, ")
+        sys.Print("weekday {d.weekday}, offset {d.offset_seconds}s\n")
 
-    // On 29 March 2026 clocks in Paris go from 02:00 to 03:00.
-    try Local(sys, &paris, 1, 30)
-    try Local(sys, &paris, 2, 30)
-    try Local(sys, &paris, 3, 30)
+        // On 29 March 2026 clocks in Paris go from 02:00 to 03:00.
+        Local(sys, &paris, 1, 30)
+        Local(sys, &paris, 2, 30)
+        Local(sys, &paris, 3, 30)
+    }
 }
 ```
 
@@ -257,11 +253,11 @@ export Main(sys: &System): ParseError|OutOfMemory|WriteError!void {
     ]
     for s in forms {
         t := try time.ParseHttpDate(s) // all three name the same instant
-        try sys.Print("{t}\n", (t))
+        try sys.Print("{t}\n")
     }
     t := time.FromUnix(1_700_000_000, 0)
     h := try time.FormatHttpDate(sys.arena, t) // 29 bytes in sys.arena
-    try sys.Print("{h}\n", (h))
+    try sys.Print("{h}\n")
 }
 ```
 

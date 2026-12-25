@@ -77,12 +77,10 @@ extern GetCurrentThread(): uint
 
 export Main(sys: &System): WriteError!void {
     var named := false
-    if Target.os == Os.Windows {
-        if dl.Present(sys.io, SetThreadDescription) {
-            named = true // call it here, inside unsafe
-        }
+    if Target.os == .Windows && dl.Present(sys.io, SetThreadDescription) {
+        named = true // call it here, inside unsafe
     }
-    try sys.Print("can name threads: {named}\n", (named))
+    try sys.Print("can name threads: {named}\n")
 }
 ```
 
@@ -153,20 +151,19 @@ Try(sys: &System, name: str, search: dl.Search): WriteError!void {
             found := lib.Symbol("MulDiv").IsSome()
             absent := lib.Symbol("NoSuchFunction").IsNone()
             lib.Close(sys.io) // never fails
-            try sys.Print(
-                "{name}: open, MulDiv found: {found}, NoSuchFunction absent: {absent}\n",
-                (name, found, absent),
-            )
+            try sys.Print("{name}: open, MulDiv found: {found}, NoSuchFunction absent: {absent}\n")
         }
-        err(e) { try sys.Print("{name}: {e}\n", (name, e)) }
+        err(e) { try sys.Print("{name}: {e}\n") }
     }
 }
 
 export Main(sys: &System): WriteError!void {
-    try Try(sys, "kernel32.dll", dl.Search.System) // a bare name, looked up in System32
-    try Try(sys, "no-such-library.dll", dl.Search.System)
-    try Try(sys, "sub/kernel32.dll", dl.Search.System) // System takes no directory
-    try Try(sys, "kernel32.dll", dl.Search.Path)       // Path needs an absolute path
+    try {
+        Try(sys, "kernel32.dll", .System) // a bare name, looked up in System32
+        Try(sys, "no-such-library.dll", .System)
+        Try(sys, "sub/kernel32.dll", .System) // System takes no directory
+        Try(sys, "kernel32.dll", .Path)       // Path needs an absolute path
+    }
 }
 ```
 
@@ -190,7 +187,7 @@ import std.dl
 // Lookup loads name and keeps it loaded for the rest of the process,
 // so the address it returns never goes dead: there is nothing to close.
 Lookup(io: Io, name: str, symbol: str): dl.Error!?*u8 {
-    lib := try dl.Open(io, name, dl.Search.System)
+    lib := try dl.Open(io, name, .System)
     p := lib.Symbol(symbol)
     lib.Detach() // ends the handle; the library stays loaded
     return p
@@ -227,7 +224,7 @@ import std.raw
 type MulDiv = fn(i32, i32, i32): i32
 
 export Main(sys: &System): dl.Error|WriteError!void {
-    lib := try dl.Open(sys.io, "kernel32.dll", dl.Search.System)
+    lib := try dl.Open(sys.io, "kernel32.dll", .System)
     p := lib.Symbol("MulDiv") else {
         lib.Close(sys.io)
         return
@@ -238,7 +235,7 @@ export Main(sys: &System): dl.Error|WriteError!void {
         r = f(1_000_000, 3_000, 7)
     }
     lib.Close(sys.io) // p is dead from here on
-    try sys.Print("MulDiv(1000000, 3000, 7) = {r}\n", (r))
+    try sys.Print("MulDiv(1000000, 3000, 7) = {r}\n")
 }
 ```
 
