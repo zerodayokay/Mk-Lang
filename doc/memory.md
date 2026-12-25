@@ -31,9 +31,7 @@ Lexer.Next(mut self): ?str {
     for self.pos < self.src.Len() && self.src.Byte(self.pos) == b' ' {
         self.pos += 1
     }
-    if self.pos == self.src.Len() {
-        return none
-    }
+    if self.pos == self.src.Len() { return none }
     start := self.pos
     for self.pos < self.src.Len() && self.src.Byte(self.pos) != b' ' {
         self.pos += 1
@@ -42,7 +40,7 @@ Lexer.Next(mut self): ?str {
 }
 
 Longest(src: str): str from src {
-    var lx := Lexer(src: src, pos: 0) // lx holds the loans src holds
+    var lx := Lexer(src, pos: 0) // lx holds the loans src holds
     var best := ""
     for {
         w := lx.Next() else { // w borrows the text, not lx
@@ -314,9 +312,7 @@ error Full
 
 // The check comes first, the move last, so a failure leaves r untouched.
 Guarded(a: &Alloc, list: mut HeapList[Res], r: Res, room: bool): Full|OutOfMemory!void {
-    if !room {
-        fail Full
-    }
+    if !room { fail Full }
     try list.Push(a, r)
 }
 
@@ -342,9 +338,7 @@ error Full
 
 Eager(a: &Alloc, list: mut HeapList[Res], r: Res, room: bool): Full|OutOfMemory!void {
     try list.Push(a, r) // <- E0411
-    if !room {
-        fail Full
-    }
+    if !room { fail Full }
 }
 ```
 
@@ -369,9 +363,7 @@ Slot.Busy(&self): bool {
 
 Hand(s: Slot, room: bool): Full!void {
     _ = s.Busy() // <- E0411
-    if !room {
-        fail Full
-    }
+    if !room { fail Full }
     Slot(busy: _, v) := s
     if r := v {
         r.Close()
@@ -1093,9 +1085,7 @@ At(xs: []i32, i: i32): &i32 {
 
 // Private, with no clause: the compiler infers `from a, b` from the body.
 PrivLongest(a: str, b: str): str {
-    if a.Len() > b.Len() {
-        return a
-    }
+    if a.Len() > b.Len() { return a }
     return b
 }
 
@@ -1107,9 +1097,7 @@ export Longest(a: str, b: str): str from a, b {
 ```mk
 // verdict: reject E0601
 export Longer(a: str, b: str): str { // <- E0601
-    if a.Len() > b.Len() {
-        return a
-    }
+    if a.Len() > b.Len() { return a }
     return b
 }
 ```
@@ -1185,12 +1173,10 @@ Parse(a: &Arena, src: str): OutOfMemory!Parsed from (nums: a, name: src) {
         rest = src[i + 1..]
     }
     for w in rest.Words() {
-        n := w.ParseInt() else {
-            continue
-        }
+        n := w.ParseInt() else continue
         try nums.Push(n)
     }
-    return Parsed(nums: nums, name: name)
+    return Parsed(nums, name)
 }
 
 Name(sys: &System, src: str): OutOfMemory!str from src {
@@ -1671,7 +1657,7 @@ OneCounter.Bump(mut self) *self into self {
 }
 
 BumpFirst(c: mut Counters) {
-    var one := OneCounter(a: mut *c.a)
+    var one := OneCounter(a: mut c.a)
     one.Bump()
 }
 
@@ -1927,14 +1913,11 @@ DupLoop(out: &Arena, heap: &Heap): OutOfMemory!List[str] from out {
     var scratch := try Arena.New(heap)
     defer scratch.Free()
     var items := List[Item].New(&scratch)
-    try items.Push(Item.Text(s: "alpha"))
+    try items.Push(.Text(s: "alpha"))
     var res := List[str].New(out)
     for it in &items {
-        match it {
-            .Text(s) {
-                try res.Push(try out.Dup(*s))
-            }
-            _ {}
+        if it is .Text(s) {
+            try res.Push(try out.Dup(*s))
         }
     }
     return res
@@ -2185,7 +2168,7 @@ Turn(): int {
     var p := Pair(a: 1, b: 2)
     r := &p
     p = Pair(a: r.b, b: r.a) // both fields are read before p is written
-    return p.a * 10 + p.b // 21
+    return p.a * 10 + p.b    // 21
 }
 ```
 
@@ -2352,9 +2335,7 @@ struct Node {
 }
 
 Node.Next(mut self): ?mut Node {
-    if n := mut self.link {
-        return some(mut **n)
-    }
+    if n := mut self.link { return some(mut *n) }
     return none
 }
 
@@ -2433,7 +2414,7 @@ Fix: a `Cell` is not `Share`; use an `atomic.Atomic[i32]` from `std.atomic`, or 
 error NoSuchKey(key: str)
 
 Find(key: str): NoSuchKey!int {
-    fail NoSuchKey(key: key) // <- E0605
+    fail NoSuchKey(key) // <- E0605
 }
 ```
 
@@ -2620,16 +2601,12 @@ Fill(a: Arena) {
 }
 
 Own(h: &Heap) {
-    var a := Arena.New(h) else {
-        return
-    }
+    var a := Arena.New(h) else return
     a.Free()
 }
 
 Spawn(io: Io, h: &Heap) {
-    var a := Arena.New(h) else {
-        return
-    }
+    var a := Arena.New(h) else return
     scope s := io.Scope() {
         s.go Fill(a) // <- E1001
         s.go Own(h)
@@ -2676,9 +2653,7 @@ A task runs until the join, so its `*q into p` is not applied once at the spawn.
 ```mk
 // verdict: reject E0505
 Receive(ch: &Chan[&i32], io: Io, out: mut &i32) *ch into out {
-    v := ch.Recv(io) else {
-        return
-    }
+    v := ch.Recv(io) else return
     *out = v
 }
 
@@ -2698,9 +2673,7 @@ Fix: send only what may live in `*p`, such as a value the caller declares `into 
 ```mk
 // verdict: ok
 Receive(ch: &Chan[&i32], io: Io, out: mut &i32) *ch into out {
-    v := ch.Recv(io) else {
-        return
-    }
+    v := ch.Recv(io) else return
     *out = v
 }
 
@@ -2918,9 +2891,7 @@ A file follows the same shape, as in the reference's [`Save`](reference.md#clean
 error Full
 
 Step(): Full!void {
-    if Cond() {
-        fail Full
-    }
+    if Cond() { fail Full }
 }
 
 Two(): Full!void {
@@ -2955,9 +2926,7 @@ TakeOne(sys: &System, stock: &Mutex[int]): Canceled|WriteError!void {
     {
         var g := try stock.Lock(sys.io)
         defer g.Unlock()
-        if *g.Ref() == 0 {
-            return
-        }
+        if *g.Ref() == 0 { return }
         *g.Mut() -= 1
     }
     try sys.Print("taken\n")
@@ -3054,7 +3023,7 @@ struct S {
 }
 
 Get(s: mut S): mut ?&i32 {
-    return mut *s.m
+    return mut s.m
 }
 
 Keep(x: mut ?&i32, k: &i32 into x) {
@@ -3233,9 +3202,7 @@ Slot.Close(self) {
 
 Put[T: Drain](x: T, room: bool): Full!T {
     x.Drain()
-    if !room {
-        fail Full
-    }
+    if !room { fail Full }
     return x
 }
 
@@ -3282,9 +3249,7 @@ Slot.Close(self) {
 
 Check[T: Drain](x: &T, room: bool): Full!void {
     x.Drain()
-    if !room {
-        fail Full
-    }
+    if !room { fail Full }
 }
 
 Caller(): Full!Slot {
