@@ -129,6 +129,9 @@ func (w *walker) isTest(e *ast.IsExpr) []string {
 	if np, ok := e.Pat.(*ast.NamePattern); ok && w.alwaysTrue(e, np) {
 		return nil
 	}
+	saved := w.test
+	w.test = e
+	defer func() { w.test = saved }()
 	if len(w.bodies) == 0 {
 		w.pattern(e.Pat, false)
 		return nil
@@ -144,6 +147,16 @@ func (w *walker) isTest(e *ast.IsExpr) []string {
 		names = append(names, w.m.str(l.Name))
 	}
 	return names
+}
+
+// testName is the name that is the whole pattern of the test being walked.
+func (w *walker) testName() *ast.Ident {
+	if w.test != nil {
+		if np, ok := w.test.Pat.(*ast.NamePattern); ok {
+			return np.Name
+		}
+	}
+	return nil
 }
 
 // misplacedTest is E0101 at a test that binds names where nothing can use

@@ -256,7 +256,7 @@ See also: [`mk doc`](tools.md#mk-doc).
 
 ### Line breaks
 
-A newline ends a statement when the last token on the line can end one: a name, a literal, `)`, `]`, `}`, `return`, `break` or `continue`. A statement also ends before `}`. Elsewhere a newline is ignored, so a statement continues on the next line.
+A newline ends a statement when the last token on the line can end one: a name, a literal, `)`, `]`, `}`, `return`, `break` or `continue`. The `..` of an open range that ends a [test](#x-is-p), `v := n is 5..`, ends one too. A statement also ends before `}`. Elsewhere a newline is ignored, so a statement continues on the next line.
 
 ```mk
 // verdict: ok
@@ -1691,7 +1691,7 @@ backtrace:
 | `o.IsSome()`, `o.IsNone()` | Test without taking the value |
 | `o is some(3)` | Test the value against a [pattern](#x-is-p) |
 
-- Optionals have no `==`. `o == none` is E0308, and its message names `.IsNone()`. `o is none`, `o is some(_)` and `o is some(x)` are E0101 with `o.IsNone()`, `o.IsSome()` and `if x := o` as the fix.
+- Optionals have no `==`. `o == none` is E0308, and its message names `.IsNone()`. `o is none`, `o is some`, `o is some(_)` and `o is some(x)` are E0101 with `o.IsNone()`, `o.IsSome()` and `if x := o` as the fix.
 - `try` does not work on an optional (E0804): there is no error to pass on. Use `else` or `if x := o`.
 - `?&T`, `?mut T` and `?fn(...)` are pointer-sized (8 bytes), and `?str`, `?[]T` and `?mut []T` keep the 16-byte layout of their inner type: `none` is the null data address, with zero tag bytes. Other optionals add a tag, so `?int` is 16 bytes.
 - `?T` has the kind of `T`, so a `?Res` must be consumed like a `Res`. Optionals nest: `??int` can be `some(none)`.
@@ -3810,20 +3810,23 @@ export Main(sys: &System): WriteError!void {
     s := Shape.Rect(w: 2, h: 5)
     round := s is .Circle | .Empty
     digit := 'x' is '0'..':'
+    large := Area(s) is 8..
     denied := Open(-4) is err(Denied(by: 4)) && !(Open(1) is err(Missing))
-    try sys.Print("{a} {round} {digit} {denied}\n", (a: Area(s), round, digit, denied))
+    try sys.Print("{large} {round} {digit} {denied}\n", (large, round, digit, denied))
 }
 ```
 
 ```text
-10 false false true
+true false false true
 ```
 
 - `is` binds like a comparison and does not chain. `|` after it goes on with the pattern: `x is 1 | 2`.
 - A test that names nothing works wherever a `bool` does. It reads `x` where it stands and moves nothing. A field that a pattern leaves out needs no name: `.Circle` and `.Circle(r: _)` ask the same.
 - A test that names parts must be the whole condition of an `if`, or a part of its comma list, since the names need a block to live in. Elsewhere (after `&&`, `||` or `!`, as an argument, in a `for` condition) it is E0101. After `&&` the fix is a comma. The names move, copy or borrow as an arm of `match x` does, and `&x is P` and `mut x is P` borrow.
 - An [`E!T`](#results-et) is tested for one error or one value: `F() is err(Missing)`, `F() is ok(0)`. `ok(_)`, `ok(v)`, `err(_)` and `err(e)` say only whether there was an error: they are E0101, and `F() else e { }` handles it.
-- A pattern that takes every value is E0306. A name in a pattern is a new name, so `x is y` is always true: write `x == y` to compare.
+- A pattern that takes every value is E0306. A name in a pattern is a new name, so `x is y` is always true: write `x == y` to compare. So are alternatives that leave nothing out: `b is true | false`, `o is some(_) | none`.
+- An open range may end the line: `late := hour is 22..`.
+- `if K is X { }` with a capitalized name `K` alone on the left asks for the type of a [type parameter](#specialization-if-t-is). To test a const's value, put the test in parentheses: `if (Mode is .Fast) { }`.
 
 ```mk
 // verdict: reject E0306
@@ -4592,6 +4595,8 @@ Class(c: char): int {
 | `other` | Anything, bound to the name `other` |
 
 Patterns nest: a field's pattern may be any pattern, so `some(.Move(dx: 0, dy))` is one pattern.
+
+A type is no pattern, and `some` needs its parentheses, `some(_)`: a type's name or a [universe name](#keywords) alone where a pattern belongs is E0101, except `true`, `false` and `none`.
 
 ### Variant patterns
 

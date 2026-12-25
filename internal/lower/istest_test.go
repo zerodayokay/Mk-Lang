@@ -103,7 +103,7 @@ func TestIsIsMatch(t *testing.T) {
 		{"?int", "x", []string{"some(3)", "some(0..4)", "some(1) | none"}},
 		{"?Shape", "x", []string{"some(.Empty)", "some(.Circle(r: n))"}},
 		{"Pt", "x", []string{"Pt(x: 0, y: n)", "Pt(x: 0, y: _)", "Pt(x: 0, y: 1) | Pt(x: 1, y: 0)"}},
-		{"Bad | Worse", "x", []string{"Worse", "Bad(need: 3)", "Bad(need: n)", "Bad | Worse"}},
+		{"Bad | Worse", "x", []string{"Worse", "Bad(need: 3)", "Bad(need: n)", "Bad(need: 1) | Worse"}},
 		{"Box", "x.s", []string{".Circle(r: n)", ".Empty"}},
 		{"int", "ShapeOf(x)", []string{".Circle(r: n)", ".Empty"}},
 		{"int", "BoxOf(x).s", []string{".Circle(r: n)", ".Circle(r: 3)", ".Empty"}},
@@ -138,9 +138,6 @@ func TestIsIsMatch(t *testing.T) {
 				samePair(t, sig,
 					fmt.Sprintf("\tif !(%s is %s) {\n\t\tUse(2)\n\t}", c.subj, p),
 					fmt.Sprintf("\tmatch %s {\n\t\t%s { }\n\t\t_ {\n\t\t\tUse(2)\n\t\t}\n\t}", c.subj, p))
-			}
-			if strings.HasSuffix(p, "..") {
-				continue // a line does not end after `..`
 			}
 			for _, form := range []string{"\tb := %s\n\t_ = b", "\tvar b := false\n\tb = %s\n\t_ = b", "\tif %s || x_() {\n\t\tUse(3)\n\t}"} {
 				form = strings.Replace(form, "x_()", "K == 3", 1)

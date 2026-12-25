@@ -2,7 +2,8 @@
 // on, and everything near them (a broken method chain, a destructure, a type
 // test) must keep the reading it had.
 //
-// What: TestTryBlock, TestDotVariant, TestIsExpr, TestCondList, TestFormatHoles
+// What: TestTryBlock, TestDotVariant, TestIsExpr, TestOpenRangeEndsLine,
+// TestCondList, TestFormatHoles
 // and TestHoleOffsets.
 //
 // How: small sources judged by their codes and tree fragments; the hole test
@@ -81,6 +82,28 @@ func TestIsExpr(t *testing.T) {
 		{name: "type test of a slice", src: in("if T is []u8 { }"), tree: []string{"IsCond\n"}},
 		{name: "a constant subject", src: in("if Max is 3 { }"), tree: is},
 		{name: "no chain", src: in("x := a is .A == b"), codes: "E0101", msg: "do not chain"},
+	})
+}
+
+// TestOpenRangeEndsLine: a test's open range may end its line, and a range
+// anywhere else still goes on.
+func TestOpenRangeEndsLine(t *testing.T) {
+	t.Parallel()
+	in := func(s string) string { return "F() {\n    " + s + "\n    G()\n}\n" }
+	two := []string{"IsExpr\n", "ExprStmt\n"}
+	runCases(t, []pcase{
+		{name: "binding", src: in("v := n is 5.."), tree: two},
+		{name: "assignment", src: in("v = n is 5.."), tree: two},
+		{name: "alternative", src: in("v := n is 1 | 'a' | m.K | 5.. // x"), tree: append(two, "AltPattern\n")},
+		{name: "after a payload", src: in("v := n is .A(x: 1, ..) | 5.."), tree: two},
+		{name: "negative", src: in("v := n is -5.."), tree: two},
+		{name: "wildcard", src: in("v := n is _"), tree: two},
+		{name: "in a list", src: "F() {\n    G(\n        n is 5..,\n        n is 5..\n    )\n}\n", tree: two[:1]},
+		{name: "one line", src: "F() {\n    if n is 5.. { G() }\n}\n", tree: two},
+		{name: "a const's payload", src: in("if O is some(4) { }"), tree: two},
+		{name: "a const and more", src: in("if K is Mode.Fast && b { }"), tree: two},
+		{name: "a slice goes on", src: in("x := a[1..\n        ]"), tree: []string{"ExprStmt\n"}},
+		{name: "a loop goes on", src: in("for i in 0..\n        9 { }"), tree: []string{"ForStmt"}},
 	})
 }
 

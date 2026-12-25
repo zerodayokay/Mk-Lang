@@ -164,6 +164,10 @@ func (w *walker) isSubject(id *ast.Ident) {
 	}
 	spell := w.m.str(id.Name)
 	msg := "`" + spell + "` is not a type parameter"
+	value := false
+	if h, ok := w.find(id.Name); ok && h.ref.Kind == RefItem {
+		value = w.m.s.cfg.Items.Get(types.ItemID(h.ref.A)).Kind == types.KindConst
+	}
 	for i := len(w.tparams) - 1; i >= 0; i-- {
 		g := w.tparams[i]
 		if g.sym != id.Name {
@@ -174,9 +178,13 @@ func (w *walker) isSubject(id *ast.Ident) {
 			return
 		}
 		msg = "`" + spell + "` is a const parameter, not a type parameter; `is` tests a type"
+		value = true
 		break
 	}
 	d := diag.New(diag.E0201, id.Span(), msg).Text("name", spell).Text("expected", "type parameter")
+	if value {
+		d.Alt("to test the value of `" + spell + "`, put the test in parentheses: `if (" + spell + " is …) { }`")
+	}
 	w.report(d, id.Name)
 	w.setRef(id.ID(), poisonRef)
 }
@@ -533,12 +541,44 @@ func (w *walker) namePattern(p *ast.NamePattern, inAlt bool) {
 		w.patchPending(r, []holder{{node: p.ID(), covers: 1}}, nil)
 		return
 	}
+	if id.Name != source.SymUnderscore && !declarable(id.Name) {
+		w.noPattern(id)
+		w.setRef(id.ID(), poisonRef)
+		w.setRef(p.ID(), poisonRef)
+		return
+	}
 	shadows := len(w.t.diags)
 	w.declarePattern(id)
 	w.setRef(p.ID(), w.fs.fi.Refs[id.ID()])
 	if w.destr == nil && len(w.t.diags) == shadows {
 		w.patternCase(id, ok && h.step < 4)
 	}
+}
+
+// noPattern is E0101 for a predeclared name that no pattern is: `some`
+// without its payload, or a type. It can be no binding either, so the arm
+// would take every value in silence.
+func (w *walker) noPattern(id *ast.Ident) {
+	name := w.m.str(id.Name)
+	if id.Name == source.SymSome {
+		d := diag.New(diag.E0101, id.Span(), "write `some(_)`").In(diag.PhaseNames).Text("expected", "pattern")
+		if w.testName() == id {
+			d.Message = "an optional is tested for a value with `.IsSome()`"
+			x := w.test.X
+			if u, ok := x.(*ast.UnaryExpr); ok && (u.Op == ast.TokAmp || u.Op == ast.TokMut) {
+				x = u.X
+			}
+			d.Alt(w.text(x) + ".IsSome()")
+		}
+		w.t.diags = append(w.t.diags, d)
+		return
+	}
+	d := diag.New(diag.E0101, id.Span(), "`"+name+"` is a predeclared name and no pattern").In(diag.PhaseNames).Text("expected", "pattern")
+	if source.IsPrimitiveType(id.Name) {
+		d.Message = "`" + name + "` is a type, and a pattern describes a value: a value's type is known where it is declared"
+		d.Alt("a value, a range or a variant: `3`, `0..9`, `.Red`").Alt("`if T is " + name + " { }` tests a type parameter")
+	}
+	w.t.diags = append(w.t.diags, d)
 }
 
 // patternCase is the E0207 of a refutable pattern's binding that is not

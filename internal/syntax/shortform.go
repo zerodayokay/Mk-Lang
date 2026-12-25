@@ -144,6 +144,31 @@ func (p *parser) parseIs(x ast.Expr, start uint32) ast.Expr {
 	return n
 }
 
+// endsTest reports whether the ".." or "_" that ends toks can be the end of the
+// pattern of `x is P`: a line may end there, `v := n is 5..`, as it
+// may after any value. An expression's range has no such end.
+func endsTest(toks []ast.Token) bool {
+	depth := 0
+	for i := len(toks) - 2; i >= 0; i-- {
+		switch k := toks[i].Kind; {
+		case k.IsTrivia(), k.IsLiteral():
+		case k == ast.TokRParen:
+			depth++
+		case k == ast.TokLParen:
+			if depth--; depth < 0 {
+				return false
+			}
+		case depth > 0:
+		case k == ast.TokIs:
+			return true
+		case k == ast.TokIdent, k == ast.TokUnderscore, k == ast.TokDot, k == ast.TokDotDot, k == ast.TokMinus, k == ast.TokPipe:
+		default:
+			return false
+		}
+	}
+	return false
+}
+
 // typeTestAhead is true at `T is X`: a lone capitalized name, as type
 // parameters have and locals never do, before what can be a type.
 func (p *parser) typeTestAhead() bool {
@@ -154,6 +179,20 @@ func (p *parser) typeTestAhead() bool {
 		return false
 	}
 	k := p.peekKind(2)
+	if k == ast.TokIdent {
+		switch p.tokText(p.peek(2)) {
+		case "none", "true", "false":
+			return false
+		}
+		i := 3
+		for p.peekKind(i) == ast.TokDot && p.peekKind(i+1) == ast.TokIdent {
+			i += 2
+		}
+		switch p.peekKind(i) {
+		case ast.TokLParen, ast.TokAmpAmp, ast.TokPipePipe:
+			return false // `O is some(4)`, `K is Fast && b`: no type goes on so
+		}
+	}
 	return k != ast.TokDot && k != ast.TokDotDot && k != ast.TokMinus && !k.IsLiteral()
 }
 
@@ -181,7 +220,7 @@ func (p *parser) parseCond(forHead bool) ast.Node {
 	p.finish(n, &n.Base)
 	for _, x := range n.Parts {
 		if t, ok := x.(*ast.IsCond); ok {
-			p.syntaxErr(t.Sp, "a type test stands alone in its `if`", "nest an `if` for the other conditions")
+			p.syntaxErr(t.Sp, "a type test stands alone in its `if`", "nest an `if` for the other conditions", "to test a constant's value, put the test in parentheses")
 		}
 	}
 	return n
