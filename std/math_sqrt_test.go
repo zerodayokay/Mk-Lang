@@ -145,4 +145,4 @@ func TestMath_SqrtBitsUnchanged(t *testing.T) {
 
 // m11SqrtOldGuard restores the guard on the argument (main at 2a817da),
 // so the test shows the oracle is the old form's too.
-var m11SqrtOldGuard = []sdForce{{"math/math.mk", "    if r.Bits() & AbsMask64 > ExpMask64 {\n", "    b := x.Bits()\n    if b > ExpMask64 && b != SignBit64 {\n", 1}}
+var m11SqrtOldGuard = []sdForce{{"math/math.mk", "    if r.Bits() & AbsMask64 > ExpMask64 {", "    b := x.Bits()\n    if b > ExpMask64 && b != SignBit64 {", 1}}

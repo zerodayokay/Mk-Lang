@@ -772,7 +772,7 @@ func fs2RedFixtures(t *testing.T) map[string]string {
 	}
 	net, err := os.ReadFile("net/tests_net.mk")
 	if err == nil {
-		old := `Panic(sys.arena.Fmt("dial of a closed port: {e}", (e)).Must())`
+		old := `Panic(sys.arena.Fmt("dial of a closed port: {e}").Must())`
 		if strings.Contains(string(net), old) {
 			fix["net/tests_net.mk"] = strings.Replace(string(net), old, `Panic("dial of a closed port")`, 1)
 		}

@@ -232,8 +232,12 @@ func TestSTDSIMD_Units16Targets(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		const fork = "if Target.os == .Freestanding {"
+		if n := strings.Count(string(b), fork); n != 4 {
+			t.Fatalf("simd/units16.mk holds %q %d times, want 4", fork, n)
+		}
 		ctl := map[string]string{
-			"simd/units16.mk": strings.ReplaceAll(string(b), "Target.os == Os.Freestanding", "false"),
+			"simd/units16.mk": strings.ReplaceAll(string(b), fork, "if false {"),
 		}
 		out, status := check(t, ctl, freeSrc, "x86_64-freestanding")
 		if status == 0 || !strings.Contains(out, "E1108") || !strings.Contains(out, "std/simd/units16.mk") {

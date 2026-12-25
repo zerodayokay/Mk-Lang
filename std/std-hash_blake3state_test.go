@@ -192,11 +192,11 @@ func TestSTDHASH_Blake3StateScalarPathMatchesModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := strings.ReplaceAll(string(b), "\r\n", "\n")
-	const old = "if Target.os != Os.Freestanding && self.blen == 0 && self.blocks == 0 {"
+	const old = "if Target.os != .Freestanding && self.blen == 0 && self.blocks == 0 {"
 	if strings.Count(text, old) != 1 {
 		t.Fatalf("hash/blake3.mk no longer has %q once", old)
 	}
-	off := map[string]string{"hash/blake3.mk": strings.Replace(text, old, "if Target.os != Os.Freestanding && self.blen == -1 {", 1)}
+	off := map[string]string{"hash/blake3.mk": strings.Replace(text, old, "if Target.os != .Freestanding && self.blen == -1 {", 1)}
 	cs := h2B3sCases()
 	diffLines(t, h2Run(t, off, h2B3sProgram(cs), "--release"), h2B3sWant(cs))
 }

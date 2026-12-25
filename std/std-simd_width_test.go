@@ -69,16 +69,16 @@ var sdAvx2 = []sdForce{
 // file.) sdCoreHosted forces the hosted branch, which calls std.simd.
 var (
 	sdCoreFree = []sdForce{
-		{"core/core_utf8.mk", "Target.os != Os.Freestanding", "false", 1},
-		{"core/core_iter.mk", "Target.os != Os.Freestanding", "false", 1},
-		{"core/core_str.mk", "Target.os != Os.Freestanding", "false", 1},
-		{"core/core_find.mk", "Target.os != Os.Freestanding", "false", 2},
+		{"core/core_utf8.mk", "Target.os != .Freestanding", "false", 1},
+		{"core/core_iter.mk", "Target.os != .Freestanding", "false", 1},
+		{"core/core_str.mk", "Target.os != .Freestanding", "false", 1},
+		{"core/core_find.mk", "Target.os != .Freestanding", "false", 2},
 	}
 	sdCoreHosted = []sdForce{
-		{"core/core_utf8.mk", "Target.os != Os.Freestanding", "true", 1},
-		{"core/core_iter.mk", "Target.os != Os.Freestanding", "true", 1},
-		{"core/core_str.mk", "Target.os != Os.Freestanding", "true", 1},
-		{"core/core_find.mk", "Target.os != Os.Freestanding", "true", 2},
+		{"core/core_utf8.mk", "Target.os != .Freestanding", "true", 1},
+		{"core/core_iter.mk", "Target.os != .Freestanding", "true", 1},
+		{"core/core_str.mk", "Target.os != .Freestanding", "true", 1},
+		{"core/core_find.mk", "Target.os != .Freestanding", "true", 2},
 	}
 )
 
@@ -86,9 +86,9 @@ var (
 // run their word forms, Dot and Sum their 16-lane instances, and std.core
 // its own forms (sdCoreFree), as on x86_64-freestanding.
 var sdWords = append([]sdForce{
-	{"simd/bytes.mk", "Target.os == Os.Freestanding", "true", 5},
-	{"simd/utf8.mk", "Target.os == Os.Freestanding", "true", 1},
-	{"simd/float.mk", "Target.os != Os.Freestanding", "false", 4},
+	{"simd/bytes.mk", "Target.os == .Freestanding", "true", 5},
+	{"simd/utf8.mk", "Target.os == .Freestanding", "true", 1},
+	{"simd/float.mk", "Target.os != .Freestanding", "false", 4},
 }, sdCoreFree...)
 
 // sdFixtures reads today's std/simd files, applies forces and returns them
@@ -266,8 +266,8 @@ func TestSTDSIMD_GeneralRegsOnly(t *testing.T) {
 		t.Run(p.name+"/control", func(t *testing.T) {
 			t.Parallel()
 			fx := sdFixtures(t, append([]sdForce{
-				{"simd/bytes.mk", "Target.os == Os.Freestanding", "false", 5},
-				{"simd/utf8.mk", "Target.os == Os.Freestanding", "false", 1},
+				{"simd/bytes.mk", "Target.os == .Freestanding", "false", 5},
+				{"simd/utf8.mk", "Target.os == .Freestanding", "false", 1},
 			}, sdCoreHosted...))
 			out, status := check(t, fx, p.src)
 			if status == 0 || !strings.Contains(out, "E1108") || !strings.Contains(out, "std/simd/") {

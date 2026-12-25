@@ -218,14 +218,14 @@ var heapPlants = []memPlant{
 		"    if need != cur {\n        nx := g +% cur",
 		"    if need > cur {\n        nx := g +% cur"},
 	{"second-free-not-refused", "mem/fixedheap.mk",
-		"    if (FhR(h.base, (g << 3) +% 4) & FhFree) != 0 {\n        return 0\n    }\n    return g",
-		"    if (FhR(h.base, (g << 3) +% 4) & FhFree) != 0 && g < 0 {\n        return 0\n    }\n    return g"},
+		"    if (FhR(h.base, (g << 3) +% 4) & FhFree) != 0 { return 0 }\n    return g",
+		"    if (FhR(h.base, (g << 3) +% 4) & FhFree) != 0 && g < 0 { return 0 }\n    return g"},
 	{"unaligned-pointer-taken-for-a-block", "mem/fixedheap.mk",
 		"    if (off & 7) != 0 || Trunc[uint](g -% h.first) >= Trunc[uint](h.last -% h.first) {",
 		"    if (off & 7) > 7 || Trunc[uint](g -% h.first) >= Trunc[uint](h.last -% h.first) {"},
 	{"own-list-taken-without-its-size", "mem/fixedheap.mk",
-		"    if n < need {\n        return 0\n    }\n    FhUnlink(h, own, n)",
-		"    if n < 0 {\n        return 0\n    }\n    FhUnlink(h, own, n)"},
+		"    if n < need { return 0 }\n    FhUnlink(h, own, n)",
+		"    if n < 0 { return 0 }\n    FhUnlink(h, own, n)"},
 }
 
 // memPlantSource is the file of plant p with its change made; it fails the
@@ -661,12 +661,12 @@ var memBlockPlants = []struct {
 		"        var n := (8 << fls) - 1 + room\n"},
 		"FixedHeap: every buffer of 96 bytes or more holds a heap, and a longer one never a smaller block"},
 	{memPlant{"fit-serves-less-than-promised", "mem/fixedheap.mk",
-		"    if g != 0 || need < 32 {\n        return g\n    }",
-		"    if g != 0 || need < 34 {\n        return g\n    }"},
+		"    if g != 0 || need < 32 { return g }",
+		"    if g != 0 || need < 34 { return g }"},
 		"FixedHeap: the fit a request is promised, at 248 bytes and at 256"},
 	{memPlant{"fallback-asks-inner-for-zero-bytes", "mem/fallback.mk",
-		"    if size == 0 {\n        return 1\n    }\n    return size",
-		"    if size == 0 {\n        return 0\n    }\n    return size"},
+		"    if size == 0 { return 1 }\n    return size",
+		"    if size == 0 { return 0 }\n    return size"},
 		"Fallback: a zero-byte block is one byte of the other allocator, so it is never taken for a block of the buffer"},
 }
 
