@@ -2,7 +2,7 @@
 // the condition and both sides in dev, and leave nothing in a release binary.
 //
 // What: TestAssertReport, TestAssertReportRelease, TestAssertCompileTime,
-// TestExpectPanicAssertText and TestFuzzSignatureAssert.
+// TestAssertQueries, TestExpectPanicAssertText and TestFuzzSignatureAssert.
 //
 // How: one program with an Assert per argument count is built once per
 // profile and run once per Assert; the rest judge the readers of a report
@@ -168,6 +168,35 @@ func TestAssertCompileTime(t *testing.T) {
 	r := res.Report.Text(res.Sources)
 	if strings.Count(r, "E0901 const-failed") != 1 || !strings.Contains(r, "panic: assert\n") || strings.Contains(r, "left") {
 		t.Errorf("diagnostics:\n%s", r)
+	}
+}
+
+// TestAssertQueries: the report a failing Assert makes is no code of the
+// function: no query names its borrows, reads and calls.
+func TestAssertQueries(t *testing.T) {
+	t.Parallel()
+	dir := testPkg(t, map[string]string{"q.mk": `struct S {
+    n: int
+}
+
+Get(s: mut S): int {
+    return s.n
+}
+
+Reset(s: mut S) {
+    s.n = 0
+}
+
+Use(s: mut S) {
+    h := Get(mut s)
+    Reset(mut s)
+    Assert(h == s.n)
+}
+`})
+	answerHas(t, queryOne(t, dir, "why-live", "Use", "16"), "no loan of Use is live at line 16")
+	a := queryOne(t, dir, "validity", "Use", "Get", "Reset")
+	if s := a.Text(); strings.Count(s, "invalidated at") != 2 || strings.Contains(s, "unresolved") {
+		t.Errorf("validity:\n%s", s)
 	}
 }
 

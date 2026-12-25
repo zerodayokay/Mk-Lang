@@ -11858,9 +11858,25 @@ test "with memory" (sys: &System) {
 | `invariant c` | A condition on the struct's fields, checked when a value is built and when the struct's own module returns or changes one ([invariants](#invariants-invariant)) |
 | `test "name" { ... }` | A test, run by `mk test` |
 | `test "name" (sys: &System) { ... }` | A test that uses the system: memory, files, output |
-| `Assert(c)` | Panic unless `c` holds, in every build |
+| `Assert(c)` | Panic unless `c` holds, in every build. Outside a release build [the report shows `c` and the values it compared](#a-failed-assert) |
 
 A broken contract is a [panic](#panics) with the message `contract`. It reports a bug in the program, not a condition to handle: use [errors](#9-errors) for input the outside world can get wrong.
+
+### A failed `Assert`
+
+In a development, test or checked build, the report of a failed `Assert` ends its first line with the condition as the source writes it. When the condition is one comparison, the values of its two sides follow:
+
+```text
+panic: assert at main.mk:4:5: name == "bob"
+  left:  "ada"
+  right: "bob"
+```
+
+- The condition stands on one line, whatever its layout in the source, without its comments, and cut with `...` when it is long. The arms of a `match` or an `if` are written `{ ... }`.
+- The sides are shown for `==`, `!=`, `<`, `<=`, `>` and `>=` when their type has a `Format`. A `str` and a `char` are quoted. A newline or another control character is written as its escape, and a long value is cut with `...`. An enum without a `Format`, `a && b` and a call have the condition alone.
+- Each side is evaluated once, before the comparison, and the report shows those values. An `Assert` that holds runs nothing more than its condition, and none of this counts as an effect of the function: `nosuspend` and `noalloc` functions may assert.
+- A release build prints the site alone, `panic: assert at main.mk:4:5`, and its executable holds neither the text nor the formatting. So do a freestanding program and the modules std's runtime is built from. A message a user must see is `Panic(msg)`.
+- If a `Format` panics while it writes a side, the first line is already out, and the status is still 101.
 
 ### Preconditions: `requires`
 
@@ -12058,7 +12074,9 @@ test "prints" (sys: &System) {
 $ mk test clamp.mk
 PASS main "clamp inside"
 FAIL main "clamp above": panic (exit 101)
-    panic: assert at clamp.mk:19:5
+    panic: assert at clamp.mk:19:5: Clamp(50, 0, 10) == 11
+      left:  10
+      right: 11
     backtrace:
       test "clamp above" (clamp.mk)
 PASS main "prints"
