@@ -92,12 +92,12 @@ Nonempty(s: str): bool {
 export History.Start(plan: []Migration): Conflict!History from plan {
     var version: i64 = 0
     for i, change in plan {
-        if change.version <= version { fail Conflict(reason: Drift.PlanOrder, index: i) }
+        if change.version <= version { fail Conflict(reason: .PlanOrder, index: i) }
         version = change.version
-        if !Nonempty(change.name) { fail Conflict(reason: Drift.EmptyName, index: i) }
-        if change.statements.Len() == 0 { fail Conflict(reason: Drift.EmptyChange, index: i) }
+        if !Nonempty(change.name) { fail Conflict(reason: .EmptyName, index: i) }
+        if change.statements.Len() == 0 { fail Conflict(reason: .EmptyChange, index: i) }
         for text in change.statements {
-            if !Nonempty(text) { fail Conflict(reason: Drift.InvalidStatement, index: i) }
+            if !Nonempty(text) { fail Conflict(reason: .InvalidStatement, index: i) }
         }
     }
     return History(plan, next: 0)
@@ -107,13 +107,13 @@ export History.Start(plan: []Migration): Conflict!History from plan {
 /// retain the stamp or its name. Cost is the size of one migration.
 export History.Accept(mut self, applied: Stamp): Conflict!void {
     i := self.next
-    if i >= self.plan.Len() { fail Conflict(reason: Drift.Extra, index: i) }
+    if i >= self.plan.Len() { fail Conflict(reason: .Extra, index: i) }
     change := self.plan[i]
-    if change.version != applied.version { fail Conflict(reason: Drift.Version, index: i) }
-    if change.name != applied.name { fail Conflict(reason: Drift.Name, index: i) }
+    if change.version != applied.version { fail Conflict(reason: .Version, index: i) }
+    if change.name != applied.name { fail Conflict(reason: .Name, index: i) }
     expected := change.Stamp()
     for j, b in &expected.digest {
-        if *b != applied.digest[j] { fail Conflict(reason: Drift.Digest, index: i) }
+        if *b != applied.digest[j] { fail Conflict(reason: .Digest, index: i) }
     }
     self.next += 1
 }

@@ -30,9 +30,7 @@ MockStr.From(s: str): MockStr {
 }
 
 MockStr.Str(&self): str from self {
-    if self.len <= 0 {
-        return ""
-    }
+    if self.len <= 0 { return "" }
     return str.From(self.buf[0..self.len]) else { "" }
 }
 
@@ -156,37 +154,39 @@ SimServerCtx.Free(self, alloc: &Alloc) {
 CmdIs(arg: str, upper: str): bool {
     a := arg.AsBytes()
     b := upper.AsBytes()
-    if a.Len() != b.Len() {
-        return false
-    }
+    if a.Len() != b.Len() { return false }
     for i in 0..a.Len() {
         var c := a[i]
         if c >= b'a' && c <= b'z' {
             c -= 32
         }
-        if c != b[i] {
-            return false
-        }
+        if c != b[i] { return false }
     }
     return true
 }
 
 WriteSimple(alloc: &Alloc, out: mut HeapList[u8], s: str): OutOfMemory!void {
-    try out.Push(alloc, b'+')
-    try out.Extend(alloc, s.AsBytes())
-    try out.Extend(alloc, b"\r\n")
+    try {
+        out.Push(alloc, b'+')
+        out.Extend(alloc, s.AsBytes())
+        out.Extend(alloc, b"\r\n")
+    }
 }
 
 WriteErr(alloc: &Alloc, out: mut HeapList[u8], s: str): OutOfMemory!void {
-    try out.Push(alloc, b'-')
-    try out.Extend(alloc, s.AsBytes())
-    try out.Extend(alloc, b"\r\n")
+    try {
+        out.Push(alloc, b'-')
+        out.Extend(alloc, s.AsBytes())
+        out.Extend(alloc, b"\r\n")
+    }
 }
 
 WriteInt(alloc: &Alloc, out: mut HeapList[u8], n: i64): OutOfMemory!void {
-    try out.Push(alloc, b':')
-    try AppendAsciiI64(alloc, out, n)
-    try out.Extend(alloc, b"\r\n")
+    try {
+        out.Push(alloc, b':')
+        AppendAsciiI64(alloc, out, n)
+        out.Extend(alloc, b"\r\n")
+    }
 }
 
 WriteNull(alloc: &Alloc, out: mut HeapList[u8], proto3: bool): OutOfMemory!void {
@@ -221,9 +221,11 @@ WriteDouble(alloc: &Alloc, out: mut HeapList[u8], f: f64, proto3: bool): OutOfMe
 }
 
 WriteFrameHdr(alloc: &Alloc, out: mut HeapList[u8], prefix: u8, n: int): OutOfMemory!void {
-    try out.Push(alloc, prefix)
-    try AppendAsciiI64(alloc, out, i64(n))
-    try out.Extend(alloc, b"\r\n")
+    try {
+        out.Push(alloc, prefix)
+        AppendAsciiI64(alloc, out, i64(n))
+        out.Extend(alloc, b"\r\n")
+    }
 }
 
 // ExecMockCmd executes one Redis command against SimDb and writes RESP into out.
@@ -296,11 +298,13 @@ ExecMockCmd(
         }
         *proto3 = true
         g.Unlock()
-        try WriteFrameHdr(alloc, out, b'%', 2)
-        try AppendBulkStr(alloc, out, "server")
-        try AppendBulkStr(alloc, out, "redis")
-        try AppendBulkStr(alloc, out, "proto")
-        try WriteInt(alloc, out, 3)
+        try {
+            WriteFrameHdr(alloc, out, b'%', 2)
+            AppendBulkStr(alloc, out, "server")
+            AppendBulkStr(alloc, out, "redis")
+            AppendBulkStr(alloc, out, "proto")
+            WriteInt(alloc, out, 3)
+        }
         return
     }
 
@@ -331,10 +335,12 @@ ExecMockCmd(
     }
 
     if *proto3 && db.inject_push && (CmdIs(cmd, "GET") || CmdIs(cmd, "PING")) {
-        try WriteFrameHdr(alloc, out, b'>', 2)
-        try AppendBulkStr(alloc, out, "invalidate")
-        try WriteFrameHdr(alloc, out, b'*', 1)
-        try AppendBulkStr(alloc, out, "stale-key")
+        try {
+            WriteFrameHdr(alloc, out, b'>', 2)
+            AppendBulkStr(alloc, out, "invalidate")
+            WriteFrameHdr(alloc, out, b'*', 1)
+            AppendBulkStr(alloc, out, "stale-key")
+        }
     }
 
     if CmdIs(cmd, "CLIENT") || CmdIs(cmd, "SELECT") {
@@ -552,7 +558,7 @@ ExecMockStringsAndKeys(
         }
         cur := if found >= 0 { db.kv.Items()[found].v.Str().ParseInt() else { 0 } } else { 0 }
         next := cur + delta
-        s := try a.Fmt("{next}", (next))
+        s := try a.Fmt("{next}")
         if found >= 0 {
             db.kv.ItemsMut()[found].v = MockStr.From(s)
         } else {
@@ -574,7 +580,7 @@ ExecMockStringsAndKeys(
         }
         cur := if found >= 0 { db.kv.Items()[found].v.Str().ParseFloat() else { 0.0 } } else { 0.0 }
         next := cur + delta
-        s := try a.Fmt("{next}", (next))
+        s := try a.Fmt("{next}")
         if found >= 0 {
             db.kv.ItemsMut()[found].v = MockStr.From(s)
         } else {
@@ -595,7 +601,7 @@ ExecMockStringsAndKeys(
             }
         }
         prev := if found >= 0 { db.kv.Items()[found].v.Str() } else { "" }
-        joined := try a.Fmt("{prev}{add}", (prev, add))
+        joined := try a.Fmt("{prev}{add}")
         if found >= 0 {
             db.kv.ItemsMut()[found].v = MockStr.From(joined)
         } else {
@@ -704,9 +710,11 @@ ExecMockStringsAndKeys(
         return true
     }
     if CmdIs(cmd, "SCAN") {
-        try WriteFrameHdr(alloc, out, b'*', 2)
-        try AppendBulkStr(alloc, out, "0")
-        try WriteFrameHdr(alloc, out, b'*', db.kv.Len())
+        try {
+            WriteFrameHdr(alloc, out, b'*', 2)
+            AppendBulkStr(alloc, out, "0")
+            WriteFrameHdr(alloc, out, b'*', db.kv.Len())
+        }
         for e in db.kv.Items() {
             try AppendBulkStr(alloc, out, e.k.Str())
         }
@@ -740,9 +748,7 @@ HandleSimConn(h: &Heap, io: Io, conn: net.Conn, ctx: &SimServerCtx) {
         a.Reset()
         val := rx.ReadValue(alloc, &a, io, tr) else return
         args := val.AsArray() else return
-        if args.Len() == 0 {
-            return
-        }
+        if args.Len() == 0 { return }
         cmd := args[0].AsStr() else { "" }
         out.Clear()
 
@@ -864,30 +870,38 @@ HandleSimPubSub(
     is_sh := CmdIs(cmd, "SSUBSCRIBE")
     target := if args.Len() >= 2 { args[1].AsStr() else { "" } } else { "" }
     hdr: u8 = if proto3 { b'>' } else { b'*' }
-    try WriteFrameHdr(alloc, out, hdr, 3)
-    try AppendBulkStr(alloc, out, kind)
-    try AppendBulkStr(alloc, out, target)
-    try WriteInt(alloc, out, 1)
-    try conn.WriteAll(io, out.Items())
+    try {
+        WriteFrameHdr(alloc, out, hdr, 3)
+        AppendBulkStr(alloc, out, kind)
+        AppendBulkStr(alloc, out, target)
+        WriteInt(alloc, out, 1)
+        conn.WriteAll(io, out.Items())
+    }
 
     msg := ctx.pub_ch.Recv(io) else return
     out.Clear()
     if is_pat {
-        try WriteFrameHdr(alloc, out, hdr, 4)
-        try AppendBulkStr(alloc, out, "pmessage")
-        try AppendBulkStr(alloc, out, target)
-        try AppendBulkStr(alloc, out, msg.ch.Str())
-        try AppendBulkStr(alloc, out, msg.payload.Str())
+        try {
+            WriteFrameHdr(alloc, out, hdr, 4)
+            AppendBulkStr(alloc, out, "pmessage")
+            AppendBulkStr(alloc, out, target)
+            AppendBulkStr(alloc, out, msg.ch.Str())
+            AppendBulkStr(alloc, out, msg.payload.Str())
+        }
     } else if is_sh {
-        try WriteFrameHdr(alloc, out, hdr, 3)
-        try AppendBulkStr(alloc, out, "smessage")
-        try AppendBulkStr(alloc, out, msg.ch.Str())
-        try AppendBulkStr(alloc, out, msg.payload.Str())
+        try {
+            WriteFrameHdr(alloc, out, hdr, 3)
+            AppendBulkStr(alloc, out, "smessage")
+            AppendBulkStr(alloc, out, msg.ch.Str())
+            AppendBulkStr(alloc, out, msg.payload.Str())
+        }
     } else {
-        try WriteFrameHdr(alloc, out, hdr, 3)
-        try AppendBulkStr(alloc, out, "message")
-        try AppendBulkStr(alloc, out, msg.ch.Str())
-        try AppendBulkStr(alloc, out, msg.payload.Str())
+        try {
+            WriteFrameHdr(alloc, out, hdr, 3)
+            AppendBulkStr(alloc, out, "message")
+            AppendBulkStr(alloc, out, msg.ch.Str())
+            AppendBulkStr(alloc, out, msg.payload.Str())
+        }
     }
     try conn.WriteAll(io, out.Items())
 
@@ -906,9 +920,11 @@ HandleSimPubSub(
                     try AppendBulkStr(alloc, out, p)
                 }
             } else {
-                try WriteFrameHdr(alloc, out, b'*', 2)
-                try AppendBulkStr(alloc, out, "pong")
-                try AppendBulkStr(alloc, out, p)
+                try {
+                    WriteFrameHdr(alloc, out, b'*', 2)
+                    AppendBulkStr(alloc, out, "pong")
+                    AppendBulkStr(alloc, out, p)
+                }
             }
             try conn.WriteAll(io, out.Items())
         } else if CmdIs(ncmd, "UNSUBSCRIBE") || CmdIs(
@@ -923,11 +939,13 @@ HandleSimPubSub(
                 "SUNSUBSCRIBE",
             ) { "sunsubscribe" } else { "unsubscribe" }
             ut := if nargs.Len() >= 2 { nargs[1].AsStr() else { "" } } else { target }
-            try WriteFrameHdr(alloc, out, hdr, 3)
-            try AppendBulkStr(alloc, out, uk)
-            try AppendBulkStr(alloc, out, ut)
-            try WriteInt(alloc, out, 0)
-            try conn.WriteAll(io, out.Items())
+            try {
+                WriteFrameHdr(alloc, out, hdr, 3)
+                AppendBulkStr(alloc, out, uk)
+                AppendBulkStr(alloc, out, ut)
+                WriteInt(alloc, out, 0)
+                conn.WriteAll(io, out.Items())
+            }
         }
     }
 }

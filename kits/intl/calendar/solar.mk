@@ -22,7 +22,7 @@ FromEpochIso8601(epoch_days: i64): CalendarDate {
     iso := IsoFromEpochDays(epoch_days)
     leap := IsIsoLeapYear(iso.year)
     return CalendarDate(
-        cal: CalendarId.Iso8601,
+        cal: .Iso8601,
         year: iso.year,
         era: "",
         era_year: iso.year,
@@ -46,7 +46,7 @@ FromEpochGregory(epoch_days: i64): CalendarDate {
     leap := IsIsoLeapYear(iso.year)
     is_ce := iso.year >= 1
     return CalendarDate(
-        cal: CalendarId.Gregory,
+        cal: .Gregory,
         year: iso.year,
         era: if is_ce { "ce" } else { "bce" },
         era_year: if is_ce { iso.year } else { 1 - iso.year },
@@ -70,7 +70,7 @@ FromEpochBuddhist(epoch_days: i64): CalendarDate {
     leap := IsIsoLeapYear(iso.year)
     by := iso.year + 543
     return CalendarDate(
-        cal: CalendarId.Buddhist,
+        cal: .Buddhist,
         year: by,
         era: "be",
         era_year: EraYear(by),
@@ -95,7 +95,7 @@ FromEpochRoc(epoch_days: i64): CalendarDate {
     is_roc := iso.year >= 1912
     ry := iso.year - 1911
     return CalendarDate(
-        cal: CalendarId.Roc,
+        cal: .Roc,
         year: ry,
         era: if is_roc { "roc" } else { "broc" },
         era_year: if is_roc { ry } else { 1 - ry },
@@ -157,7 +157,7 @@ FromEpochJapanese(epoch_days: i64): CalendarDate {
         era_idx = 5
     }
     return CalendarDate(
-        cal: CalendarId.Japanese,
+        cal: .Japanese,
         year: iso.year,
         era,
         era_year,
@@ -216,7 +216,7 @@ FromEpochIndian(epoch_days: i64): CalendarDate {
         }
     }
     return CalendarDate(
-        cal: CalendarId.Indian,
+        cal: .Indian,
         year: sy,
         era: "shaka",
         era_year: EraYear(sy),
@@ -275,7 +275,7 @@ FromEpochCoptic(epoch_days: i64): CalendarDate {
     r := AlexandrianFromRd(103605, rd)
     dim: u8 = if r.month < 13 { 30 } else if r.leap { 6 } else { 5 }
     return CalendarDate(
-        cal: CalendarId.Coptic,
+        cal: .Coptic,
         year: r.year,
         era: "am",
         era_year: EraYear(r.year),
@@ -316,7 +316,7 @@ FromEpochEthiopic(epoch_days: i64, amete_alem: bool): CalendarDate {
         era_idx = 0
     }
     return CalendarDate(
-        cal: if amete_alem { CalendarId.Ethioaa } else { CalendarId.Ethiopic },
+        cal: if amete_alem { .Ethioaa } else { .Ethiopic },
         year: r.year,
         era,
         era_year: EraYear(era_year),
@@ -408,9 +408,7 @@ FindSolarLongitudeJde(approx_jde: f64, target_deg: f64): f64 {
         var diff := target_deg - lon
         for diff > 180.0 { diff -= 360.0 }
         for diff < -180.0 { diff += 360.0 }
-        if diff > -0.00001 && diff < 0.00001 {
-            break
-        }
+        if diff > -0.00001 && diff < 0.00001 { break }
         // Sun moves ~0.985647 deg/day; exact step = 58.0 * sin(diff)
         jde += 58.0 * math.Sin(diff * Deg2Rad)
     }
@@ -440,12 +438,8 @@ PersianNewYearEpoch(index: i32): i64 {
 }
 
 PersianDaysInMonth(py: i32, month: u8, leap: bool): u8 {
-    if month <= 6 {
-        return 31
-    }
-    if month <= 11 {
-        return 30
-    }
+    if month <= 6 { return 31 }
+    if month <= 11 { return 30 }
     return if leap { 30 } else { 29 }
 }
 
@@ -476,7 +470,7 @@ FromEpochPersian(epoch_days: i64): CalendarDate {
         day = Trunc[u8](rem % 30 + 1)
     }
     return CalendarDate(
-        cal: CalendarId.Persian,
+        cal: .Persian,
         year: py,
         era: "ap",
         era_year: EraYear(py),

@@ -32,17 +32,17 @@ test "Geometry a point left of a line, above a plane or inside a circle is posit
     o := V2(0.0, 0.0)
     x := V2(1.0, 0.0)
     y := V2(0.0, 1.0)
-    Assert(Line([o, x, y]) == Sign.Positive)
-    Assert(Line([o, x, V2(5.0, 0.0)]) == Sign.Zero)
-    Assert(Line([o, x, V2(5.0, -1.0)]) == Sign.Negative)
+    Assert(Line([o, x, y]) == .Positive)
+    Assert(Line([o, x, V2(5.0, 0.0)]) == .Zero)
+    Assert(Line([o, x, V2(5.0, -1.0)]) == .Negative)
     // The unit square has its corners on one circle.
-    Assert(Circle([o, x, y, V2(0.5, 0.5)]) == Sign.Positive)
-    Assert(Circle([o, x, y, V2(1.0, 1.0)]) == Sign.Zero)
-    Assert(Circle([o, x, y, V2(1.0, 1.5)]) == Sign.Negative)
+    Assert(Circle([o, x, y, V2(0.5, 0.5)]) == .Positive)
+    Assert(Circle([o, x, y, V2(1.0, 1.0)]) == .Zero)
+    Assert(Circle([o, x, y, V2(1.0, 1.5)]) == .Negative)
     // Through three points on a line, the circle is the line.
-    Assert(Circle([o, x, V2(2.0, 0.0), V2(9.0, 1.0)]) == Sign.Positive)
+    Assert(Circle([o, x, V2(2.0, 0.0), V2(9.0, 1.0)]) == .Positive)
     floor := [Splat(0.0), V3(1.0, 0.0, 0.0), V3(0.0, 1.0, 0.0)]
-    for z, want in [Sign.Zero, Sign.Positive] {
+    for z, want in [Sign.Zero, .Positive] {
         top := V3(3.0, 7.0, Cast[f64](z))
         Assert(Side([floor[0], floor[1], floor[2], top]) == want)
         Assert(Side([floor[0], floor[2], floor[1], top]) == want.Flip())
@@ -58,26 +58,26 @@ test "Geometry the smallest step off a line, a plane or a circle has a side" {
         k := math.LdExp(1.0, exp)
         a := V2(-3.0 * k, -3.0 * k)
         b := V2(7.0 * k, 7.0 * k)
-        Assert(Line([a, b, V2(k, k)]) == Sign.Zero)
-        Assert(Line([a, b, V2(k, Beyond(k))]) == Sign.Positive)
-        Assert(Line([a, b, V2(Beyond(k), k)]) == Sign.Negative)
+        Assert(Line([a, b, V2(k, k)]) == .Zero)
+        Assert(Line([a, b, V2(k, Beyond(k))]) == .Positive)
+        Assert(Line([a, b, V2(Beyond(k), k)]) == .Negative)
         // The plane x + y + z = 6 k, with a normal that points up.
         base := [V3(6.0 * k, 0.0, 0.0), V3(0.0, 6.0 * k, 0.0), V3(0.0, 0.0, 6.0 * k)]
-        Assert(Side([base[0], base[1], base[2], V3(k, 2.0 * k, 3.0 * k)]) == Sign.Zero)
-        Assert(Side([base[0], base[1], base[2], V3(k, 2.0 * k, Beyond(3.0 * k))]) == Sign.Positive)
+        Assert(Side([base[0], base[1], base[2], V3(k, 2.0 * k, 3.0 * k)]) == .Zero)
+        Assert(Side([base[0], base[1], base[2], V3(k, 2.0 * k, Beyond(3.0 * k))]) == .Positive)
         // Whole points on the circle around zero with radius 5 k.
         ring := [V2(5.0 * k, 0.0), V2(-3.0 * k, 4.0 * k), V2(-4.0 * k, -3.0 * k)]
-        Assert(Circle([ring[0], ring[1], ring[2], V2(3.0 * k, -4.0 * k)]) == Sign.Zero)
-        Assert(Circle([ring[0], ring[1], ring[2], V2(3.0 * k, -Beyond(4.0 * k))]) == Sign.Negative)
+        Assert(Circle([ring[0], ring[1], ring[2], V2(3.0 * k, -4.0 * k)]) == .Zero)
+        Assert(Circle([ring[0], ring[1], ring[2], V2(3.0 * k, -Beyond(4.0 * k))]) == .Negative)
     }
-    Assert(Line([V2(-Huge, -Huge), V2(Huge, Huge), V2(Tiny, 2.0 * Tiny)]) == Sign.Positive)
-    Assert(Line([V2(-Huge, -Huge), V2(Huge, Huge), V2(-0.0, 0.0)]) == Sign.Zero)
+    Assert(Line([V2(-Huge, -Huge), V2(Huge, Huge), V2(Tiny, 2.0 * Tiny)]) == .Positive)
+    Assert(Line([V2(-Huge, -Huge), V2(Huge, Huge), V2(-0.0, 0.0)]) == .Zero)
     flat := [V3(-Huge, -Huge, 0.0), V3(Huge, -Huge, 0.0), V3(Huge, Huge, 0.0)]
-    Assert(Side([flat[0], flat[1], flat[2], V3(1.0, 1.0, Tiny)]) == Sign.Positive)
-    Assert(Side([flat[0], flat[1], flat[2], V3(1.0, 1.0, -Tiny)]) == Sign.Negative)
+    Assert(Side([flat[0], flat[1], flat[2], V3(1.0, 1.0, Tiny)]) == .Positive)
+    Assert(Side([flat[0], flat[1], flat[2], V3(1.0, 1.0, -Tiny)]) == .Negative)
     wide := [V2(Huge, -Huge), V2(Huge, Huge), V2(-Huge, Huge)]
-    Assert(Circle([wide[0], wide[1], wide[2], V2(-Huge, -Huge)]) == Sign.Zero)
-    Assert(Circle([wide[0], wide[1], wide[2], V2(-Tiny, Tiny)]) == Sign.Positive)
+    Assert(Circle([wide[0], wide[1], wide[2], V2(-Huge, -Huge)]) == .Zero)
+    Assert(Circle([wide[0], wide[1], wide[2], V2(-Tiny, Tiny)]) == .Positive)
 }
 
 // Every exchange of two points must flip the sign and every rotation of three
@@ -145,12 +145,12 @@ test "Geometry repeated points have no side and non-finite ones no sign" {
     a := V2(0.1, 0.7)
     b := V2(-Huge, 0.3)
     c := V2(Tiny, 1e200)
-    Assert(Line([a, a, b]) == Sign.Zero && Line([a, b, a]) == Sign.Zero)
-    Assert(Circle([a, b, c, a]) == Sign.Zero && Circle([a, b, b, c]) == Sign.Zero)
+    Assert(Line([a, a, b]) == .Zero && Line([a, b, a]) == .Zero)
+    Assert(Circle([a, b, c, a]) == .Zero && Circle([a, b, b, c]) == .Zero)
     p := V3(0.1, 0.7, Huge)
     q := V3(-Huge, 0.3, Tiny)
-    Assert(Side([p, q, V3(1.0, 2.0, 3.0), q]) == Sign.Zero)
-    Assert(Side([p, p, V3(1.0, 2.0, 3.0), q]) == Sign.Zero)
+    Assert(Side([p, q, V3(1.0, 2.0, 3.0), q]) == .Zero)
+    Assert(Side([p, p, V3(1.0, 2.0, 3.0), q]) == .Zero)
     for bad in [math.Nan, math.Inf, -math.Inf] {
         for i in 0..4 {
             var flat := [a, b, c, V2(2.0, 3.0)]
@@ -176,8 +176,8 @@ const Lifted: ?Sign = Orient3(
 )
 
 test "Geometry predicates give the same signs at compile time" {
-    Assert(Straight.Must() == Sign.Zero && Bent.Must() == Sign.Positive)
-    Assert(Lifted.Must() == Sign.Positive)
+    Assert(Straight.Must() == .Zero && Bent.Must() == .Positive)
+    Assert(Lifted.Must() == .Positive)
     a := V2(0.5, 0.5)
     b := V2(12.0, 12.0)
     c := V2(24.0, 24.000000000000004)

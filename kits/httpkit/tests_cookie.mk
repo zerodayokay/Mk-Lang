@@ -16,13 +16,13 @@ test "HTTP Kit cookie fields borrow values and retain order" {
     Assert(second.name == "b" && second.value == "\"quoted\"")
     Assert(third.name == "a" && third.value == "")
     match Cookies(field, field.Len() - 1) {
-        err(Invalid(problem)) { Assert(problem == Problem.Limit) }
+        err(Invalid(problem)) { Assert(problem == .Limit) }
         ok(_) { Assert(false) }
     }
     var bad := try Cookies("ok=1; =missing; other=2", 80)
     Assert((try bad.Next()).Must().value == "1")
     match bad.Next() {
-        err(Invalid(problem)) { Assert(problem == Problem.Cookie) }
+        err(Invalid(problem)) { Assert(problem == .Cookie) }
         ok(_) { Assert(false) }
     }
     Assert((try bad.Next()).IsNone())
@@ -36,7 +36,7 @@ test "HTTP Kit response cookies preserve independent expiry attributes" {
     Assert(c.secure && c.http_only && c.max_age.Must() == 120)
     Assert(c.expires.Must().Unix() == (try time.ParseHttpDate(Past)).Unix())
     match ParseSetCookie(line, line.Len() - 1) {
-        err(Invalid(problem)) { Assert(problem == Problem.Limit) }
+        err(Invalid(problem)) { Assert(problem == .Limit) }
         ok(_) { Assert(false) }
     }
     expired := try ParseSetCookie("a=; Path=/a; path=bad; Expires=x; Max-Age=-1", 80)

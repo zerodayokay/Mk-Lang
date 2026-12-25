@@ -68,8 +68,8 @@ export view struct Registry {
 export Registry.New(
     a: &Arena, series: []Series, capacity: int,
 ): Invalid|OutOfMemory!Registry from a, series {
-    if capacity < 0 || capacity > MaxSeries { fail Invalid(index: 0, problem: Problem.Limit) }
-    if series.Len() > capacity { fail Invalid(index: capacity, problem: Problem.Limit) }
+    if capacity < 0 || capacity > MaxSeries { fail Invalid(index: 0, problem: .Limit) }
+    if series.Len() > capacity { fail Invalid(index: capacity, problem: .Limit) }
     for i, item in series {
         try Validate(i, item, series[..i])
     }
@@ -97,16 +97,10 @@ Name(s: str): bool {
 SameKind(a: Kind, b: Kind): bool {
     match a {
         .Counter {
-            return match b {
-                .Counter { true }
-                _ { false }
-            }
+            return b is .Counter
         }
         .Gauge {
-            return match b {
-                .Gauge { true }
-                _ { false }
-            }
+            return b is .Gauge
         }
         .Histogram(bounds) {
             match b {
@@ -134,43 +128,40 @@ SameLabels(a: []Label, b: []Label): bool {
 Validate(i: int, item: Series, previous: []Series): Invalid!void {
     name := item.name
     if !Name(name) || name.EndsWith("_bucket") || name.EndsWith("_sum") || name.EndsWith("_count") {
-        fail Invalid(index: i, problem: Problem.Name)
+        fail Invalid(index: i, problem: .Name)
     }
     labels := item.labels
-    if labels.Len() > MaxLabels { fail Invalid(index: i, problem: Problem.Limit) }
+    if labels.Len() > MaxLabels { fail Invalid(index: i, problem: .Limit) }
     for j, label in labels {
-        if !Name(label.name) || label.name == "le" {
-            fail Invalid(index: i, problem: Problem.Label)
-        }
-        if label.value.Len() > MaxValue { fail Invalid(index: i, problem: Problem.Limit) }
+        if !Name(label.name) || label.name == "le" { fail Invalid(index: i, problem: .Label) }
+        if label.value.Len() > MaxValue { fail Invalid(index: i, problem: .Limit) }
         for other in labels[..j] {
-            if other.name == label.name { fail Invalid(index: i, problem: Problem.Duplicate) }
+            if other.name == label.name { fail Invalid(index: i, problem: .Duplicate) }
         }
     }
-    match item.kind {
-        .Histogram(bounds) {
-            if bounds.Len() == 0 || bounds.Len() > MaxBounds {
-                fail Invalid(index: i, problem: Problem.Bounds)
-            }
-            for j, limit in bounds {
-                if j > 0 && limit <= bounds[j - 1] {
-                    fail Invalid(index: i, problem: Problem.Bounds)
-                }
-            }
+    if item.kind is .Histogram(bounds) {
+        if bounds.Len() == 0 || bounds.Len() > MaxBounds {
+            fail Invalid(index: i, problem: .Bounds)
         }
-        _ {}
+        for j, limit in bounds {
+            if j > 0 && limit <= bounds[j - 1] { fail Invalid(index: i, problem: .Bounds) }
+        }
     }
     for earlier in previous {
         if earlier.name != name { continue }
         if previous[i - 1].name != name || !SameKind(item.kind, earlier.kind) ||
-            earlier.labels.Len() != labels.Len() { fail Invalid(index: i, problem: Problem.Family) }
-        for j, field in labels {
-            if field.name != earlier.labels[j].name { fail Invalid(
-                index: i,
-                problem: Problem.Family,
-            ) }
+            earlier.labels.Len() != labels.Len() {
+            fail Invalid(index: i, problem: .Family)
         }
-        if SameLabels(labels, earlier.labels) { fail Invalid(index: i, problem: Problem.Duplicate) }
+        for j, field in labels {
+            if field.name != earlier.labels[j].name {
+                fail Invalid(
+                    index: i,
+                    problem: .Family,
+                )
+            }
+        }
+        if SameLabels(labels, earlier.labels) { fail Invalid(index: i, problem: .Duplicate) }
     }
 }
 

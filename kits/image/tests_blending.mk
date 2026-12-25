@@ -61,7 +61,7 @@ test "Frames WebP keeps source colors when blending over a cleared rectangle" (s
     for i in 0..6 {
         display := (try r.Next()).Must()
         reference := image.Image(
-            width: 4, height: 2, pixels: image.Pixels.Rgba8,
+            width: 4, height: 2, pixels: .Rgba8,
             data: expected[i * 32..i * 32 + 32],
         )
         Assert((try image.Compare(&display.image, &reference, 0)).max == 0)

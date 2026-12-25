@@ -22,13 +22,10 @@ export LinuxSetNoNewPrivs(): i64 {
 }
 
 export LinuxInstallSeccomp(prog_bytes: []u8, flags: u32): i64 {
-    _ = prog_bytes
-    _ = flags
     return -1
 }
 
 export LinuxReadProcSelfStat(buf: mut []u8): i64 {
-    _ = buf
     return -1
 }
 
@@ -37,32 +34,22 @@ export LinuxLandlockAbiVersion(): i64 {
 }
 
 export LinuxLandlockCreateRuleset(attr_bytes: []u8): i64 {
-    _ = attr_bytes
     return -1
 }
 
 export LinuxLandlockAddPathRule(a: &Arena, ruleset_fd: i32, path: str, access_fs: u64): i64 {
-    _ = a
-    _ = ruleset_fd
-    _ = path
-    _ = access_fs
     return -1
 }
 
 export LinuxLandlockAddNetRule(ruleset_fd: i32, access_net: u64, port: u64): i64 {
-    _ = ruleset_fd
-    _ = access_net
-    _ = port
     return -1
 }
 
 export LinuxLandlockRestrictSelf(ruleset_fd: i32): i64 {
-    _ = ruleset_fd
     return -1
 }
 
 export LinuxCloseFd(fd: i32): i64 {
-    _ = fd
     return -1
 }
 
@@ -84,10 +71,8 @@ export WinCreateJob(
     name: str,
 ): (ok: bool, err: i64, handle: uint) {
     no := (ok: false, err: i64(1), handle: uint(0))
-    if ext_info.Len() < 144 {
-        return (ok: false, err: 87, handle: 0)
-    }
-    k32 := dl.Open(io, "kernel32.dll", dl.Search.System) else return no
+    if ext_info.Len() < 144 { return (ok: false, err: 87, handle: 0) }
+    k32 := dl.Open(io, "kernel32.dll", .System) else return no
     defer k32.Close(io)
 
     s_create := k32.Symbol("CreateJobObjectW") else return no
@@ -112,9 +97,7 @@ export WinCreateJob(
         fn_close := raw.FnFromAddr[fn(uint): i32](raw.Addr(s_close))
 
         job := fn_create(raw.Null[u8](), name_ptr)
-        if job == 0 {
-            return (ok: false, err: WinLastError(&k32), handle: 0)
-        }
+        if job == 0 { return (ok: false, err: WinLastError(&k32), handle: 0) }
         if fn_set(job, 9, raw.Data(ext_info), 144) == 0 {
             e := WinLastError(&k32)
             _ = fn_close(job)
@@ -143,14 +126,12 @@ export WinCreateJob(
 
 /// WinAssignJob assigns proc_handle to Windows Job Object job.
 export WinAssignJob(io: Io, job: uint, proc_handle: uint): i64 {
-    k32 := dl.Open(io, "kernel32.dll", dl.Search.System) else return 1
+    k32 := dl.Open(io, "kernel32.dll", .System) else return 1
     defer k32.Close(io)
     s_assign := k32.Symbol("AssignProcessToJobObject") else return 127
     unsafe "AssignProcessToJobObject(HANDLE, HANDLE): BOOL" {
         fn_assign := raw.FnFromAddr[fn(uint, uint): i32](raw.Addr(s_assign))
-        if fn_assign(job, proc_handle) == 0 {
-            return WinLastError(&k32)
-        }
+        if fn_assign(job, proc_handle) == 0 { return WinLastError(&k32) }
         return 0
     }
 }
@@ -161,7 +142,7 @@ export WinQueryJob(a: &Arena, io: Io, job: uint): (ok: bool, err: i64, out_ext_i
     k32 := dl.Open(
         io,
         "kernel32.dll",
-        dl.Search.System,
+        .System,
     ) else return (ok: false, err: 1, out_ext_info: buf[..])
     defer k32.Close(io)
     s_query := k32.Symbol("QueryInformationJobObject") else return (
@@ -181,21 +162,19 @@ export WinQueryJob(a: &Arena, io: Io, job: uint): (ok: bool, err: i64, out_ext_i
 
 /// WinTerminateJob terminates all processes in job with exit_code.
 export WinTerminateJob(io: Io, job: uint, exit_code: u32): i64 {
-    k32 := dl.Open(io, "kernel32.dll", dl.Search.System) else return 1
+    k32 := dl.Open(io, "kernel32.dll", .System) else return 1
     defer k32.Close(io)
     s_term := k32.Symbol("TerminateJobObject") else return 127
     unsafe "TerminateJobObject(HANDLE, UINT): BOOL" {
         fn_term := raw.FnFromAddr[fn(uint, u32): i32](raw.Addr(s_term))
-        if fn_term(job, exit_code) == 0 {
-            return WinLastError(&k32)
-        }
+        if fn_term(job, exit_code) == 0 { return WinLastError(&k32) }
         return 0
     }
 }
 
 /// WinCloseHandle closes a Win32 kernel handle.
 export WinCloseHandle(io: Io, handle: uint): bool {
-    k32 := dl.Open(io, "kernel32.dll", dl.Search.System) else return false
+    k32 := dl.Open(io, "kernel32.dll", .System) else return false
     defer k32.Close(io)
     s_close := k32.Symbol("CloseHandle") else return false
     unsafe "CloseHandle(HANDLE): BOOL" {
@@ -206,7 +185,7 @@ export WinCloseHandle(io: Io, handle: uint): bool {
 
 /// WinCurrentProcess returns GetCurrentProcess().
 export WinCurrentProcess(io: Io): uint {
-    k32 := dl.Open(io, "kernel32.dll", dl.Search.System) else return 0
+    k32 := dl.Open(io, "kernel32.dll", .System) else return 0
     defer k32.Close(io)
     s_cur := k32.Symbol("GetCurrentProcess") else return 0
     unsafe "GetCurrentProcess(): HANDLE" {
@@ -224,9 +203,9 @@ export WinCreateRestrictedToken(
     add_restricted_sid: bool,
 ): (ok: bool, err: i64, token: uint, is_restricted: bool, actual_rid: u32) {
     no := (ok: false, err: i64(1), token: uint(0), is_restricted: false, actual_rid: u32(0))
-    k32 := dl.Open(io, "kernel32.dll", dl.Search.System) else return no
+    k32 := dl.Open(io, "kernel32.dll", .System) else return no
     defer k32.Close(io)
-    adv := dl.Open(io, "advapi32.dll", dl.Search.System) else return no
+    adv := dl.Open(io, "advapi32.dll", .System) else return no
     defer adv.Close(io)
 
     s_cur := k32.Symbol("GetCurrentProcess") else return no
@@ -409,10 +388,8 @@ export WinCreateRestrictedToken(
 
 /// WinSetMitigationPolicy invokes SetProcessMitigationPolicy on the current process.
 export WinSetMitigationPolicy(io: Io, policy: i32, flags: u64, sz: int): (ok: bool, err: i64) {
-    if sz != 4 && sz != 8 {
-        return (ok: false, err: 87)
-    }
-    k32 := dl.Open(io, "kernel32.dll", dl.Search.System) else return (ok: false, err: 1)
+    if sz != 4 && sz != 8 { return (ok: false, err: 87) }
+    k32 := dl.Open(io, "kernel32.dll", .System) else return (ok: false, err: 1)
     defer k32.Close(io)
     s_set := k32.Symbol("SetProcessMitigationPolicy") else return (ok: false, err: 127)
     unsafe "SetProcessMitigationPolicy(i32, *u8, uint): BOOL" {
@@ -427,10 +404,8 @@ export WinSetMitigationPolicy(io: Io, policy: i32, flags: u64, sz: int): (ok: bo
 
 /// WinGetMitigationPolicy invokes GetProcessMitigationPolicy for the current process.
 export WinGetMitigationPolicy(io: Io, policy: i32, sz: int): (ok: bool, err: i64, flags: u64) {
-    if sz != 4 && sz != 8 {
-        return (ok: false, err: 87, flags: 0)
-    }
-    k32 := dl.Open(io, "kernel32.dll", dl.Search.System) else return (ok: false, err: 1, flags: 0)
+    if sz != 4 && sz != 8 { return (ok: false, err: 87, flags: 0) }
+    k32 := dl.Open(io, "kernel32.dll", .System) else return (ok: false, err: 1, flags: 0)
     defer k32.Close(io)
     s_cur := k32.Symbol("GetCurrentProcess") else return (ok: false, err: 127, flags: 0)
     s_get := k32.Symbol("GetProcessMitigationPolicy") else return (ok: false, err: 127, flags: 0)
@@ -451,9 +426,6 @@ export WinGetMitigationPolicy(io: Io, policy: i32, sz: int): (ok: bool, err: i64
 }
 
 export MacosSandboxInit(a: &Arena, io: Io, sbpl: str): (code: i64, detail: str) from a {
-    _ = a
-    _ = io
-    _ = sbpl
     return (code: -1, detail: "unsupported")
 }
 

@@ -72,9 +72,7 @@ DecodeGifFrames(
     var frames := List[GifFrame].New(a)
     for frame := (try reader.Next()) {
         try frames.Push(try frame.Clone(a))
-        if first_only {
-            break
-        }
+        if first_only { break }
     }
     return GifAnimation(
         width: reader.width,
@@ -86,7 +84,7 @@ DecodeGifFrames(
 
 OpenGif(a: &Arena, data: []u8, limits: Limits): image.Error!FrameReader from a, data {
     if data.Len() < 13 || (!MatchesMagic(data, "GIF87a") && !MatchesMagic(data, "GIF89a")) {
-        fail image.Invalid(why: image.Why.BadSignature)
+        fail image.Invalid(why: .BadSignature)
     }
     w := try ReadU16LE(data, 6)
     h := try ReadU16LE(data, 8)
@@ -100,9 +98,7 @@ OpenGif(a: &Arena, data: []u8, limits: Limits): image.Error!FrameReader from a, 
     var gct: []u8 = data[..0]
     if has_gct {
         need := gct_count * 3
-        if pos + need > data.Len() {
-            fail image.Invalid(why: image.Why.Truncated)
-        }
+        if pos + need > data.Len() { fail image.Invalid(why: .Truncated) }
         gct = data[pos..pos + need]
         pos += need
     }
@@ -122,18 +118,14 @@ FrameReader.ReadGif(mut self): image.Error!?int {
     for pos < data.Len() {
         blk := data[pos]
         pos += 1
-        if blk == 0x3B {
-            return none
-        }
+        if blk == 0x3B { return none }
         if blk == 0x21 {
-            if pos >= data.Len() {
-                fail image.Invalid(why: image.Why.Truncated)
-            }
+            if pos >= data.Len() { fail image.Invalid(why: .Truncated) }
             label := data[pos]
             pos += 1
             if label == 0xF9 {
                 if pos >= data.Len() || data[pos] != 4 || pos + 6 > data.Len() || data[pos + 5] != 0 {
-                    fail image.Invalid(why: image.Why.BadChunk)
+                    fail image.Invalid(why: .BadChunk)
                 }
                 g_packed := data[pos + 1]
                 delay_cs := try ReadU16LE(data, pos + 2)
@@ -157,13 +149,9 @@ FrameReader.ReadGif(mut self): image.Error!?int {
             pos = try SkipGifSubBlocks(data, pos)
             continue
         }
-        if blk != 0x2C {
-            fail image.Invalid(why: image.Why.BadChunk)
-        }
+        if blk != 0x2C { fail image.Invalid(why: .BadChunk) }
         try self.CheckCount()
-        if pos + 9 > data.Len() {
-            fail image.Invalid(why: image.Why.Truncated)
-        }
+        if pos + 9 > data.Len() { fail image.Invalid(why: .Truncated) }
         left := try ReadU16LE(data, pos)
         top := try ReadU16LE(data, pos + 2)
         iw := try ReadU16LE(data, pos + 4)
@@ -178,23 +166,15 @@ FrameReader.ReadGif(mut self): image.Error!?int {
         if has_lct {
             lct_count := 1 << Cast[int]((ipacked & 0x07) + 1)
             need := lct_count * 3
-            if pos + need > data.Len() {
-                fail image.Invalid(why: image.Why.Truncated)
-            }
+            if pos + need > data.Len() { fail image.Invalid(why: .Truncated) }
             palette = data[pos..pos + need]
             pos += need
         }
-        if palette.Len() < 3 {
-            fail image.Invalid(why: image.Why.BadHeader)
-        }
-        if pos >= data.Len() {
-            fail image.Invalid(why: image.Why.Truncated)
-        }
+        if palette.Len() < 3 { fail image.Invalid(why: .BadHeader) }
+        if pos >= data.Len() { fail image.Invalid(why: .Truncated) }
         min_code := Cast[int](data[pos])
         pos += 1
-        if min_code < 2 || min_code > 8 {
-            fail image.Invalid(why: image.Why.BadImage)
-        }
+        if min_code < 2 || min_code > 8 { fail image.Invalid(why: .BadImage) }
 
         rect := FrameRect(left, top, iw, ih, cw: self.width, ch: self.height)
         self.DisposePrevious()
@@ -208,7 +188,7 @@ FrameReader.ReadGif(mut self): image.Error!?int {
         self.disposal = gce.disposal
         return some(gce.delay_ms)
     }
-    fail image.Invalid(why: image.Why.Truncated)
+    fail image.Invalid(why: .Truncated)
 }
 
 // DrawGifFrame decodes one frame's LZW data starting at pos and composites
@@ -291,9 +271,7 @@ GifRows.Flush(mut self) {
 // Finish draws the pixels the data left out as index 0. It zeroes the row
 // once: Flush leaves it as it was.
 GifRows.Finish(mut self) {
-    if self.Full() {
-        return
-    }
+    if self.Full() { return }
     x0 := self.x
     for i in x0..self.r.iw {
         self.row[i] = 0
@@ -308,30 +286,20 @@ GifRows.Finish(mut self) {
 }
 
 ParseGifAppExt(data: []u8, pos0: int): image.Error!(next: int, has_loop: bool, loop_count: int) {
-    if pos0 >= data.Len() {
-        fail image.Invalid(why: image.Why.Truncated)
-    }
+    if pos0 >= data.Len() { fail image.Invalid(why: .Truncated) }
     sz := Cast[int](data[pos0])
     var pos := pos0 + 1
-    if pos + sz > data.Len() {
-        fail image.Invalid(why: image.Why.Truncated)
-    }
+    if pos + sz > data.Len() { fail image.Invalid(why: .Truncated) }
     is_netscape := sz == 11 && MatchesMagic(data[pos..pos + 11], "NETSCAPE2.0")
     pos += sz
     var has_loop := false
     var loops := 1
     for {
-        if pos >= data.Len() {
-            fail image.Invalid(why: image.Why.Truncated)
-        }
+        if pos >= data.Len() { fail image.Invalid(why: .Truncated) }
         bsz := Cast[int](data[pos])
         pos += 1
-        if bsz == 0 {
-            break
-        }
-        if pos + bsz > data.Len() {
-            fail image.Invalid(why: image.Why.Truncated)
-        }
+        if bsz == 0 { break }
+        if pos + bsz > data.Len() { fail image.Invalid(why: .Truncated) }
         if is_netscape && bsz >= 3 && data[pos] == 1 {
             loops = try ReadU16LE(data, pos + 1)
             has_loop = true
@@ -344,17 +312,11 @@ ParseGifAppExt(data: []u8, pos0: int): image.Error!(next: int, has_loop: bool, l
 SkipGifSubBlocks(data: []u8, pos0: int): image.Error!int {
     var pos := pos0
     for {
-        if pos >= data.Len() {
-            fail image.Invalid(why: image.Why.Truncated)
-        }
+        if pos >= data.Len() { fail image.Invalid(why: .Truncated) }
         sz := Cast[int](data[pos])
         pos += 1
-        if sz == 0 {
-            return pos
-        }
-        if pos + sz > data.Len() {
-            fail image.Invalid(why: image.Why.Truncated)
-        }
+        if sz == 0 { return pos }
+        if pos + sz > data.Len() { fail image.Invalid(why: .Truncated) }
         pos += sz
     }
 }
@@ -371,18 +333,14 @@ view struct GifSubBits {
 GifSubBits.ReadCode(mut self, width: int): image.Error!int {
     for self.nbits < width {
         if self.block_rem == 0 {
-            if self.ended || self.pos >= self.data.Len() {
-                fail image.Invalid(why: image.Why.Truncated)
-            }
+            if self.ended || self.pos >= self.data.Len() { fail image.Invalid(why: .Truncated) }
             sz := Cast[int](self.data[self.pos])
             self.pos += 1
             if sz == 0 {
                 self.ended = true
-                fail image.Invalid(why: image.Why.Truncated)
+                fail image.Invalid(why: .Truncated)
             }
-            if self.pos + sz > self.data.Len() {
-                fail image.Invalid(why: image.Why.Truncated)
-            }
+            if self.pos + sz > self.data.Len() { fail image.Invalid(why: .Truncated) }
             self.block_rem = sz
         }
         b := u32(self.data[self.pos])
@@ -422,9 +380,7 @@ DecodeGifLzw(data: []u8, pos0: int, min_bits: int, out: mut GifRows): image.Erro
             old_code = -1
             continue
         }
-        if code == eoi_code {
-            break
-        }
+        if code == eoi_code { break }
         if out.Full() {
             // Stop cleanly on excess codes once the frame is completely filled.
             break
@@ -432,25 +388,19 @@ DecodeGifLzw(data: []u8, pos0: int, min_bits: int, out: mut GifRows): image.Erro
         var sp := 0
         var c := code
         if c == next_code {
-            if old_code < 0 {
-                fail image.Invalid(why: image.Why.BadImage)
-            }
+            if old_code < 0 { fail image.Invalid(why: .BadImage) }
             stack[sp] = first_char
             sp += 1
             c = old_code
         } else if c > next_code {
-            fail image.Invalid(why: image.Why.BadImage)
+            fail image.Invalid(why: .BadImage)
         }
         for c >= clear_code {
-            if sp >= 4096 || c >= 4096 {
-                fail image.Invalid(why: image.Why.BadImage)
-            }
+            if sp >= 4096 || c >= 4096 { fail image.Invalid(why: .BadImage) }
             stack[sp] = suffix[c]
             sp += 1
             c = Cast[int](prefix[c])
-            if c < 0 {
-                fail image.Invalid(why: image.Why.BadImage)
-            }
+            if c < 0 { fail image.Invalid(why: .BadImage) }
         }
         first_char = Trunc[u8](c)
         stack[sp] = first_char
@@ -484,19 +434,13 @@ DecodeGifLzw(data: []u8, pos0: int, min_bits: int, out: mut GifRows): image.Erro
 // transparent and out-of-palette indices and what falls off the canvas.
 CompositeGifRow(canvas: mut []u8, palette: []u8, row: []u8, ry: int, r: FrameRect, gce: GifGce) {
     clip := r.Clip()
-    if ry >= clip.h {
-        return
-    }
+    if ry >= clip.h { return }
     max_col := palette.Len() / 3
     base := (r.top + ry) * r.cw + r.left
     for ix in 0..clip.w {
         pidx := row[ix]
-        if gce.has_transp && pidx == gce.transp_idx {
-            continue
-        }
-        if Cast[int](pidx) >= max_col {
-            continue
-        }
+        if gce.has_transp && pidx == gce.transp_idx { continue }
+        if Cast[int](pidx) >= max_col { continue }
         pal_off := Cast[int](pidx) * 3
         dst := (base + ix) * 4
         canvas[dst] = palette[pal_off]

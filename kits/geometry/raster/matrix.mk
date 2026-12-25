@@ -79,9 +79,7 @@ export nosuspend noalloc Vec3.Unit(self): Vec3 {
     y := f64(self.y)
     z := f64(self.z)
     n := math.Sqrt(x * x + y * y + z * z)
-    if n == 0.0 {
-        return self
-    }
+    if n == 0.0 { return self }
     return V3(Cast[f32](x / n), Cast[f32](y / n), Cast[f32](z / n))
 }
 
@@ -190,9 +188,7 @@ export nosuspend noalloc Mat4.Direction(&self, v: Vec3): Vec3 {
 /// infinity or for non-finite results. Does not clip. O(1), no allocation.
 export nosuspend noalloc Mat4.Point(&self, v: Vec3): ?Vec3 {
     p := self.Apply(V4(v.x, v.y, v.z, 1.0))
-    if p.w == 0.0 || !math.IsFiniteF32(p.w) {
-        return none
-    }
+    if p.w == 0.0 || !math.IsFiniteF32(p.w) { return none }
     q := V3(p.x / p.w, p.y / p.w, p.z / p.w)
     return if q.IsFinite() { some(q) } else { none }
 }
@@ -201,9 +197,7 @@ export nosuspend noalloc Mat4.Point(&self, v: Vec3): ?Vec3 {
 /// be non-finite. Subnormals can round to zero. O(1), no allocation.
 export noalloc nosuspend Narrow(x: f64): ?f32 {
     // Halfway from the largest f32 to 2^128. At the tie, even rounds up.
-    if !(math.Abs(x) < f64.FromBits(0x47EFFFFFF0000000)) {
-        return none
-    }
+    if !(math.Abs(x) < f64.FromBits(0x47EFFFFFF0000000)) { return none }
     return some(Cast[f32](x))
 }
 

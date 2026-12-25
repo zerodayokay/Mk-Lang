@@ -147,9 +147,11 @@ export Platform.PreviewConfined(
     command: &ConfinedCommand,
     limits: ConfinedLimits,
 ): Error!ConfinedPreview from a {
-    try self.Require(Facility.AppContainer)
-    try CheckLimits(limits)
-    try CheckCommand(command)
+    try {
+        self.Require(.AppContainer)
+        CheckLimits(limits)
+        CheckCommand(command)
+    }
     return ConfinedPreview(
         command_line: try CommandLine(a, command),
         job: WinJobLimits(
@@ -171,13 +173,9 @@ CheckLimits(limits: ConfinedLimits): InvalidRule!void {
             fail InvalidRule(reason: "a stream bound must be 0 to 2^30 bytes")
         }
     }
-    if limits.wall.Nanos() <= 0 {
-        fail InvalidRule(reason: "wall must be above 0")
-    }
-    if most := limits.processor {
-        if most.Nanos() <= 0 {
-            fail InvalidRule(reason: "processor must be above 0")
-        }
+    if limits.wall.Nanos() <= 0 { fail InvalidRule(reason: "wall must be above 0") }
+    if most := limits.processor, most.Nanos() <= 0 {
+        fail InvalidRule(reason: "processor must be above 0")
     }
     if limits.memory_bytes < PageBytes || limits.processes == 0 {
         fail InvalidRule(reason: "memory_bytes must be a page and processes above 0")
@@ -196,23 +194,17 @@ CheckCommand(command: &ConfinedCommand): InvalidRule!void {
         fail InvalidRule(reason: "exe must end in .exe")
     }
     for arg in command.args {
-        if arg.Has("\0") {
-            fail InvalidRule(reason: "an argument contains NUL")
-        }
+        if arg.Has("\0") { fail InvalidRule(reason: "an argument contains NUL") }
     }
     for sid in command.capabilities {
         if !sid.StartsWith("S-1-15-3-") || sid.Has("\0") {
             fail InvalidRule(reason: "a capability must be a SID that starts with S-1-15-3-")
         }
     }
-    if command.handles.Len() > MaxHandles {
-        fail InvalidRule(reason: "at most 64 handles")
-    }
+    if command.handles.Len() > MaxHandles { fail InvalidRule(reason: "at most 64 handles") }
     for i, handle in command.handles {
         for other in command.handles[0..i] {
-            if handle == other {
-                fail InvalidRule(reason: "a handle is named twice")
-            }
+            if handle == other { fail InvalidRule(reason: "a handle is named twice") }
         }
     }
     try CheckEnvironment(command.env)
@@ -240,21 +232,15 @@ CheckEnvironment(env: []str): InvalidRule!void {
             }
         }
     }
-    if !has_base {
-        fail InvalidRule(reason: "the environment must set LOCALAPPDATA")
-    }
+    if !has_base { fail InvalidRule(reason: "the environment must set LOCALAPPDATA") }
 }
 
 NameOf(entry: str): InvalidRule!str from entry {
-    if entry.Has("\0") {
-        fail InvalidRule(reason: "an environment entry contains NUL")
-    }
+    if entry.Has("\0") { fail InvalidRule(reason: "an environment entry contains NUL") }
     (before, ..) := entry.SplitOnce("=") else {
         fail InvalidRule(reason: "an environment entry must be NAME=value")
     }
-    if before.Len() == 0 {
-        fail InvalidRule(reason: "an environment entry must be NAME=value")
-    }
+    if before.Len() == 0 { fail InvalidRule(reason: "an environment entry must be NAME=value") }
     return before
 }
 
@@ -264,9 +250,11 @@ CommandLine(a: &Arena, command: &ConfinedCommand): InvalidRule|OutOfMemory!str f
     var line := Text.New(a)
     // The program's own name has a rule of its own: a quote ends it and a
     // backslash is never special.
-    try line.Push("\"")
-    try line.Push(command.exe)
-    try line.Push("\"")
+    try {
+        line.Push("\"")
+        line.Push(command.exe)
+        line.Push("\"")
+    }
     for arg in command.args {
         try line.Push(" ")
         try Quote(mut line, arg)

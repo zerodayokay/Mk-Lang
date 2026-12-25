@@ -20,7 +20,7 @@ export MacosSandboxInit(a: &Arena, io: Io, sbpl: str): (code: i64, detail: str) 
     (mut c_sbpl[0..sb.Len()]).CopyFrom(sb)
     c_sbpl[sb.Len()] = 0
 
-    lib := dl.Open(io, "/usr/lib/libSystem.B.dylib", dl.Search.Path) else return (
+    lib := dl.Open(io, "/usr/lib/libSystem.B.dylib", .Path) else return (
         code: -1,
         detail: "dlopen libSystem failed",
     )
@@ -43,9 +43,7 @@ export MacosSandboxInit(a: &Arena, io: Io, sbpl: str): (code: i64, detail: str) 
             var n := 0
             for n < SeatbeltMaxErrBytes {
                 b := raw.Read[u8](raw.FromAddr[u8](raw.Addr(err_ptr) + Trunc[uint](n)))
-                if b == 0 {
-                    break
-                }
+                if b == 0 { break }
                 n += 1
             }
             if n > 0 {
@@ -71,13 +69,10 @@ export LinuxSetNoNewPrivs(): i64 {
 }
 
 export LinuxInstallSeccomp(prog_bytes: []u8, flags: u32): i64 {
-    _ = prog_bytes
-    _ = flags
     return -1
 }
 
 export LinuxReadProcSelfStat(buf: mut []u8): i64 {
-    _ = buf
     return -1
 }
 
@@ -86,32 +81,22 @@ export LinuxLandlockAbiVersion(): i64 {
 }
 
 export LinuxLandlockCreateRuleset(attr_bytes: []u8): i64 {
-    _ = attr_bytes
     return -1
 }
 
 export LinuxLandlockAddPathRule(a: &Arena, ruleset_fd: i32, path: str, access_fs: u64): i64 {
-    _ = a
-    _ = ruleset_fd
-    _ = path
-    _ = access_fs
     return -1
 }
 
 export LinuxLandlockAddNetRule(ruleset_fd: i32, access_net: u64, port: u64): i64 {
-    _ = ruleset_fd
-    _ = access_net
-    _ = port
     return -1
 }
 
 export LinuxLandlockRestrictSelf(ruleset_fd: i32): i64 {
-    _ = ruleset_fd
     return -1
 }
 
 export LinuxCloseFd(fd: i32): i64 {
-    _ = fd
     return -1
 }
 
@@ -123,44 +108,26 @@ export WinCreateJob(
     cpu_rate_pct: u32,
     name: str,
 ): (ok: bool, err: i64, handle: uint) {
-    _ = a
-    _ = io
-    _ = ext_info
-    _ = ui_flags
-    _ = cpu_rate_pct
-    _ = name
     return (ok: false, err: 1, handle: 0)
 }
 
 export WinAssignJob(io: Io, job: uint, proc_handle: uint): i64 {
-    _ = io
-    _ = job
-    _ = proc_handle
     return 1
 }
 
 export WinQueryJob(a: &Arena, io: Io, job: uint): (ok: bool, err: i64, out_ext_info: []u8) from a {
-    _ = a
-    _ = io
-    _ = job
     return (ok: false, err: 1, out_ext_info: "".AsBytes())
 }
 
 export WinTerminateJob(io: Io, job: uint, exit_code: u32): i64 {
-    _ = io
-    _ = job
-    _ = exit_code
     return 1
 }
 
 export WinCloseHandle(io: Io, handle: uint): bool {
-    _ = io
-    _ = handle
     return false
 }
 
 export WinCurrentProcess(io: Io): uint {
-    _ = io
     return 0
 }
 
@@ -170,24 +137,13 @@ export WinCreateRestrictedToken(
     integrity_rid: u32,
     add_restricted_sid: bool,
 ): (ok: bool, err: i64, token: uint, is_restricted: bool, actual_rid: u32) {
-    _ = io
-    _ = flags
-    _ = integrity_rid
-    _ = add_restricted_sid
     return (ok: false, err: 1, token: 0, is_restricted: false, actual_rid: 0)
 }
 
 export WinSetMitigationPolicy(io: Io, policy: i32, flags: u64, sz: int): (ok: bool, err: i64) {
-    _ = io
-    _ = policy
-    _ = flags
-    _ = sz
     return (ok: false, err: 1)
 }
 
 export WinGetMitigationPolicy(io: Io, policy: i32, sz: int): (ok: bool, err: i64, flags: u64) {
-    _ = io
-    _ = policy
-    _ = sz
     return (ok: false, err: 1, flags: 0)
 }

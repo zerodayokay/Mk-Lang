@@ -7,16 +7,12 @@
 // procedure output, then reuse the connection after an early finish.
 
 test "LIVE bounded SQL Server rows and procedure outputs" (sys: &System) {
-    if !IsLiveEnabled(sys) || Target.os != Os.Windows {
-        return
-    }
+    if !IsLiveEnabled(sys) || Target.os != .Windows { return }
     a := sys.arena
     io := sys.io
     var cfg := LocalExpressConfig("master")
-    if url := sys.Env("MK_MSSQL_URL") {
-        if url.Len() > 0 {
-            cfg = ParseUrl(a, url).Must()
-        }
+    if url := sys.Env("MK_MSSQL_URL"), url.Len() > 0 {
+        cfg = ParseUrl(a, url).Must()
     }
     var c := Connect(sys.heap, a, io, &cfg).Must()
     defer c.Close(io)
@@ -53,9 +49,9 @@ test "LIVE bounded SQL Server rows and procedure outputs" (sys: &System) {
     stream.Close()
     Assert(n == 4096 && sets == 3 && ends == 3 && large == 1)
     args := [
-        NamedParam(name: "@stmt", value: Param.Str(v: "SELECT 21 AS n; SET @answer = 42"), output: false),
-        NamedParam(name: "@params", value: Param.Str(v: "@answer int OUTPUT"), output: false),
-        NamedParam(name: "@answer", value: Param.I32(v: 0), output: true),
+        NamedParam(name: "@stmt", value: .Str(v: "SELECT 21 AS n; SET @answer = 42"), output: false),
+        NamedParam(name: "@params", value: .Str(v: "@answer int OUTPUT"), output: false),
+        NamedParam(name: "@answer", value: .I32(v: 0), output: true),
     ]
     var proc := c.StreamProc(a, io, "sys.sp_executesql", &args, 4096).Must()
     var got_row := false
@@ -84,5 +80,5 @@ test "LIVE bounded SQL Server rows and procedure outputs" (sys: &System) {
     early.Finish(io).Must()
     early.Close()
     c.Ping(a, io).Must()
-    sys.Print("SQL Server rows={n} sets={sets} text=70000 output=42 reused=1\n", (n, sets)).Must()
+    sys.Print("SQL Server rows={n} sets={sets} text=70000 output=42 reused=1\n").Must()
 }

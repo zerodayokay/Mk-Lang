@@ -81,9 +81,7 @@ MockReadExact(io: Io, s: &net.Stream, dst: mut []u8): bool {
     var got := 0
     for got < dst.Len() {
         n := s.Read(io, mut dst[got..]) else return false
-        if n == 0 {
-            return false
-        }
+        if n == 0 { return false }
         got += n
     }
     return true
@@ -166,21 +164,13 @@ MockSendNotification(io: Io, a: &Arena, s: &net.Stream, pid: i32, ch: str, paylo
 
 MockReadClientMsg(io: Io, a: &Arena, s: &net.Stream): ?(tag: u8, body: []u8) from a {
     var hdr: [5]u8 = [0; 5]
-    if !MockReadExact(io, s, mut hdr[..]) {
-        return none
-    }
+    if !MockReadExact(io, s, mut hdr[..]) { return none }
     tag := hdr[0]
     raw_len := int(GetBeI32(&hdr, 1))
-    if raw_len < 4 || raw_len > 1_048_576 {
-        return none
-    }
+    if raw_len < 4 || raw_len > 1_048_576 { return none }
     body_len := raw_len - 4
     buf := a.BytesUninit(body_len) else return none
-    if body_len > 0 {
-        if !MockReadExact(io, s, mut buf[..]) {
-            return none
-        }
-    }
+    if body_len > 0 && !MockReadExact(io, s, mut buf[..]) { return none }
     return some((tag, body: buf[..]))
 }
 
@@ -194,29 +184,19 @@ MockHandleScram(io: Io, a: &Arena, s: &net.Stream, password: str, mode: int): bo
     offer.Extend(b"SCRAM-SHA-256") else return false
     offer.Push(0) else return false
     offer.Push(0) else return false
-    if !MockSendFrame(io, a, s, b'R', offer.Done()[..]) {
-        return false
-    }
+    if !MockSendFrame(io, a, s, b'R', offer.Done()[..]) { return false }
 
     // 2. Read SASLInitialResponse ('p')
     m1 := MockReadClientMsg(io, a, s) else return false
-    if m1.tag != b'p' {
-        return false
-    }
+    if m1.tag != b'p' { return false }
     var pos := 0
     mech := ReadCStr(m1.body, mut pos) else return false
-    if mech != "SCRAM-SHA-256" || pos + 4 > m1.body.Len() {
-        return false
-    }
+    if mech != "SCRAM-SHA-256" || pos + 4 > m1.body.Len() { return false }
     data_len := int(GetBeI32(m1.body, pos))
     pos += 4
-    if data_len < 0 || pos + data_len > m1.body.Len() {
-        return false
-    }
+    if data_len < 0 || pos + data_len > m1.body.Len() { return false }
     client_first := str.From(m1.body[pos..pos + data_len]) else return false
-    if !client_first.StartsWith("n,,") {
-        return false
-    }
+    if !client_first.StartsWith("n,,") { return false }
     client_first_bare := client_first[3..]
     r_pos := client_first_bare.Find(",r=") else return false
     client_nonce := client_first_bare[r_pos + 3..]
@@ -249,26 +229,19 @@ MockHandleScram(io: Io, a: &Arena, s: &net.Stream, password: str, mode: int): bo
     // 3. Build server-first-message
     var salt: [12]u8 = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     salt_b64 := encoding.Base64Encode(a, &salt, encoding.Base64) else return false
-    server_nonce := a.Fmt("{cn}ServerEntropy99", (cn: client_nonce)) else return false
+    server_nonce := a.Fmt("{client_nonce}ServerEntropy99") else return false
     iters := 4096
-    server_first := a.Fmt(
-        "r={sn},s={sb},i={it}",
-        (sn: server_nonce, sb: salt_b64, it: iters),
-    ) else return false
+    server_first := a.Fmt("r={server_nonce},s={salt_b64},i={iters}") else return false
 
     var cont := List[u8].New(a)
     var code11: [4]u8 = [0, 0, 0, 11]
     cont.Extend(&code11) else return false
     cont.Extend(server_first.AsBytes()) else return false
-    if !MockSendFrame(io, a, s, b'R', cont.Done()[..]) {
-        return false
-    }
+    if !MockSendFrame(io, a, s, b'R', cont.Done()[..]) { return false }
 
     // 4. Read client-final-message ('p')
     m2 := MockReadClientMsg(io, a, s) else return false
-    if m2.tag != b'p' {
-        return false
-    }
+    if m2.tag != b'p' { return false }
     if mode == 13 {
         // Hostile: premature AuthenticationOk right after client-final (skip 12).
         var ok0: [4]u8 = [0, 0, 0, 0]
@@ -282,14 +255,12 @@ MockHandleScram(io: Io, a: &Arena, s: &net.Stream, password: str, mode: int): bo
     without_proof := client_final[0..p_idx]
     proof_b64 := client_final[p_idx + 3..]
     got_proof := encoding.Base64Decode(a, proof_b64, encoding.Base64) else return false
-    if got_proof.Len() != 32 {
-        return false
-    }
+    if got_proof.Len() != 32 { return false }
 
     // Derive SaltedPassword, ClientKey, StoredKey, ServerKey
     var salted: [32]u8 = [0; 32]
     crypto.Pbkdf2(
-        crypto.HashKind.Sha256,
+        .Sha256,
         password.AsBytes(),
         &salt,
         iters,
@@ -299,10 +270,7 @@ MockHandleScram(io: Io, a: &Arena, s: &net.Stream, password: str, mode: int): bo
     stored_key := hash.Sha256(&client_key)
     server_key := crypto.Hmac256(&salted, b"Server Key")
 
-    auth_msg := a.Fmt(
-        "{a},{b},{c}",
-        (a: client_first_bare, b: server_first, c: without_proof),
-    ) else return false
+    auth_msg := a.Fmt("{client_first_bare},{server_first},{without_proof}") else return false
     client_sig := crypto.Hmac256(&stored_key, auth_msg.AsBytes())
     var recovered_key: [32]u8 = [0; 32]
     for i in 0..32 {
@@ -319,15 +287,13 @@ MockHandleScram(io: Io, a: &Arena, s: &net.Stream, password: str, mode: int): bo
         server_sig[0] = server_sig[0] ^ 0xFF
     }
     v_b64 := encoding.Base64Encode(a, &server_sig, encoding.Base64) else return false
-    server_final := a.Fmt("v={v}", (v: v_b64)) else return false
+    server_final := a.Fmt("v={v_b64}") else return false
 
     var fin := List[u8].New(a)
     var code12: [4]u8 = [0, 0, 0, 12]
     fin.Extend(&code12) else return false
     fin.Extend(server_final.AsBytes()) else return false
-    if !MockSendFrame(io, a, s, b'R', fin.Done()[..]) {
-        return false
-    }
+    if !MockSendFrame(io, a, s, b'R', fin.Done()[..]) { return false }
 
     var ok0: [4]u8 = [0, 0, 0, 0]
     return MockSendFrame(io, a, s, b'R', &ok0)
@@ -341,9 +307,7 @@ struct MockStmtMeta {
 
 MockFindStmtCols(stmts: []MockStmtMeta, name: str): int {
     for i in 0..stmts.Len() {
-        if stmts[i].name.Str() == name {
-            return stmts[i].ncols
-        }
+        if stmts[i].name.Str() == name { return stmts[i].ncols }
     }
     return 2
 }
@@ -368,9 +332,7 @@ MockHandleClient(h: &Heap, io: Io, s: net.Stream, cfg: MockConfig) {
     var user: str = "postgres"
     for {
         var hdr: [8]u8 = [0; 8]
-        if !MockReadExact(io, &s, mut hdr[..]) {
-            return
-        }
+        if !MockReadExact(io, &s, mut hdr[..]) { return }
         pkt_len := int(GetBeI32(&hdr, 0))
         code := GetBe32(&hdr, 4)
         if code == PgSslRequestCode {
@@ -388,21 +350,13 @@ MockHandleClient(h: &Heap, io: Io, s: net.Stream, cfg: MockConfig) {
             }
             return
         }
-        if code != PgProtocolVersion || pkt_len < 8 || pkt_len > 65536 {
-            return
-        }
+        if code != PgProtocolVersion || pkt_len < 8 || pkt_len > 65536 { return }
         body := a.BytesUninit(pkt_len - 8) else return
-        if body.Len() > 0 {
-            if !MockReadExact(io, &s, mut body[..]) {
-                return
-            }
-        }
+        if body.Len() > 0 && !MockReadExact(io, &s, mut body[..]) { return }
         var pos := 0
         for pos < body.Len() {
             k := ReadCStr(body[..], mut pos) else break
-            if k.Len() == 0 {
-                break
-            }
+            if k.Len() == 0 { break }
             v := ReadCStr(body[..], mut pos) else break
             if k == "user" {
                 user = v
@@ -419,14 +373,10 @@ MockHandleClient(h: &Heap, io: Io, s: net.Stream, cfg: MockConfig) {
     }
     if cfg.auth_mode == 0 {
         var ok0: [4]u8 = [0, 0, 0, 0]
-        if !MockSendFrame(io, &a, &s, b'R', &ok0) {
-            return
-        }
+        if !MockSendFrame(io, &a, &s, b'R', &ok0) { return }
     } else if cfg.auth_mode == 3 {
         var c3: [4]u8 = [0, 0, 0, 3]
-        if !MockSendFrame(io, &a, &s, b'R', &c3) {
-            return
-        }
+        if !MockSendFrame(io, &a, &s, b'R', &c3) { return }
         m := MockReadClientMsg(io, &a, &s) else return
         var p := 0
         got_pwd := ReadCStr(m.body, mut p) else return
@@ -435,14 +385,10 @@ MockHandleClient(h: &Heap, io: Io, s: net.Stream, cfg: MockConfig) {
             return
         }
         var ok0: [4]u8 = [0, 0, 0, 0]
-        if !MockSendFrame(io, &a, &s, b'R', &ok0) {
-            return
-        }
+        if !MockSendFrame(io, &a, &s, b'R', &ok0) { return }
     } else if cfg.auth_mode == 5 {
         var c5: [8]u8 = [0, 0, 0, 5, 0x11, 0x22, 0x33, 0x44]
-        if !MockSendFrame(io, &a, &s, b'R', &c5) {
-            return
-        }
+        if !MockSendFrame(io, &a, &s, b'R', &c5) { return }
         m := MockReadClientMsg(io, &a, &s) else return
         var p := 0
         got_pwd := ReadCStr(m.body, mut p) else return
@@ -452,31 +398,19 @@ MockHandleClient(h: &Heap, io: Io, s: net.Stream, cfg: MockConfig) {
             return
         }
         var ok0: [4]u8 = [0, 0, 0, 0]
-        if !MockSendFrame(io, &a, &s, b'R', &ok0) {
-            return
-        }
+        if !MockSendFrame(io, &a, &s, b'R', &ok0) { return }
     } else if cfg.auth_mode >= 10 && cfg.auth_mode <= 17 {
-        if !MockHandleScram(io, &a, &s, cfg.password, cfg.auth_mode) {
-            return
-        }
+        if !MockHandleScram(io, &a, &s, cfg.password, cfg.auth_mode) { return }
     }
 
     // Startup metadata + BackendKeyData + ReadyForQuery.
-    if !MockSendParamStatus(io, &a, &s, "server_version", "17.12-sim") {
-        return
-    }
-    if !MockSendParamStatus(io, &a, &s, "server_encoding", "UTF8") {
-        return
-    }
+    if !MockSendParamStatus(io, &a, &s, "server_version", "17.12-sim") { return }
+    if !MockSendParamStatus(io, &a, &s, "server_encoding", "UTF8") { return }
     var kd: [8]u8 = [0; 8]
     PutBe32(mut kd[..], 0, 4242)
     PutBe32(mut kd[..], 4, 998_877)
-    if !MockSendFrame(io, &a, &s, b'K', &kd) {
-        return
-    }
-    if !MockSendReady(io, &a, &s, b'I') {
-        return
-    }
+    if !MockSendFrame(io, &a, &s, b'K', &kd) { return }
+    if !MockSendReady(io, &a, &s, b'I') { return }
 
     var tx_status: u8 = b'I'
     var bound_val: i32 = 1
@@ -489,15 +423,11 @@ MockHandleClient(h: &Heap, io: Io, s: net.Stream, cfg: MockConfig) {
         var msg_a := a.Sub() else return
         defer msg_a.Free()
         msg := MockReadClientMsg(io, &msg_a, &s) else return
-        if msg.tag == b'X' {
-            return
-        }
+        if msg.tag == b'X' { return }
         if skip_sync {
             if msg.tag == b'S' {
                 skip_sync = false
-                if !MockSendReady(io, &msg_a, &s, tx_status) {
-                    return
-                }
+                if !MockSendReady(io, &msg_a, &s, tx_status) { return }
             }
             continue
         }
@@ -506,63 +436,33 @@ MockHandleClient(h: &Heap, io: Io, s: net.Stream, cfg: MockConfig) {
             sql := ReadCStr(msg.body, mut pos) else return
             if sql == "BAD_FRAME" {
                 // Send malformed 'C' without NUL terminator followed by 'Z' to test tainting.
-                if !MockSendFrame(io, &msg_a, &s, b'C', b"NO_NUL_TAG") {
-                    return
-                }
-                if !MockSendReady(io, &msg_a, &s, tx_status) {
-                    return
-                }
+                if !MockSendFrame(io, &msg_a, &s, b'C', b"NO_NUL_TAG") { return }
+                if !MockSendReady(io, &msg_a, &s, tx_status) { return }
             } else if sql.StartsWith("BEGIN") {
                 tx_status = b'T'
-                if !MockSendCommandComplete(io, &msg_a, &s, "BEGIN") {
-                    return
-                }
-                if !MockSendReady(io, &msg_a, &s, tx_status) {
-                    return
-                }
+                if !MockSendCommandComplete(io, &msg_a, &s, "BEGIN") { return }
+                if !MockSendReady(io, &msg_a, &s, tx_status) { return }
             } else if sql == "COMMIT" {
                 tx_status = b'I'
-                if !MockSendCommandComplete(io, &msg_a, &s, "COMMIT") {
-                    return
-                }
-                if !MockSendReady(io, &msg_a, &s, tx_status) {
-                    return
-                }
+                if !MockSendCommandComplete(io, &msg_a, &s, "COMMIT") { return }
+                if !MockSendReady(io, &msg_a, &s, tx_status) { return }
             } else if sql == "ROLLBACK" {
                 _ = cfg.tx_rollbacks.Add(1)
                 tx_status = b'I'
-                if !MockSendCommandComplete(io, &msg_a, &s, "ROLLBACK") {
-                    return
-                }
-                if !MockSendReady(io, &msg_a, &s, tx_status) {
-                    return
-                }
+                if !MockSendCommandComplete(io, &msg_a, &s, "ROLLBACK") { return }
+                if !MockSendReady(io, &msg_a, &s, tx_status) { return }
             } else if sql.StartsWith("SAVEPOINT") || sql.StartsWith("ROLLBACK TO") || sql.StartsWith("RELEASE") {
-                if !MockSendCommandComplete(io, &msg_a, &s, "SAVEPOINT") {
-                    return
-                }
-                if !MockSendReady(io, &msg_a, &s, tx_status) {
-                    return
-                }
+                if !MockSendCommandComplete(io, &msg_a, &s, "SAVEPOINT") { return }
+                if !MockSendReady(io, &msg_a, &s, tx_status) { return }
             } else if sql.StartsWith("LISTEN") {
-                if !MockSendCommandComplete(io, &msg_a, &s, "LISTEN") {
-                    return
-                }
+                if !MockSendCommandComplete(io, &msg_a, &s, "LISTEN") { return }
                 if cfg.notify_on_listen {
-                    if !MockSendNotification(io, &msg_a, &s, 777, "events", "hello-sim") {
-                        return
-                    }
+                    if !MockSendNotification(io, &msg_a, &s, 777, "events", "hello-sim") { return }
                 }
-                if !MockSendReady(io, &msg_a, &s, tx_status) {
-                    return
-                }
+                if !MockSendReady(io, &msg_a, &s, tx_status) { return }
             } else if sql.StartsWith("UNLISTEN") {
-                if !MockSendCommandComplete(io, &msg_a, &s, "UNLISTEN") {
-                    return
-                }
-                if !MockSendReady(io, &msg_a, &s, tx_status) {
-                    return
-                }
+                if !MockSendCommandComplete(io, &msg_a, &s, "UNLISTEN") { return }
+                if !MockSendReady(io, &msg_a, &s, tx_status) { return }
             } else if sql == "ERR_UNIQUE" {
                 if tx_status == b'T' {
                     tx_status = b'E'
@@ -570,14 +470,10 @@ MockHandleClient(h: &Heap, io: Io, s: net.Stream, cfg: MockConfig) {
                 if !MockSendError(io, &msg_a, &s, "23505", "duplicate key value", "users_pkey") {
                     return
                 }
-                if !MockSendReady(io, &msg_a, &s, tx_status) {
-                    return
-                }
+                if !MockSendReady(io, &msg_a, &s, tx_status) { return }
             } else if sql.StartsWith("COPY") && sql.Has("FROM STDIN") {
                 var gr: [7]u8 = [0, 0, 2, 0, 0, 0, 0]
-                if !MockSendFrame(io, &msg_a, &s, b'G', &gr) {
-                    return
-                }
+                if !MockSendFrame(io, &msg_a, &s, b'G', &gr) { return }
                 var rows_copied := 0
                 for {
                     var ca := msg_a.Sub() else return
@@ -590,51 +486,29 @@ MockHandleClient(h: &Heap, io: Io, s: net.Stream, cfg: MockConfig) {
                             }
                         }
                     } else if cm.tag == b'c' {
-                        tag := ca.Fmt("COPY {n}", (n: rows_copied)) else return
-                        if !MockSendCommandComplete(io, &ca, &s, tag) {
-                            return
-                        }
-                        if !MockSendReady(io, &ca, &s, tx_status) {
-                            return
-                        }
+                        tag := ca.Fmt("COPY {rows_copied}") else return
+                        if !MockSendCommandComplete(io, &ca, &s, tag) { return }
+                        if !MockSendReady(io, &ca, &s, tx_status) { return }
                         break
                     } else if cm.tag == b'f' {
                         if !MockSendError(io, &ca, &s, "57014", "COPY from stdin failed", "") {
                             return
                         }
-                        if !MockSendReady(io, &ca, &s, tx_status) {
-                            return
-                        }
+                        if !MockSendReady(io, &ca, &s, tx_status) { return }
                         break
                     }
                 }
             } else if sql.StartsWith("COPY") && sql.Has("TO STDOUT") {
                 var hr: [7]u8 = [0, 0, 2, 0, 0, 0, 0]
-                if !MockSendFrame(io, &msg_a, &s, b'H', &hr) {
-                    return
-                }
-                if !MockSendFrame(io, &msg_a, &s, b'd', b"1,alpha\n") {
-                    return
-                }
-                if !MockSendFrame(io, &msg_a, &s, b'd', b"2,beta\n") {
-                    return
-                }
-                if !MockSendFrame(io, &msg_a, &s, b'c', b"") {
-                    return
-                }
-                if !MockSendCommandComplete(io, &msg_a, &s, "COPY 2") {
-                    return
-                }
-                if !MockSendReady(io, &msg_a, &s, tx_status) {
-                    return
-                }
+                if !MockSendFrame(io, &msg_a, &s, b'H', &hr) { return }
+                if !MockSendFrame(io, &msg_a, &s, b'd', b"1,alpha\n") { return }
+                if !MockSendFrame(io, &msg_a, &s, b'd', b"2,beta\n") { return }
+                if !MockSendFrame(io, &msg_a, &s, b'c', b"") { return }
+                if !MockSendCommandComplete(io, &msg_a, &s, "COPY 2") { return }
+                if !MockSendReady(io, &msg_a, &s, tx_status) { return }
             } else {
-                if !MockSendCommandComplete(io, &msg_a, &s, "OK") {
-                    return
-                }
-                if !MockSendReady(io, &msg_a, &s, tx_status) {
-                    return
-                }
+                if !MockSendCommandComplete(io, &msg_a, &s, "OK") { return }
+                if !MockSendReady(io, &msg_a, &s, tx_status) { return }
             }
         } else if msg.tag == b'P' {
             var pos := 0
@@ -643,14 +517,10 @@ MockHandleClient(h: &Heap, io: Io, s: net.Stream, cfg: MockConfig) {
             ncols := if sql.Has("ONE_COL") { 1 } else { 2 }
             MockSetStmtCols(mut stmts, sname, ncols)
             _ = cfg.parse_count.Add(1)
-            if !MockSendFrame(io, &msg_a, &s, b'1', b"") {
-                return
-            }
+            if !MockSendFrame(io, &msg_a, &s, b'1', b"") { return }
         } else if msg.tag == b'C' {
             _ = cfg.close_count.Add(1)
-            if !MockSendFrame(io, &msg_a, &s, b'3', b"") {
-                return
-            }
+            if !MockSendFrame(io, &msg_a, &s, b'3', b"") { return }
         } else if msg.tag == b'D' {
             var dcols := 2
             if msg.body.Len() >= 2 {
@@ -660,9 +530,7 @@ MockHandleClient(h: &Heap, io: Io, s: net.Stream, cfg: MockConfig) {
             }
             // ParameterDescription (0 params)
             var pd: [2]u8 = [0, 0]
-            if !MockSendFrame(io, &msg_a, &s, b't', &pd) {
-                return
-            }
+            if !MockSendFrame(io, &msg_a, &s, b't', &pd) { return }
             // RowDescription: 1 col ("val" int4) or 2 cols ("val" int4, "label" text)
             var rd := List[u8].New(&msg_a)
             var nc: [2]u8 = [0, Trunc[u8](dcols)]
@@ -681,29 +549,21 @@ MockHandleClient(h: &Heap, io: Io, s: net.Stream, cfg: MockConfig) {
                 PutBe16(mut c1meta[..], 10, 0xFFFF)
                 rd.Extend(&c1meta) else return
             }
-            if !MockSendFrame(io, &msg_a, &s, b'T', rd.Done()[..]) {
-                return
-            }
+            if !MockSendFrame(io, &msg_a, &s, b'T', rd.Done()[..]) { return }
         } else if msg.tag == b'B' {
             var pos := 0
             _ = ReadCStr(msg.body, mut pos) else return      // portal
             sname := ReadCStr(msg.body, mut pos) else return // stmt
             bound_ncols = MockFindStmtCols(stmts.Items(), sname)
-            if pos + 2 > msg.body.Len() {
-                return
-            }
+            if pos + 2 > msg.body.Len() { return }
             nf := int(GetBe16(msg.body, pos))
             pos += 2 + nf * 2
-            if pos + 2 > msg.body.Len() {
-                return
-            }
+            if pos + 2 > msg.body.Len() { return }
             np := int(GetBe16(msg.body, pos))
             pos += 2
             bound_val = 1
             for pi in 0..np {
-                if pos + 4 > msg.body.Len() {
-                    return
-                }
+                if pos + 4 > msg.body.Len() { return }
                 plen := int(GetBeI32(msg.body, pos))
                 pos += 4
                 if plen > 0 {
@@ -721,9 +581,7 @@ MockHandleClient(h: &Heap, io: Io, s: net.Stream, cfg: MockConfig) {
                     res_fmt0 = GetBeI16(msg.body, pos)
                 }
             }
-            if !MockSendFrame(io, &msg_a, &s, b'2', b"") {
-                return
-            }
+            if !MockSendFrame(io, &msg_a, &s, b'2', b"") { return }
         } else if msg.tag == b'E' {
             if bound_val == -999 {
                 if tx_status == b'T' {
@@ -743,9 +601,7 @@ MockHandleClient(h: &Heap, io: Io, s: net.Stream, cfg: MockConfig) {
                 continue
             }
             if bound_val >= -910 && bound_val <= -901 {
-                if !MockResult(io, &msg_a, &s, bound_val, res_fmt0) {
-                    return
-                }
+                if !MockResult(io, &msg_a, &s, bound_val, res_fmt0) { return }
                 continue
             }
             // Send 1 DataRow matching bound_ncols (1 or 2 columns).
@@ -759,7 +615,7 @@ MockHandleClient(h: &Heap, io: Io, s: net.Stream, cfg: MockConfig) {
                 PutBe32(mut b4[..], 4, Trunc[u32](out_v))
                 dr.Extend(&b4) else return
             } else {
-                vs := msg_a.Fmt("{v}", (v: out_v)) else return
+                vs := msg_a.Fmt("{out_v}") else return
                 var l4: [4]u8 = [0; 4]
                 PutBe32(mut l4[..], 0, Trunc[u32](vs.Len()))
                 dr.Extend(&l4) else return
@@ -770,17 +626,9 @@ MockHandleClient(h: &Heap, io: Io, s: net.Stream, cfg: MockConfig) {
                 dr.Extend(&l2) else return
                 dr.Extend(b"ok") else return
             }
-            if !MockSendFrame(io, &msg_a, &s, b'D', dr.Done()[..]) {
-                return
-            }
-            if !MockSendCommandComplete(io, &msg_a, &s, "SELECT 1") {
-                return
-            }
-        } else if msg.tag == b'S' {
-            if !MockSendReady(io, &msg_a, &s, tx_status) {
-                return
-            }
-        }
+            if !MockSendFrame(io, &msg_a, &s, b'D', dr.Done()[..]) { return }
+            if !MockSendCommandComplete(io, &msg_a, &s, "SELECT 1") { return }
+        } else if msg.tag == b'S' && !MockSendReady(io, &msg_a, &s, tx_status) { return }
     }
 }
 

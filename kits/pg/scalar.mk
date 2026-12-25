@@ -21,11 +21,11 @@ export enum ScalarKind {
 /// independently of text or binary encoding. Does not read a row.
 export noalloc ColDesc.Scalar(&self): ScalarKind {
     return match self.type_oid {
-        OidBool { ScalarKind.Bool }
-        OidInt2 | OidInt4 | OidInt8 | OidOid { ScalarKind.Integer }
-        OidFloat4 | OidFloat8 { ScalarKind.Float }
-        OidText | OidName | OidVarchar | OidBpchar | OidJson | OidJsonb { ScalarKind.Text }
-        OidBytea { ScalarKind.Bytes }
-        _ { ScalarKind.Other }
+        OidBool { .Bool }
+        OidInt2 | OidInt4 | OidInt8 | OidOid { .Integer }
+        OidFloat4 | OidFloat8 { .Float }
+        OidText | OidName | OidVarchar | OidBpchar | OidJson | OidJsonb { .Text }
+        OidBytea { .Bytes }
+        _ { .Other }
     }
 }

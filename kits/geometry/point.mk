@@ -32,9 +32,7 @@ const Below: int = 3
 /// unless the coordinates differ in size by hundreds of powers of two. The
 /// result is in `a`, and scratch memory there is given back.
 export Point.At(a: &Arena, p: Vec3): OutOfMemory!?Point from a {
-    if !p.IsFinite() {
-        return none
-    }
+    if !p.IsFinite() { return none }
     var scratch := try a.Sub()
     defer scratch.Free()
     parts := [Unpack(p.x), Unpack(p.y), Unpack(p.z)]
@@ -57,9 +55,7 @@ export Point.At(a: &Arena, p: Vec3): OutOfMemory!?Point from a {
 
 // The number in units of 2^exp, which is at most the unit of a nonzero one.
 Exact.Whole(self, a: &Arena, exp: int): OutOfMemory!big.Int from a {
-    if self.bits == 0 {
-        return try big.FromI64(a, 0)
-    }
+    if self.bits == 0 { return try big.FromI64(a, 0) }
     size := try big.FromI64(a, Cast[i64](self.bits))
     whole := try size.Shl(a, self.exp - exp)
     return if self.negative { try whole.Neg(a) } else { whole }
@@ -150,9 +146,7 @@ KeepWhole(a: &Arena, parts: [4]&big.Int): OutOfMemory!Kept from a {
 // How often two divides a number, or none for zero.
 TrailingZeros(n: &big.Int): ?int {
     for i, word in n.Words() {
-        if word != 0 {
-            return some(64 * i + math.TrailingZeros64(word))
-        }
+        if word != 0 { return some(64 * i + math.TrailingZeros64(word)) }
     }
     return none
 }
@@ -163,9 +157,7 @@ TrailingZeros(n: &big.Int): ?int {
 /// back.
 export Point.Compare(&self, a: &Arena, o: &Point, axis: Axis): OutOfMemory!Sign {
     [x, y] := [axis.Along(self.near), axis.Along(o.near)]
-    if x != y {
-        return if x > y { Sign.Positive } else { Sign.Negative }
-    }
+    if x != y { return if x > y { .Positive } else { .Negative } }
     return try CompareExact(a, self, o, axis.Index())
 }
 
@@ -183,17 +175,13 @@ CompareExact(a: &Arena, p: &Point, q: &Point, axis: int): OutOfMemory!Sign {
 /// differ. Scratch memory in `a` is given back.
 export Point.IsAt(&self, a: &Arena, o: &Point): OutOfMemory!bool {
     [p, q] := [self.near, o.near]
-    if p.x != q.x || p.y != q.y || p.z != q.z {
-        return false
-    }
+    if p.x != q.x || p.y != q.y || p.z != q.z { return false }
     for axis in 0..3 {
-        if (try CompareExact(a, self, o, axis)) != Sign.Zero {
-            return false
-        }
+        if (try CompareExact(a, self, o, axis)) != .Zero { return false }
     }
     return true
 }
 
 SignOf(n: int): Sign {
-    return if n > 0 { Sign.Positive } else if n < 0 { Sign.Negative } else { Sign.Zero }
+    return if n > 0 { .Positive } else if n < 0 { .Negative } else { .Zero }
 }

@@ -59,9 +59,7 @@ export Outline.Box(&self, d: &Drawing): Error!Box {
     if !(d.size > 0.0) || !(d.size <= MaxSize) || !(math.Abs(d.x) <= 1.0e6) || !(math.Abs(d.y) <= 1.0e6) {
         fail TooLarge
     }
-    if self.points.Len() == 0 {
-        return Box(left: 0, top: 0, width: 0, height: 0)
-    }
+    if self.points.Len() == 0 { return Box(left: 0, top: 0, width: 0, height: 0) }
     var x0 := math.Inf
     var y0 := math.Inf
     var x1 := -math.Inf
@@ -105,9 +103,7 @@ export Outline.Draw(
 ): OutOfMemory!void {
     w := box.width
     h := box.height
-    if w <= 0 || h <= 0 {
-        return
-    }
+    if w <= 0 || h <= 0 { return }
     Assert(stride >= w && out.Len() >= (h - 1) * stride + w)
     var work := try a.Sub()
     defer work.Free()
@@ -181,14 +177,10 @@ Ink.Curve(mut self, a: Spot, b: Spot, c: Spot) {
 }
 
 Ink.Line(mut self, a: Spot, b: Spot) {
-    if a.y == b.y {
-        return
-    }
+    if a.y == b.y { return }
     down := a.y < b.y
     (p, q) := if down { (p: a, q: b) } else { (p: b, q: a) }
-    if q.y <= 0.0 || p.y >= Cast[f64](self.h) {
-        return
-    }
+    if q.y <= 0.0 || p.y >= Cast[f64](self.h) { return }
     slope := (q.x - p.x) / (q.y - p.y)
     first := math.Max(p.y, 0.0)
     last := math.Min(q.y, Cast[f64](self.h))
@@ -212,9 +204,7 @@ Ink.Strip(mut self, row: int, d: f64, l: f64, r: f64) {
         to[0] += Cast[f32](d)
         return
     }
-    if l >= w {
-        return
-    }
+    if l >= w { return }
     if l < 0.0 || r > w {
         // Left of the box all of it counts, right of it nothing does.
         k := d / (r - l)

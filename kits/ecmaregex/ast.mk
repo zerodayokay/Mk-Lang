@@ -174,9 +174,7 @@ export MakePred(kind: PredKind, a: int, b: int, flag: bool): CharPred {
 
 /// AddRanges appends sorted merged ranges to Ast.ranges and returns a PRanges pred index.
 export Ast.AddSortedRanges(mut self, raw_rs: mut []Range): OutOfMemory!int {
-    if raw_rs.Len() == 0 {
-        return try self.AddPred(MakePred(PredKind.Empty, 0, 0, false))
-    }
+    if raw_rs.Len() == 0 { return try self.AddPred(MakePred(.Empty, 0, 0, false)) }
     SortRanges(raw_rs)
     off := self.ranges.Len()
     var prev := raw_rs[0]
@@ -193,14 +191,12 @@ export Ast.AddSortedRanges(mut self, raw_rs: mut []Range): OutOfMemory!int {
     }
     try self.ranges.Push(prev)
     len := self.ranges.Len() - off
-    return try self.AddPred(MakePred(PredKind.Ranges, off, len, false))
+    return try self.AddPred(MakePred(.Ranges, off, len, false))
 }
 
 SortRanges(rs: mut []Range) {
     n := rs.Len()
-    if n <= 1 {
-        return
-    }
+    if n <= 1 { return }
     for i in 1..n {
         key := rs[i]
         var j := i - 1
@@ -234,91 +230,55 @@ export Ast.AddLiteralStr(mut self, s: []u16): OutOfMemory!StrSpan {
 
 /// EvalPred evaluates character predicate id against scalar or code unit cp.
 export EvalPred(preds: []CharPred, ranges: []Range, id: int, cp: u32): bool {
-    if id < 0 || id >= preds.Len() {
-        return false
-    }
+    if id < 0 || id >= preds.Len() { return false }
     p := preds[id]
-    if p.kind == PredKind.Empty {
-        return false
-    }
-    if p.kind == PredKind.All {
-        return true
-    }
-    if p.kind == PredKind.Ranges {
-        return InRanges(ranges[p.a..p.a + p.b], cp)
-    }
-    if p.kind == PredKind.Prop {
-        return MatchUnicodeProp(p.prop, cp)
-    }
-    if p.kind == PredKind.Digit {
-        return cp >= 0x30 && cp <= 0x39
-    }
-    if p.kind == PredKind.Word {
-        return IsWordChar(cp, p.flag)
-    }
-    if p.kind == PredKind.Space {
-        return IsEcmaWhitespace(cp)
-    }
-    if p.kind == PredKind.Union {
+    if p.kind == .Empty { return false }
+    if p.kind == .All { return true }
+    if p.kind == .Ranges { return InRanges(ranges[p.a..p.a + p.b], cp) }
+    if p.kind == .Prop { return MatchUnicodeProp(p.prop, cp) }
+    if p.kind == .Digit { return cp >= 0x30 && cp <= 0x39 }
+    if p.kind == .Word { return IsWordChar(cp, p.flag) }
+    if p.kind == .Space { return IsEcmaWhitespace(cp) }
+    if p.kind == .Union {
         return EvalPred(preds, ranges, p.a, cp) || EvalPred(preds, ranges, p.b, cp)
     }
-    if p.kind == PredKind.Inter {
+    if p.kind == .Inter {
         return EvalPred(preds, ranges, p.a, cp) && EvalPred(preds, ranges, p.b, cp)
     }
-    if p.kind == PredKind.Diff {
+    if p.kind == .Diff {
         return EvalPred(preds, ranges, p.a, cp) && !EvalPred(preds, ranges, p.b, cp)
     }
-    if p.kind == PredKind.Not {
-        return !EvalPred(preds, ranges, p.a, cp)
-    }
+    if p.kind == .Not { return !EvalPred(preds, ranges, p.a, cp) }
     // PredKind.Fold: p.flag holds unicode_mode
     return EvalFoldPred(preds, ranges, p.a, cp, p.flag)
 }
 
 EvalFoldPred(preds: []CharPred, ranges: []Range, child: int, cp: u32, unicode_mode: bool): bool {
-    if EvalPred(preds, ranges, child, cp) {
-        return true
-    }
+    if EvalPred(preds, ranges, child, cp) { return true }
     if cp < 0x80 {
-        if cp >= 0x61 && cp <= 0x7A {
-            return EvalPred(preds, ranges, child, cp - 0x20)
-        }
-        if cp >= 0x41 && cp <= 0x5A {
-            return EvalPred(preds, ranges, child, cp + 0x20)
-        }
+        if cp >= 0x61 && cp <= 0x7A { return EvalPred(preds, ranges, child, cp - 0x20) }
+        if cp >= 0x41 && cp <= 0x5A { return EvalPred(preds, ranges, child, cp + 0x20) }
         return false
     }
     if unicode_mode {
         idx := FindU32(FoldKeys, cp)
-        if idx < 0 {
-            return false
-        }
+        if idx < 0 { return false }
         var cur := FoldNext[idx]
         for cur != cp {
-            if EvalPred(preds, ranges, child, cur) {
-                return true
-            }
+            if EvalPred(preds, ranges, child, cur) { return true }
             cur = NextUnicodeFold(cur)
         }
         return false
     }
-    if cp > 0xFFFF {
-        return false
-    }
+    if cp > 0xFFFF { return false }
     idx := FindU16(LegKeys, Trunc[u16](cp))
-    if idx < 0 {
-        return false
-    }
+    if idx < 0 { return false }
     c16 := Trunc[u16](cp)
     var cur := LegNext[idx]
     for cur != c16 {
-        if EvalPred(preds, ranges, child, u32(cur)) {
-            return true
-        }
+        if EvalPred(preds, ranges, child, u32(cur)) { return true }
         ni := FindU16(LegKeys, cur)
-        if ni < 0 {
-            break
-        }
+        if ni < 0 { break }
         cur = LegNext[ni]
     }
     return false
@@ -350,35 +310,27 @@ export ContainsInStrPred(
     cand: []u16,
     ignore_case: bool,
 ): bool {
-    if id < 0 || id >= spreds.Len() {
-        return false
-    }
+    if id < 0 || id >= spreds.Len() { return false }
     sp := spreds[id]
-    if sp.kind == StrKind.Empty {
-        return false
-    }
-    if sp.kind == StrKind.Literals {
+    if sp.kind == .Empty { return false }
+    if sp.kind == .Literals {
         for i in sp.a..sp.a + sp.b {
             s := spans[i]
             lit := str_units[s.off..s.off + s.len]
-            if UnitsEqualFold(lit, cand, ignore_case, true) {
-                return true
-            }
+            if UnitsEqualFold(lit, cand, ignore_case, true) { return true }
         }
         return false
     }
-    if sp.kind == StrKind.Prop {
-        if cand.Len() == 0 {
-            return false
-        }
+    if sp.kind == .Prop {
+        if cand.Len() == 0 { return false }
         ml := MatchStringPropAt(sp.str_prop, cand, 0)
         return ml == cand.Len()
     }
-    if sp.kind == StrKind.Union {
+    if sp.kind == .Union {
         return ContainsInStrPred(spreds, spans, str_units, sp.a, cand, ignore_case) ||
             ContainsInStrPred(spreds, spans, str_units, sp.b, cand, ignore_case)
     }
-    if sp.kind == StrKind.Inter {
+    if sp.kind == .Inter {
         return ContainsInStrPred(spreds, spans, str_units, sp.a, cand, ignore_case) &&
             ContainsInStrPred(spreds, spans, str_units, sp.b, cand, ignore_case)
     }
@@ -401,9 +353,7 @@ export CollectStrMatchesAt(
     out_lens: mut List[int],
 ): OutOfMemory!void {
     out_lens.Clear()
-    if id < 0 || id >= spreds.Len() {
-        return
-    }
+    if id < 0 || id >= spreds.Len() { return }
     try CollectRawStrCandidates(
         spreds,
         spans,
@@ -419,13 +369,9 @@ export CollectStrMatchesAt(
     var w := 0
     for r in 0..out_lens.Len() {
         ml := out_lens[r]
-        if ml < 0 {
-            continue
-        }
+        if ml < 0 { continue }
         cand := if rev { units[pos - ml..pos] } else { units[pos..pos + ml] }
-        if !ContainsInStrPred(spreds, spans, str_units, id, cand, ignore_case) {
-            continue
-        }
+        if !ContainsInStrPred(spreds, spans, str_units, id, cand, ignore_case) { continue }
         var dup := false
         for prev in 0..w {
             if out_lens[prev] == ml {
@@ -462,14 +408,10 @@ CollectRawStrCandidates(
     rev: bool,
     out_lens: mut List[int],
 ): OutOfMemory!void {
-    if id < 0 || id >= spreds.Len() {
-        return
-    }
+    if id < 0 || id >= spreds.Len() { return }
     sp := spreds[id]
-    if sp.kind == StrKind.Empty {
-        return
-    }
-    if sp.kind == StrKind.Literals {
+    if sp.kind == .Empty { return }
+    if sp.kind == .Literals {
         for i in sp.a..sp.a + sp.b {
             s := spans[i]
             lit := str_units[s.off..s.off + s.len]
@@ -495,7 +437,7 @@ CollectRawStrCandidates(
         }
         return
     }
-    if sp.kind == StrKind.Prop {
+    if sp.kind == .Prop {
         if rev {
             ml := MatchStringPropRev(sp.str_prop, units, pos)
             if ml > 0 {
@@ -503,7 +445,7 @@ CollectRawStrCandidates(
             }
             // Also expose shorter RGI prefixes ending at pos if needed (e.g. ZWJ -> Base).
             if pos >= 2 {
-                ml2 := MatchStringPropRev(StrPropKind.BasicEmoji, units, pos)
+                ml2 := MatchStringPropRev(.BasicEmoji, units, pos)
                 if ml2 > 0 && ml2 != ml {
                     try out_lens.Push(ml2)
                 }
@@ -513,8 +455,8 @@ CollectRawStrCandidates(
             if ml > 0 {
                 try out_lens.Push(ml)
             }
-            if sp.str_prop == StrPropKind.RgiEmoji || sp.str_prop == StrPropKind.EmojiZwj {
-                ml2 := MatchStringPropAt(StrPropKind.BasicEmoji, units, pos)
+            if sp.str_prop == .RgiEmoji || sp.str_prop == .EmojiZwj {
+                ml2 := MatchStringPropAt(.BasicEmoji, units, pos)
                 if ml2 > 0 && ml2 != ml {
                     try out_lens.Push(ml2)
                 }
@@ -522,7 +464,7 @@ CollectRawStrCandidates(
         }
         return
     }
-    if sp.kind == StrKind.Union || sp.kind == StrKind.Inter {
+    if sp.kind == .Union || sp.kind == .Inter {
         try CollectRawStrCandidates(
             spreds,
             spans,
@@ -564,26 +506,18 @@ CollectRawStrCandidates(
 /// UnitsEqualFold compares two UTF-16 slices according to ignore_case and unicode_mode.
 export UnitsEqualFold(a: []u16, b: []u16, ignore_case: bool, unicode_mode: bool): bool {
     if !ignore_case {
-        if a.Len() != b.Len() {
-            return false
-        }
+        if a.Len() != b.Len() { return false }
         for i in 0..a.Len() {
-            if a[i] != b[i] {
-                return false
-            }
+            if a[i] != b[i] { return false }
         }
         return true
     }
     if !unicode_mode {
-        if a.Len() != b.Len() {
-            return false
-        }
+        if a.Len() != b.Len() { return false }
         for i in 0..a.Len() {
             ca := Canonicalize(u32(a[i]), true, false)
             cb := Canonicalize(u32(b[i]), true, false)
-            if ca != cb {
-                return false
-            }
+            if ca != cb { return false }
         }
         return true
     }
@@ -592,9 +526,7 @@ export UnitsEqualFold(a: []u16, b: []u16, ignore_case: bool, unicode_mode: bool)
     for ia < a.Len() && ib < b.Len() {
         ra := ReadScalarFwd(a, ia, true)
         rb := ReadScalarFwd(b, ib, true)
-        if Canonicalize(ra.cp, true, true) != Canonicalize(rb.cp, true, true) {
-            return false
-        }
+        if Canonicalize(ra.cp, true, true) != Canonicalize(rb.cp, true, true) { return false }
         ia = ra.next
         ib = rb.next
     }

@@ -10,7 +10,7 @@ test "Sandbox preview stays reusable after allocation failure" (sys: &System) {
     a := sys.arena
     var profile := NewSeatbeltProfile(a)
     for i in 0..32 {
-        path := try a.Fmt("/tmp/receipts/{i}", (i))
+        path := try a.Fmt("/tmp/receipts/{i}")
         try profile.AllowReadPath(a, path)
     }
     expected := try profile.RenderSbpl(a)
@@ -29,7 +29,6 @@ test "Sandbox preview stays reusable after allocation failure" (sys: &System) {
             Assert(MacArm.PreviewSeatbelt(a, &profile).Must() == expected)
         })
         Assert(result.points > 0)
-        try sys.Print("preview refusals={n} persistent={persistent} peak={peak}\n",
-            (n: result.points, persistent, peak: result.peak))
+        try sys.Print("preview refusals={result.points} persistent={persistent} peak={result.peak}\n")
     }
 }

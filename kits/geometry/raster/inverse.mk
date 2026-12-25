@@ -14,17 +14,13 @@ export nosuspend noalloc Mat4.Inverse(&self): ?Mat4 {
     for i in 0..4 {
         for j in 0..4 {
             v := f64(self.m[i * 4 + j])
-            if !math.IsFinite(v) {
-                return none
-            }
+            if !math.IsFinite(v) { return none }
             rows[i * 8 + j] = v
             if math.Abs(v) > scales[i] {
                 scales[i] = math.Abs(v)
             }
         }
-        if scales[i] == 0.0 {
-            return none
-        }
+        if scales[i] == 0.0 { return none }
         rows[i * 8 + 4 + i] = 1.0
     }
     for k in 0..4 {
@@ -37,9 +33,7 @@ export nosuspend noalloc Mat4.Inverse(&self): ?Mat4 {
                 pivot = i
             }
         }
-        if best <= 1e-14 {
-            return none
-        }
+        if best <= 1e-14 { return none }
         if pivot != k {
             old := scales[k]
             scales[k] = scales[pivot]
@@ -55,9 +49,7 @@ export nosuspend noalloc Mat4.Inverse(&self): ?Mat4 {
             rows[k * 8 + j] /= divisor
         }
         for i in 0..4 {
-            if i == k {
-                continue
-            }
+            if i == k { continue }
             factor := rows[i * 8 + k]
             for j in 0..8 {
                 rows[i * 8 + j] -= factor * rows[k * 8 + j]

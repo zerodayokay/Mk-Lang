@@ -7,10 +7,12 @@
 // immediately before a result with no count of its own.
 
 WriteCount(out: mut List[u8], token: u8, status: u16, rows: u64): OutOfMemory!void {
-    try out.Push(token)
-    try PushU16LE(out, status)
-    try PushU16LE(out, 0)
-    try PushU64LE(out, rows)
+    try {
+        out.Push(token)
+        PushU16LE(out, status)
+        PushU16LE(out, 0)
+        PushU64LE(out, rows)
+    }
 }
 
 RejectResult(a: &Arena, b: []u8): Error!void {
@@ -53,9 +55,11 @@ test "TDS-Bound PLP length covers exactly two chunks" (sys: &System) {
 
 test "TDS-Bound a count before metadata belongs only to the prior statement" (sys: &System) {
     var out := List[u8].New(sys.arena)
-    try WriteCount(mut out, TokDoneInProc, DoneMore | DoneCount, 17)
-    try out.Extend(b"\x81\x01\x00\x00\x00\x00\x00\x00\x00\x38\x00")
-    try WriteCount(mut out, TokDoneProc, 0, 0)
+    try {
+        WriteCount(mut out, TokDoneInProc, DoneMore | DoneCount, 17)
+        out.Extend(b"\x81\x01\x00\x00\x00\x00\x00\x00\x00\x38\x00")
+        WriteCount(mut out, TokDoneProc, 0, 0)
+    }
     var st := SessionState(new_database: "", routed_host: "", ..zero)
     dec := try DecodeTokenStream(sys.arena, out.Items(), DefaultLimits, mut st)
     Assert(dec.rows_affected == 17 && dec.results.Len() == 1)
@@ -68,9 +72,11 @@ test "TDS-Bound row requires metadata" (sys: &System) {
 
 test "TDS-Bound counts stay in the signed range" (sys: &System) {
     var out := List[u8].New(sys.arena)
-    try WriteCount(mut out, TokDoneInProc, DoneMore | DoneCount, 0x7FFF_FFFF_FFFF_FFFF)
-    try WriteCount(mut out, TokDoneProc, DoneCount, 1)
-    try RejectResult(sys.arena, out.Items())
+    try {
+        WriteCount(mut out, TokDoneInProc, DoneMore | DoneCount, 0x7FFF_FFFF_FFFF_FFFF)
+        WriteCount(mut out, TokDoneProc, DoneCount, 1)
+        RejectResult(sys.arena, out.Items())
+    }
 }
 
 test "TDS-Bound unsigned count is checked only when present" (sys: &System) {

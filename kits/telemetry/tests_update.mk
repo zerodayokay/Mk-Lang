@@ -7,10 +7,10 @@ const TestCuts: []u64 = [0, 3, 7]
 const TestFast: []Label = [Label(name: "route", value: "fast")]
 const TestSlow: []Label = [Label(name: "route", value: "slow")]
 const TestSeries: []Series = [
-    Series(name: "jobs_total", kind: Kind.Counter, labels: TestFast),
-    Series(name: "jobs_total", kind: Kind.Counter, labels: TestSlow),
-    Series(name: "active", kind: Kind.Gauge, labels: NoLabels),
-    Series(name: "size", kind: Kind.Histogram(bounds: TestCuts), labels: NoLabels),
+    Series(name: "jobs_total", kind: .Counter, labels: TestFast),
+    Series(name: "jobs_total", kind: .Counter, labels: TestSlow),
+    Series(name: "active", kind: .Gauge, labels: NoLabels),
+    Series(name: "size", kind: .Histogram(bounds: TestCuts), labels: NoLabels),
 ]
 
 test "Telemetry resolves fixed labels and updates one counter at a time" (sys: &System) {

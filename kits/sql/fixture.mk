@@ -45,7 +45,7 @@ export Record.Compare(&self, actual: Record): Mismatch!void {
     try actual.Check(self.columns)
     for i, expected in self.cells {
         found := actual.cells[i]
-        if !(try Same(expected, found, i)) { fail Mismatch(problem: Problem.Value, column: i) }
+        if !(try Same(expected, found, i)) { fail Mismatch(problem: .Value, column: i) }
     }
 }
 
@@ -54,37 +54,37 @@ Same(x: Cell, y: Cell, column: int): Mismatch!bool {
         .Null {
             match y {
                 .Null { true }
-                _ { fail Mismatch(problem: Problem.Type, column) }
+                _ { fail Mismatch(problem: .Type, column) }
             }
         }
         .Bool(v) {
             match y {
                 .Bool(v: b) { v == b }
-                _ { fail Mismatch(problem: Problem.Type, column) }
+                _ { fail Mismatch(problem: .Type, column) }
             }
         }
         .Int(v) {
             match y {
                 .Int(v: n) { v == n }
-                _ { fail Mismatch(problem: Problem.Type, column) }
+                _ { fail Mismatch(problem: .Type, column) }
             }
         }
         .Float(v) {
             match y {
                 .Float(v: f) { v == f }
-                _ { fail Mismatch(problem: Problem.Type, column) }
+                _ { fail Mismatch(problem: .Type, column) }
             }
         }
         .Text(v) {
             match y {
                 .Text(v: s) { v == s }
-                _ { fail Mismatch(problem: Problem.Type, column) }
+                _ { fail Mismatch(problem: .Type, column) }
             }
         }
         .Bytes(v) {
             match y {
                 .Bytes(v: bytes) { SameBytes(v, bytes) }
-                _ { fail Mismatch(problem: Problem.Type, column) }
+                _ { fail Mismatch(problem: .Type, column) }
             }
         }
     }

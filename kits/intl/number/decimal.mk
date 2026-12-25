@@ -97,9 +97,7 @@ export DecVal.FromI64(n: i64): DecVal {
 /// Constructs an exact `DecVal` from an unsigned 64-bit integer.
 export DecVal.FromU64(n: u64): DecVal {
     var d := Zero[DecVal]()
-    if n == 0 {
-        return d
-    }
+    if n == 0 { return d }
     var mag := n
     var rev: [24]u8 = [0; 24]
     var k := 0
@@ -124,15 +122,11 @@ export DecVal.FromF64(x: f64): DecVal {
     exp_bits := (bits >> 52) & 0x7FF
     mant := bits & 0xFFFFFFFFFFFFF
     if exp_bits == 0x7FF {
-        if mant != 0 {
-            return DecVal(kind: DecKind.NaN, ..zero)
-        }
-        return DecVal(kind: DecKind.Infinity, neg, ..zero)
+        if mant != 0 { return DecVal(kind: .NaN, ..zero) }
+        return DecVal(kind: .Infinity, neg, ..zero)
     }
-    if exp_bits == 0 && mant == 0 {
-        return DecVal(neg, ..zero)
-    }
-    ed := math.ExactDigits(x, 768, math.DigitMode.Significant)
+    if exp_bits == 0 && mant == 0 { return DecVal(neg, ..zero) }
+    ed := math.ExactDigits(x, 768, .Significant)
     var d := DecVal(neg, len: ed.len, dec_pos: ed.exp + 1, ..zero)
     for i in 0..ed.len {
         d.digits[i] = ed.digits[i] - b'0'
@@ -153,12 +147,8 @@ export DecVal.FromStr(s: str): DecVal {
 /// at least one exponent digit are required. Whitespace is invalid.
 export DecVal.ParseExact(s: str): InvalidDecimal|DecimalRange!DecVal {
     r := ReadDecimal(s)
-    if !r.valid {
-        fail InvalidDecimal
-    }
-    if !r.exact {
-        fail DecimalRange
-    }
+    if !r.valid { fail InvalidDecimal }
+    if !r.exact { fail DecimalRange }
     return r.value
 }
 
@@ -178,10 +168,10 @@ ReadDecimal(s: str): (value: DecVal, valid: bool, exact: bool) {
         i += 1
     }
     if i < n && (b[i] == b'N' || b[i] == b'n') {
-        return (value: DecVal(kind: DecKind.NaN, ..zero), valid: false, exact: false)
+        return (value: DecVal(kind: .NaN, ..zero), valid: false, exact: false)
     }
     if i < n && (b[i] == b'I' || b[i] == b'i') {
-        return (value: DecVal(kind: DecKind.Infinity, neg, ..zero), valid: false, exact: false)
+        return (value: DecVal(kind: .Infinity, neg, ..zero), valid: false, exact: false)
     }
     var d := DecVal(neg, ..zero)
     var seen_dot := false
@@ -247,15 +237,9 @@ ReadDecimal(s: str): (value: DecVal, valid: bool, exact: bool) {
     }
     valid := syntax && count > 0 && i == n
     limit := if count * 2 > MaxDecExp { count * 2 } else { MaxDecExp }
-    if d.len == 0 {
-        return (value: d, valid, exact: true)
-    }
-    if dp - 1 > limit {
-        return (value: DecVal(kind: DecKind.Infinity, neg, ..zero), valid, exact: false)
-    }
-    if dp - 1 < -limit {
-        return (value: DecVal(neg, ..zero), valid, exact: false)
-    }
+    if d.len == 0 { return (value: d, valid, exact: true) }
+    if dp - 1 > limit { return (value: DecVal(kind: .Infinity, neg, ..zero), valid, exact: false) }
+    if dp - 1 < -limit { return (value: DecVal(neg, ..zero), valid, exact: false) }
     d.dec_pos = dp
     if sticky {
         d.len -= 1
@@ -273,9 +257,7 @@ DecVal.HasTail(&self): bool {
 // Fold the nonzero tail into comparisons with zero and five. The guard is
 // consumed only when rounding removes it. It must never reach the output.
 DecVal.PrepareRounding(mut self, keep: int) {
-    if !self.HasTail() {
-        return
-    }
+    if !self.HasTail() { return }
     guard := self.digits[Capacity - 1] - TailTag
     if keep >= Capacity {
         self.digits[Capacity - 1] = 0
@@ -288,9 +270,7 @@ DecVal.PrepareRounding(mut self, keep: int) {
 
 /// Strips trailing zeros from `self.digits` without changing numerical value.
 export DecVal.TrimTrailing(mut self) {
-    if self.HasTail() {
-        return
-    }
+    if self.HasTail() { return }
     for self.len > 0 && self.digits[self.len - 1] == 0 {
         self.len -= 1
     }
@@ -317,9 +297,7 @@ export DecVal.ScalePow10(mut self, delta: int) {
 /// Returns the decimal digit at position `pos` relative to `digits[0]` (0 if out
 /// of range).
 DigitAt(d: &DecVal, pos: int): u8 {
-    if pos < 0 || pos >= d.len {
-        return 0
-    }
+    if pos < 0 || pos >= d.len { return 0 }
     return d.digits[pos]
 }
 
@@ -336,9 +314,7 @@ ShouldRoundUp(
     nonzero_rem: bool,
     last_odd: bool,
 ): bool {
-    if !nonzero_rem {
-        return false
-    }
+    if !nonzero_rem { return false }
     return match mode {
         .Ceil { !neg }
         .Floor { neg }
@@ -407,9 +383,7 @@ RoundUp(d: &DecVal, keep: int, rem: u64, inc: u64, odd: bool, mode: RoundingMode
 RoundKeepDigits(d: &DecVal, keep: int, mode: RoundingMode): DecVal {
     var out := *d
     out.PrepareRounding(keep)
-    if out.len == 0 || keep >= out.len {
-        return out
-    }
+    if out.len == 0 || keep >= out.len { return out }
     odd := keep > 0 && (out.digits[keep - 1] & 1) != 0
     up := RoundUp(&out, keep, 0, 1, odd, mode)
     if keep < 0 {
@@ -435,15 +409,11 @@ RoundIncrement(d: &DecVal, frac: int, step: int, mode: RoundingMode): DecVal {
     if 10_000 % step != 0 {
         // Older callers can supply other steps on small coefficients. Their
         // quotient depends on the entire integer, including implicit zeros.
-        if keep > 18 {
-            return RoundKeepDigits(d, keep, mode)
-        }
+        if keep > 18 { return RoundKeepDigits(d, keep, mode) }
     } else if keep >= out.len + 4 {
         return out
     }
-    if out.len == 0 {
-        return out
-    }
+    if out.len == 0 { return out }
     inc := Cast[u64](step)
     start := if keep > 18 { keep - 18 } else { 0 }
     var suffix: u64 = 0
@@ -484,9 +454,7 @@ RoundIncrement(d: &DecVal, frac: int, step: int, mode: RoundingMode): DecVal {
 /// requested precision and the rounded coefficient must fit in `DecVal`.
 export DecVal.RoundFrac(&self, min_frac: int, max_frac: int, inc: int, mode: RoundingMode): DecVal {
     var r := *self
-    if r.kind != DecKind.Finite {
-        return r
-    }
+    if r.kind != .Finite { return r }
     if inc <= 1 {
         r = RoundKeepDigits(self, r.dec_pos + max_frac, mode)
     } else {
@@ -501,9 +469,7 @@ export DecVal.RoundFrac(&self, min_frac: int, max_frac: int, inc: int, mode: Rou
 /// Rounds `self` to significant digits `[min_sig, max_sig]` using `mode`.
 export DecVal.RoundSig(&self, min_sig: int, max_sig: int, mode: RoundingMode): DecVal {
     var r := *self
-    if r.kind != DecKind.Finite {
-        return r
-    }
+    if r.kind != .Finite { return r }
     if r.len == 0 {
         r.frac_digits = if min_sig > 1 { min_sig - 1 } else { 0 }
         return r
@@ -533,9 +499,7 @@ export DecVal.ApplyRounding(
     tz: TrailingZeroDisplay,
 ): DecVal {
     var out := *self
-    if out.kind != DecKind.Finite {
-        return out
-    }
+    if out.kind != .Finite { return out }
     if use_frac && use_sig {
         rf := out.RoundFrac(min_frac, max_frac, inc, mode)
         rs := out.RoundSig(min_sig, max_sig, mode)
@@ -554,7 +518,7 @@ export DecVal.ApplyRounding(
     } else {
         out = out.RoundFrac(min_frac, max_frac, inc, mode)
     }
-    if tz == TrailingZeroDisplay.StripIfInteger {
+    if tz == .StripIfInteger {
         actual_frac := if out.len == 0 { 0 } else if out.len > out.dec_pos { out.len - out.dec_pos } else { 0 }
         if actual_frac == 0 {
             out.frac_digits = 0

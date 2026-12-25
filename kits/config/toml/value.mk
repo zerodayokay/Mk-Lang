@@ -128,14 +128,10 @@ export noalloc Value.Len(&self): int {
 /// Looks up a single decoded table key in insertion order. O(children).
 /// A dot in the argument is literal. Chain calls to descend through tables.
 export noalloc Value.Get(self, name: str): ?Value from self {
-    if self.Kind() != Kind.Table {
-        return none
-    }
+    if self.Kind() != .Table { return none }
     var i := self.nodes[self.id].first
     for i != 0 {
-        if self.nodes[i].key == name {
-            return some(Value(nodes: self.nodes, id: i))
-        }
+        if self.nodes[i].key == name { return some(Value(nodes: self.nodes, id: i)) }
         i = self.nodes[i].next
     }
     return none
@@ -162,25 +158,25 @@ export noalloc Children.Next(mut self): ?Value from self.nodes {
 
 /// A decoded string, only for a string node.
 export noalloc Value.String(self): ?str from self {
-    if self.Kind() != Kind.String { return none }
+    if self.Kind() != .String { return none }
     return some(self.nodes[self.id].text)
 }
 
 /// A signed 64-bit integer, only for an integer node.
 export noalloc Value.Integer(&self): ?i64 {
-    if self.Kind() != Kind.Integer { return none }
+    if self.Kind() != .Integer { return none }
     return some(self.nodes[self.id].integer)
 }
 
 /// A double, including explicit infinities and NaNs, only for a float node.
 export noalloc Value.Float(&self): ?f64 {
-    if self.Kind() != Kind.Float { return none }
+    if self.Kind() != .Float { return none }
     return some(self.nodes[self.id].real)
 }
 
 /// The boolean value, including an explicit false.
 export noalloc Value.Boolean(&self): ?bool {
-    if self.Kind() != Kind.Boolean { return none }
+    if self.Kind() != .Boolean { return none }
     return some(self.nodes[self.id].flag)
 }
 
@@ -196,6 +192,6 @@ export noalloc Value.DateTime(self): ?str from self {
 /// input, no children, or no nesting respectively.
 export Limits.Validate(&self): Invalid!void {
     if self.bytes < 0 || self.nodes < 0 || self.depth < 0 || self.depth > 64 {
-        fail Invalid(problem: Problem.BadLimits, line: 1, column: 1, offset: 0)
+        fail Invalid(problem: .BadLimits, line: 1, column: 1, offset: 0)
     }
 }

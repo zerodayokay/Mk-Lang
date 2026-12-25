@@ -14,7 +14,6 @@ const PlacementBytes = 42
 const Slack: f64 = 1e-14
 
 PlacementInputs(sys: &System, input: []u8) {
-    _ = sys
     var bytes: [PlacementBytes]u8 = [0; PlacementBytes]
     for i in 0..PlacementBytes {
         if i < input.Len() {

@@ -65,9 +65,11 @@ Encode(a: &Arena, dots: []Dot, ends: []int, short: bool): OutOfMemory![]u8 from 
         y1 = if d.y > y1 { d.y } else { y1 }
     }
     var out := List[u8].New(a)
-    try Put(mut out, &[ends.Len(), x0, y0, x1, y1])
-    try Put(mut out, ends)
-    try Put(mut out, &[0])
+    try {
+        Put(mut out, &[ends.Len(), x0, y0, x1, y1])
+        Put(mut out, ends)
+        Put(mut out, &[0])
+    }
     var flags := List[int].New(a)
     var xs := List[u8].New(a)
     var ys := List[u8].New(a)
@@ -113,9 +115,7 @@ Put(out: mut List[u8], xs: []int): OutOfMemory!void {
 }
 
 Step(out: mut List[u8], d: int, short: bool, one: int, same: int): OutOfMemory!int {
-    if short && d == 0 {
-        return same
-    }
+    if short && d == 0 { return same }
     if short && d > -256 && d < 256 {
         try out.Push(Cast[u8](if d < 0 { -d } else { d }))
         return if d > 0 { one | same } else { one }
@@ -270,9 +270,7 @@ Collect(a: &Arena, tables: []Named): OutOfMemory![]u8 from a {
     try Put(mut out, &[1, 0, n, 0, 0, 0])
     var at := 12 + 16 * n
     for t in tables {
-        if t.d.Len() == 0 {
-            continue
-        }
+        if t.d.Len() == 0 { continue }
         for b in t.tag.AsBytes() {
             try out.Push(b)
         }
@@ -306,36 +304,38 @@ const BasicGlyphs: int = 10
 // and d 740 high, p 200 below the line, o 10 beyond both of its lines.
 BasicMaker(a: &Arena): OutOfMemory!Maker from a {
     var m := try Maker.New(a)
-    try m.Add(600, try BoxGlyph(a, 100, 0, 500, 700))
-    try m.Add(250, "".AsBytes())
-    try m.Add(550, try BoxGlyph(a, 50, 0, 500, 500))
-    try m.Add(600, try Simple(
-        a,
-        &[Off(40, -10), Off(40, 510), Off(560, 510), Off(560, -10)],
-        &[3],
-    ))
-    try m.Add(640, try Simple(a, &[At(20, 0), At(320, 700), At(620, 0)], &[2]))
-    try m.Add(0, try BoxGlyph(a, -200, 750, -100, 850))
-    // The A as it is, then the accent moved to its top.
-    try m.Add(640, try Words(a, &[
-        -1, 20, 0, 620, 850,
-        0x0023, GlyphA, 0, 0,
-        0x0003, GlyphAccent, 470, 0,
-    ]))
-    try m.Add(700, try BoxGlyph(a, 80, 0, 620, 700))
-    try m.Add(600, try BoxGlyph(a, 80, -200, 550, 500))
-    try m.Add(600, try BoxGlyph(a, 50, 0, 520, 740))
-    m.map = try Map4(a, 3, 1, &[
-        Given(' ', GlyphSpace),
-        Given('A', GlyphA),
-        Given('H', GlyphH),
-        Given('d', GlyphD),
-        Given('o', GlyphO),
-        Given('p', GlyphP),
-        Given('x', GlyphX),
-        CharGlyph(c: 0xC0, g: GlyphAgrave),
-        CharGlyph(c: 0x300, g: GlyphAccent),
-    ])
+    try {
+        m.Add(600, try BoxGlyph(a, 100, 0, 500, 700))
+        m.Add(250, "".AsBytes())
+        m.Add(550, try BoxGlyph(a, 50, 0, 500, 500))
+        m.Add(600, try Simple(
+            a,
+            &[Off(40, -10), Off(40, 510), Off(560, 510), Off(560, -10)],
+            &[3],
+        ))
+        m.Add(640, try Simple(a, &[At(20, 0), At(320, 700), At(620, 0)], &[2]))
+        m.Add(0, try BoxGlyph(a, -200, 750, -100, 850))
+        // The A as it is, then the accent moved to its top.
+        m.Add(640, try Words(a, &[
+            -1, 20, 0, 620, 850,
+            0x0023, GlyphA, 0, 0,
+            0x0003, GlyphAccent, 470, 0,
+        ]))
+        m.Add(700, try BoxGlyph(a, 80, 0, 620, 700))
+        m.Add(600, try BoxGlyph(a, 80, -200, 550, 500))
+        m.Add(600, try BoxGlyph(a, 50, 0, 520, 740))
+        m.map = Map4(a, 3, 1, &[
+            Given(' ', GlyphSpace),
+            Given('A', GlyphA),
+            Given('H', GlyphH),
+            Given('d', GlyphD),
+            Given('o', GlyphO),
+            Given('p', GlyphP),
+            Given('x', GlyphX),
+            CharGlyph(c: 0xC0, g: GlyphAgrave),
+            CharGlyph(c: 0x300, g: GlyphAccent),
+        ])
+    }
     return m
 }
 

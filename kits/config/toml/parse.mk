@@ -31,11 +31,11 @@ view struct Builder {
 export Parse(a: &Arena, source: str, limits: Limits): Error!Value from a {
     try limits.Validate()
     if source.Len() > limits.bytes {
-        fail Reject(Problem.TooLarge, Position.After(source.AsBytes()[..limits.bytes]))
+        fail Reject(.TooLarge, Position.After(source.AsBytes()[..limits.bytes]))
     }
     var cur := Cursor(s: source, line: 1, ..zero)
     var tree := Builder(limits, nodes: List[Node].New(a), names: Map[Member, int].New(a))
-    try tree.nodes.Push(Table("", cur.Pos(), Form.Header))
+    try tree.nodes.Push(Table("", cur.Pos(), .Header))
     var parent := 0
     try cur.Skip()
     for !cur.End() {
@@ -46,9 +46,7 @@ export Parse(a: &Arena, source: str, limits: Limits): Error!Value from a {
         }
         cur.Space()
         try cur.Comment()
-        if !cur.End() && !try cur.Newline() {
-            fail Reject(Problem.Syntax, cur.Pos())
-        }
+        if !cur.End() && !try cur.Newline() { fail Reject(.Syntax, cur.Pos()) }
         try cur.Skip()
     }
     Builder(nodes, ..) := tree
@@ -70,7 +68,7 @@ export Position.After(prefix: []u8): Position {
 }
 
 Table(key: str, pos: Position, form: Form): Node from key {
-    return Node(key, key_pos: pos, pos, kind: Kind.Table, form, text: "", ..zero)
+    return Node(key, key_pos: pos, pos, kind: .Table, form, text: "", ..zero)
 }
 
 Builder.Find(&self, parent: int, key: str): ?int {
@@ -82,12 +80,12 @@ Builder.Find(&self, parent: int, key: str): ?int {
 Builder.Add(mut self, parent: int, entry: Node into self): Error!int {
     var node := entry
     node.depth = self.nodes.Items()[parent].depth + 1
-    if node.depth > self.limits.depth { fail Reject(Problem.TooDeep, node.pos) }
+    if node.depth > self.limits.depth { fail Reject(.TooDeep, node.pos) }
     id := self.nodes.Len()
-    if id > self.limits.nodes { fail Reject(Problem.TooMany, node.pos) }
-    if self.nodes.Items()[parent].kind == Kind.Table {
+    if id > self.limits.nodes { fail Reject(.TooMany, node.pos) }
+    if self.nodes.Items()[parent].kind == .Table {
         member := Member(parent, name: node.key)
-        if self.names.Has(&member) { fail Reject(Problem.Duplicate, node.key_pos) }
+        if self.names.Has(&member) { fail Reject(.Duplicate, node.key_pos) }
         try self.names.Set(member, id)
     }
     try self.nodes.Push(node)
@@ -110,14 +108,14 @@ Builder.Descend(
 ): Error!int {
     if id := self.Find(parent, key) {
         form := self.nodes.Items()[id].form
-        if header && form == Form.Series { return self.nodes.Items()[id].last }
-        if form == Form.Implicit || form == Form.Dotted || (header && form == Form.Header) {
-            if !header && form == Form.Implicit { self.nodes.ItemsMut()[id].form = Form.Dotted }
+        if header && form == .Series { return self.nodes.Items()[id].last }
+        if form == .Implicit || form == .Dotted || (header && form == .Header) {
+            if !header && form == .Implicit { self.nodes.ItemsMut()[id].form = .Dotted }
             return id
         }
-        fail Reject(Problem.Conflict, pos)
+        fail Reject(.Conflict, pos)
     }
-    return try self.Add(parent, Table(key, pos, if header { Form.Implicit } else { Form.Dotted }))
+    return try self.Add(parent, Table(key, pos, if header { .Implicit } else { .Dotted }))
 }
 
 Builder.Declare(
@@ -126,22 +124,22 @@ Builder.Declare(
     if series {
         var id := 0
         if found := self.Find(parent, key) {
-            if self.nodes.Items()[found].form != Form.Series { fail Reject(Problem.Conflict, pos) }
+            if self.nodes.Items()[found].form != .Series { fail Reject(.Conflict, pos) }
             id = found
         } else {
-            var array := Table(key, pos, Form.Series)
-            array.kind = Kind.Array
+            var array := Table(key, pos, .Series)
+            array.kind = .Array
             id = try self.Add(parent, array)
         }
-        return try self.Add(id, Table("", pos, Form.Header))
+        return try self.Add(id, Table("", pos, .Header))
     }
     if id := self.Find(parent, key) {
-        if self.nodes.Items()[id].form != Form.Implicit { fail Reject(Problem.Duplicate, pos) }
-        self.nodes.ItemsMut()[id].form = Form.Header
+        if self.nodes.Items()[id].form != .Implicit { fail Reject(.Duplicate, pos) }
+        self.nodes.ItemsMut()[id].form = .Header
         self.nodes.ItemsMut()[id].pos = pos
         return id
     }
-    return try self.Add(parent, Table(key, pos, Form.Header))
+    return try self.Add(parent, Table(key, pos, .Header))
 }
 
 Cursor.Header(mut self, a: &Arena into tree, tree: mut Builder): Error!int {
@@ -185,10 +183,10 @@ Cursor.Value(
     key: str into tree, a, key_pos: Position,
 ): Error!void {
     pos := self.Pos()
-    var node := Table(key, pos, Form.Plain)
+    var node := Table(key, pos, .Plain)
     node.key_pos = key_pos
     if self.Take(b'[') {
-        node.kind = Kind.Array
+        node.kind = .Array
         id := try tree.Add(parent, node)
         try self.Skip()
         for !self.Take(b']') {
@@ -201,7 +199,7 @@ Cursor.Value(
         return
     }
     if self.Take(b'{') {
-        node.form = Form.Inline
+        node.form = .Inline
         id := try tree.Add(parent, node)
         self.Space()
         if self.Take(b'}') { return }
@@ -213,7 +211,7 @@ Cursor.Value(
         }
     }
     if self.Head() == 34 || self.Head() == 39 {
-        node.kind = Kind.String
+        node.kind = .String
         node.text = try self.Quoted(a, true)
     } else {
         node = try self.Scalar(a)

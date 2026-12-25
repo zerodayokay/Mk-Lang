@@ -24,11 +24,13 @@ const TmSaveXact: u16 = 9
 
 // Appends TDS 7.2+ ALL_HEADERS with TransactionDescriptor header (22 bytes).
 AppendAllHeaders(buf: mut List[u8], tx_desc: u64): OutOfMemory!void {
-    try PushU32LE(buf, 22)      // TotalLength
-    try PushU32LE(buf, 18)      // HeaderLength
-    try PushU16LE(buf, 0x0002)  // HeaderType = TransactionDescriptor
-    try PushU64LE(buf, tx_desc) // TransactionDescriptor
-    try PushU32LE(buf, 1)       // OutstandingRequestCount
+    try {
+        PushU32LE(buf, 22)      // TotalLength
+        PushU32LE(buf, 18)      // HeaderLength
+        PushU16LE(buf, 0x0002)  // HeaderType = TransactionDescriptor
+        PushU64LE(buf, tx_desc) // TransactionDescriptor
+        PushU32LE(buf, 1)       // OutstandingRequestCount
+    }
 }
 
 // Encodes a SQL_BATCH (0x01) payload: ALL_HEADERS + UTF-16LE SQL text.
@@ -67,16 +69,16 @@ ParamSqlDecl(a: &Arena, p: &Param): Error!str from a {
         .Uuid(..) { "UNIQUEIDENTIFIER" }
         .Decimal(v) {
             d := try ParseDecimalStr(v)
-            try a.Fmt("DECIMAL({p},{s})", (p: d.precision, s: d.scale))
+            try a.Fmt("DECIMAL({d.precision},{d.scale})")
         }
         .Date(..) { "DATE" }
         .DateTime2(v) {
             sc := if v.scale > 7 { u8(7) } else { v.scale }
-            try a.Fmt("DATETIME2({sc})", (sc))
+            try a.Fmt("DATETIME2({sc})")
         }
         .DateTimeOffset(v) {
             sc := if v.scale > 7 { u8(7) } else { v.scale }
-            try a.Fmt("DATETIMEOFFSET({sc})", (sc))
+            try a.Fmt("DATETIMEOFFSET({sc})")
         }
     }
 }
@@ -125,9 +127,11 @@ AppendRpcNVarChar(
 
     try PushU8(buf, TdsNVarChar)
     if use_plp {
-        try PushU16LE(buf, 0xFFFF)
-        try PushBytes(buf, &DefaultCollation)
-        try PushU64LE(buf, Cast[u64](blen))
+        try {
+            PushU16LE(buf, 0xFFFF)
+            PushBytes(buf, &DefaultCollation)
+            PushU64LE(buf, Cast[u64](blen))
+        }
         if blen > 0 {
             try PushU32LE(buf, Trunc[u32](blen))
             for u in units {
@@ -136,9 +140,11 @@ AppendRpcNVarChar(
         }
         try PushU32LE(buf, 0) // PLP terminator
     } else {
-        try PushU16LE(buf, 8000)
-        try PushBytes(buf, &DefaultCollation)
-        try PushU16LE(buf, Trunc[u16](blen))
+        try {
+            PushU16LE(buf, 8000)
+            PushBytes(buf, &DefaultCollation)
+            PushU16LE(buf, Trunc[u16](blen))
+        }
         for u in units {
             try PushU16LE(buf, u)
         }
@@ -156,66 +162,84 @@ AppendRpcParam(
 ): Error!void {
     match *p {
         .Null {
-            try AppendParamHeader(a, buf, name, status_flags)
-            try PushU8(buf, TdsNVarChar)
-            try PushU16LE(buf, 2)
-            try PushBytes(buf, &DefaultCollation)
-            try PushU16LE(buf, 0xFFFF) // NULL
+            try {
+                AppendParamHeader(a, buf, name, status_flags)
+                PushU8(buf, TdsNVarChar)
+                PushU16LE(buf, 2)
+                PushBytes(buf, &DefaultCollation)
+                PushU16LE(buf, 0xFFFF) // NULL
+            }
         }
         .NullBytes {
-            try AppendParamHeader(a, buf, name, status_flags)
-            try PushU8(buf, TdsBigVarBin)
-            try PushU16LE(buf, 0xFFFF)                // PLP
-            try PushU64LE(buf, 0xFFFF_FFFF_FFFF_FFFF) // PLP_NULL
+            try {
+                AppendParamHeader(a, buf, name, status_flags)
+                PushU8(buf, TdsBigVarBin)
+                PushU16LE(buf, 0xFFFF)                // PLP
+                PushU64LE(buf, 0xFFFF_FFFF_FFFF_FFFF) // PLP_NULL
+            }
         }
         .Bool(v) {
-            try AppendParamHeader(a, buf, name, status_flags)
-            try PushU8(buf, TdsBitN)
-            try PushU8(buf, 1)
-            try PushU8(buf, 1)
-            try PushU8(buf, if v { 1 } else { 0 })
+            try {
+                AppendParamHeader(a, buf, name, status_flags)
+                PushU8(buf, TdsBitN)
+                PushU8(buf, 1)
+                PushU8(buf, 1)
+                PushU8(buf, if v { 1 } else { 0 })
+            }
         }
         .I16(v) {
-            try AppendParamHeader(a, buf, name, status_flags)
-            try PushU8(buf, TdsIntN)
-            try PushU8(buf, 2)
-            try PushU8(buf, 2)
-            try PushU16LE(buf, Trunc[u16](v))
+            try {
+                AppendParamHeader(a, buf, name, status_flags)
+                PushU8(buf, TdsIntN)
+                PushU8(buf, 2)
+                PushU8(buf, 2)
+                PushU16LE(buf, Trunc[u16](v))
+            }
         }
         .I32(v) {
-            try AppendParamHeader(a, buf, name, status_flags)
-            try PushU8(buf, TdsIntN)
-            try PushU8(buf, 4)
-            try PushU8(buf, 4)
-            try PushU32LE(buf, Trunc[u32](v))
+            try {
+                AppendParamHeader(a, buf, name, status_flags)
+                PushU8(buf, TdsIntN)
+                PushU8(buf, 4)
+                PushU8(buf, 4)
+                PushU32LE(buf, Trunc[u32](v))
+            }
         }
         .I64(v) {
-            try AppendParamHeader(a, buf, name, status_flags)
-            try PushU8(buf, TdsIntN)
-            try PushU8(buf, 8)
-            try PushU8(buf, 8)
-            try PushU64LE(buf, Trunc[u64](v))
+            try {
+                AppendParamHeader(a, buf, name, status_flags)
+                PushU8(buf, TdsIntN)
+                PushU8(buf, 8)
+                PushU8(buf, 8)
+                PushU64LE(buf, Trunc[u64](v))
+            }
         }
         .Int(v) {
-            try AppendParamHeader(a, buf, name, status_flags)
-            try PushU8(buf, TdsIntN)
-            try PushU8(buf, 8)
-            try PushU8(buf, 8)
-            try PushU64LE(buf, Trunc[u64](i64(v)))
+            try {
+                AppendParamHeader(a, buf, name, status_flags)
+                PushU8(buf, TdsIntN)
+                PushU8(buf, 8)
+                PushU8(buf, 8)
+                PushU64LE(buf, Trunc[u64](i64(v)))
+            }
         }
         .F32(v) {
-            try AppendParamHeader(a, buf, name, status_flags)
-            try PushU8(buf, TdsFltN)
-            try PushU8(buf, 4)
-            try PushU8(buf, 4)
-            try PushU32LE(buf, v.Bits())
+            try {
+                AppendParamHeader(a, buf, name, status_flags)
+                PushU8(buf, TdsFltN)
+                PushU8(buf, 4)
+                PushU8(buf, 4)
+                PushU32LE(buf, v.Bits())
+            }
         }
         .F64(v) {
-            try AppendParamHeader(a, buf, name, status_flags)
-            try PushU8(buf, TdsFltN)
-            try PushU8(buf, 8)
-            try PushU8(buf, 8)
-            try PushU64LE(buf, v.Bits())
+            try {
+                AppendParamHeader(a, buf, name, status_flags)
+                PushU8(buf, TdsFltN)
+                PushU8(buf, 8)
+                PushU8(buf, 8)
+                PushU64LE(buf, v.Bits())
+            }
         }
         .Str(v) {
             try AppendRpcNVarChar(a, buf, name, status_flags, v, false, max_msg)
@@ -227,44 +251,54 @@ AppendRpcParam(
             try AppendParamHeader(a, buf, name, status_flags)
             try PushU8(buf, TdsBigVarBin)
             if v.Len() > 8000 {
-                try PushU16LE(buf, 0xFFFF) // PLP
-                try PushU64LE(buf, Cast[u64](v.Len()))
-                try PushU32LE(buf, Trunc[u32](v.Len()))
-                try PushBytes(buf, v)
-                try PushU32LE(buf, 0) // PLP terminator
+                try {
+                    PushU16LE(buf, 0xFFFF) // PLP
+                    PushU64LE(buf, Cast[u64](v.Len()))
+                    PushU32LE(buf, Trunc[u32](v.Len()))
+                    PushBytes(buf, v)
+                    PushU32LE(buf, 0) // PLP terminator
+                }
             } else {
-                try PushU16LE(buf, 8000)
-                try PushU16LE(buf, Trunc[u16](v.Len()))
-                try PushBytes(buf, v)
+                try {
+                    PushU16LE(buf, 8000)
+                    PushU16LE(buf, Trunc[u16](v.Len()))
+                    PushBytes(buf, v)
+                }
             }
         }
         .Uuid(v) {
-            try AppendParamHeader(a, buf, name, status_flags)
-            try PushU8(buf, TdsGuid)
-            try PushU8(buf, 16)
-            try PushU8(buf, 16)
+            try {
+                AppendParamHeader(a, buf, name, status_flags)
+                PushU8(buf, TdsGuid)
+                PushU8(buf, 16)
+                PushU8(buf, 16)
+            }
             wire := SwapUuidEndian(v)
             try PushBytes(buf, &wire)
         }
         .Decimal(v) {
             d := try ParseDecimalStr(v)
-            try AppendParamHeader(a, buf, name, status_flags)
-            try PushU8(buf, TdsDecimalN)
-            try PushU8(buf, 17) // MaxLen
-            try PushU8(buf, d.precision)
-            try PushU8(buf, d.scale)
-            try PushU8(buf, 17)                        // Value len
-            try PushU8(buf, if d.neg { 0 } else { 1 }) // 1 = non-negative, 0 = negative!
+            try {
+                AppendParamHeader(a, buf, name, status_flags)
+                PushU8(buf, TdsDecimalN)
+                PushU8(buf, 17) // MaxLen
+                PushU8(buf, d.precision)
+                PushU8(buf, d.scale)
+                PushU8(buf, 17)                        // Value len
+                PushU8(buf, if d.neg { 0 } else { 1 }) // 1 = non-negative, 0 = negative!
+            }
             for k in 0..4 {
                 try PushU32LE(buf, d.words[k])
             }
         }
         .Date(v) {
             days := try SqlDateToTdsDays(v)
-            try AppendParamHeader(a, buf, name, status_flags)
-            try PushU8(buf, TdsDate)
-            try PushU8(buf, 3)
-            try EncodeTdsDate(buf, days)
+            try {
+                AppendParamHeader(a, buf, name, status_flags)
+                PushU8(buf, TdsDate)
+                PushU8(buf, 3)
+                EncodeTdsDate(buf, days)
+            }
         }
         .DateTime2(v) {
             if v.hour > 23 || v.minute > 59 || v.second > 59 || v.nanos >= 1_000_000_000 {
@@ -272,19 +306,21 @@ AppendRpcParam(
             }
             days := try SqlDateToTdsDays(SqlDate(year: v.year, month: v.month, day: v.day))
             sc := if v.scale > 7 { u8(7) } else { v.scale }
-            try AppendParamHeader(a, buf, name, status_flags)
-            try PushU8(buf, TdsDateTime2)
-            try PushU8(buf, sc)
+            try {
+                AppendParamHeader(a, buf, name, status_flags)
+                PushU8(buf, TdsDateTime2)
+                PushU8(buf, sc)
+            }
             tlen := TdsTimeByteLen(sc)
-            try PushU8(buf, Trunc[u8](tlen + 3))
-            try EncodeTdsTime(buf, v.hour, v.minute, v.second, v.nanos, sc)
-            try EncodeTdsDate(buf, days)
+            try {
+                PushU8(buf, Trunc[u8](tlen + 3))
+                EncodeTdsTime(buf, v.hour, v.minute, v.second, v.nanos, sc)
+                EncodeTdsDate(buf, days)
+            }
         }
         .DateTimeOffset(v) {
             // Validate the local time and its UTC date before writing the header.
-            if v.nanos >= 1_000_000_000 {
-                fail Protocol(detail: "invalid DATETIMEOFFSET fraction")
-            }
+            if v.nanos >= 1_000_000_000 { fail Protocol(detail: "invalid DATETIMEOFFSET fraction") }
             utc := try ShiftCivilMinutes(
                 v.year,
                 v.month,
@@ -296,14 +332,18 @@ AppendRpcParam(
             )
             days := try SqlDateToTdsDays(utc.date)
             sc := if v.scale > 7 { u8(7) } else { v.scale }
-            try AppendParamHeader(a, buf, name, status_flags)
-            try PushU8(buf, TdsDateTimeOffset)
-            try PushU8(buf, sc)
+            try {
+                AppendParamHeader(a, buf, name, status_flags)
+                PushU8(buf, TdsDateTimeOffset)
+                PushU8(buf, sc)
+            }
             tlen := TdsTimeByteLen(sc)
-            try PushU8(buf, Trunc[u8](tlen + 5))
-            try EncodeTdsTime(buf, utc.hour, utc.minute, utc.second, v.nanos, sc)
-            try EncodeTdsDate(buf, days)
-            try PushU16LE(buf, Trunc[u16](v.offset_minutes))
+            try {
+                PushU8(buf, Trunc[u8](tlen + 5))
+                EncodeTdsTime(buf, utc.hour, utc.minute, utc.second, v.nanos, sc)
+                EncodeTdsDate(buf, days)
+                PushU16LE(buf, Trunc[u16](v.offset_minutes))
+            }
         }
     }
 }
@@ -319,14 +359,16 @@ EncodeSpExecuteSql(
 ): Error![]u8 from a {
     max_msg := EffectiveLimits(limits).max_message_bytes
     var buf := List[u8].New(a)
-    try AppendAllHeaders(mut buf, tx_desc)
-    // ProcID = 10 (sp_executesql): NameLenProcID = 0xFFFF, ProcID = 10, OptionFlags = 0.
-    try PushU16LE(mut buf, 0xFFFF)
-    try PushU16LE(mut buf, ProcIdExecuteSql)
-    try PushU16LE(mut buf, 0)
+    try {
+        AppendAllHeaders(mut buf, tx_desc)
+        // ProcID = 10 (sp_executesql): NameLenProcID = 0xFFFF, ProcID = 10, OptionFlags = 0.
+        PushU16LE(mut buf, 0xFFFF)
+        PushU16LE(mut buf, ProcIdExecuteSql)
+        PushU16LE(mut buf, 0)
 
-    // Param 1 (unnamed): @statement
-    try AppendRpcNVarChar(a, mut buf, "", 0, sql, false, max_msg)
+        // Param 1 (unnamed): @statement
+        AppendRpcNVarChar(a, mut buf, "", 0, sql, false, max_msg)
+    }
 
     // Param 2 (unnamed): @params declaration list "@p1 INT, @p2 NVARCHAR(4000), ..."
     var decl := Text.New(a)
@@ -336,7 +378,7 @@ EncodeSpExecuteSql(
         }
         pdecl := try ParamSqlDecl(a, &params[i])
         pnum := i + 1
-        pname := try a.Fmt("@p{n} {t}", (n: pnum, t: pdecl))
+        pname := try a.Fmt("@p{pnum} {pdecl}")
         try decl.Push(pname)
     }
     try AppendRpcNVarChar(a, mut buf, "", 0, decl.Str(), false, max_msg)
@@ -344,7 +386,7 @@ EncodeSpExecuteSql(
     // Params 3..N+2: named "@p1" .. "@pN"
     for i in 0..params.Len() {
         pnum := i + 1
-        pname := try a.Fmt("@p{n}", (n: pnum))
+        pname := try a.Fmt("@p{pnum}")
         try AppendRpcParam(a, mut buf, pname, 0, &params[i], max_msg)
         if buf.Len() > max_msg {
             fail Protocol(detail: "RPC sp_executesql message exceeds max_message_bytes")
@@ -385,7 +427,7 @@ EncodeCallProc(
     for np in params {
         var pname := np.name
         if pname.Len() > 0 && pname.Byte(0) != b'@' {
-            pname = try a.Fmt("@{n}", (n: np.name))
+            pname = try a.Fmt("@{np.name}")
         }
         flags: u8 = if np.output { 0x01 } else { 0x00 }
         try AppendRpcParam(a, mut buf, pname, flags, &np.value, max_msg)
@@ -402,20 +444,24 @@ EncodeCallProc(
 // Encodes TRANS_MGR_REQ (0x0E) TM_BEGIN_XACT.
 EncodeTransMgrBegin(a: &Arena, tx_desc: u64, iso: Isolation): OutOfMemory![]u8 from a {
     var buf := List[u8].New(a)
-    try AppendAllHeaders(mut buf, tx_desc)
-    try PushU16LE(mut buf, TmBeginXact)
-    try PushU8(mut buf, IsolationByte(iso))
-    try PushU8(mut buf, 0) // unnamed transaction (B_VARCHAR len = 0)
+    try {
+        AppendAllHeaders(mut buf, tx_desc)
+        PushU16LE(mut buf, TmBeginXact)
+        PushU8(mut buf, IsolationByte(iso))
+        PushU8(mut buf, 0) // unnamed transaction (B_VARCHAR len = 0)
+    }
     return buf.Done()[..]
 }
 
 // Encodes TRANS_MGR_REQ (0x0E) TM_COMMIT_XACT.
 EncodeTransMgrCommit(a: &Arena, tx_desc: u64): OutOfMemory![]u8 from a {
     var buf := List[u8].New(a)
-    try AppendAllHeaders(mut buf, tx_desc)
-    try PushU16LE(mut buf, TmCommitXact)
-    try PushU8(mut buf, 0) // Name len = 0
-    try PushU8(mut buf, 0) // Flags = 0 (non-chained)
+    try {
+        AppendAllHeaders(mut buf, tx_desc)
+        PushU16LE(mut buf, TmCommitXact)
+        PushU8(mut buf, 0) // Name len = 0
+        PushU8(mut buf, 0) // Flags = 0 (non-chained)
+    }
     return buf.Done()[..]
 }
 
@@ -433,9 +479,7 @@ EncodeTransMgrRollback(a: &Arena, tx_desc: u64, savepoint: str): Error![]u8 from
         defer sc.Free()
         units := try text.ToUtf16(&sc, savepoint)
         blen := units.Len() * 2
-        if blen > 255 {
-            fail Protocol(detail: "savepoint name exceeds 255 UTF-16LE bytes")
-        }
+        if blen > 255 { fail Protocol(detail: "savepoint name exceeds 255 UTF-16LE bytes") }
         try PushU8(mut buf, Trunc[u8](blen))
         for u in units {
             try PushU16LE(mut buf, u)
@@ -456,9 +500,11 @@ EncodeTransMgrSavepoint(a: &Arena, tx_desc: u64, name: str): Error![]u8 from a {
         fail Protocol(detail: "savepoint name must be 1..255 UTF-16LE bytes")
     }
     var buf := List[u8].New(a)
-    try AppendAllHeaders(mut buf, tx_desc)
-    try PushU16LE(mut buf, TmSaveXact)
-    try PushU8(mut buf, Trunc[u8](blen))
+    try {
+        AppendAllHeaders(mut buf, tx_desc)
+        PushU16LE(mut buf, TmSaveXact)
+        PushU8(mut buf, Trunc[u8](blen))
+    }
     for u in units {
         try PushU16LE(mut buf, u)
     }

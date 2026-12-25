@@ -34,7 +34,7 @@ Cursor.Take(mut self, c: u8): bool {
 }
 
 Cursor.Expect(mut self, c: u8): Invalid!void {
-    if !self.Take(c) { fail Reject(Problem.Syntax, self.Pos()) }
+    if !self.Take(c) { fail Reject(.Syntax, self.Pos()) }
 }
 
 Cursor.Space(mut self) {
@@ -44,7 +44,7 @@ Cursor.Space(mut self) {
 Cursor.Newline(mut self): Invalid!bool {
     if self.Head() == 13 {
         if self.i + 1 >= self.s.Len() || self.s.Byte(self.i + 1) != 10 {
-            fail Reject(Problem.Syntax, self.Pos())
+            fail Reject(.Syntax, self.Pos())
         }
         self.i += 1
     }
@@ -61,7 +61,7 @@ Control(c: u8): bool {
 Cursor.Comment(mut self): Invalid!void {
     if !self.Take(b'#') { return }
     for !self.End() && self.Head() != 10 && self.Head() != 13 {
-        if Control(self.Head()) { fail Reject(Problem.Syntax, self.Pos()) }
+        if Control(self.Head()) { fail Reject(.Syntax, self.Pos()) }
         self.i += 1
     }
 }
@@ -85,7 +85,7 @@ Cursor.Key(mut self, a: &Arena): Error!str from a {
         if !ascii.IsAlpha(b) && !ascii.IsDigit(b) && b != b'-' && b != b'_' { break }
         self.i += 1
     }
-    if begin == self.i { fail Reject(Problem.BadKey, self.Pos()) }
+    if begin == self.i { fail Reject(.BadKey, self.Pos()) }
     return try a.Dup(self.s[begin..self.i])
 }
 
@@ -93,11 +93,11 @@ Cursor.HexChar(mut self, width: int): Invalid!char {
     at := self.Pos()
     var cp: u32 = 0
     for _ in 0..width {
-        n := ascii.HexValue(self.Head()) else fail Reject(Problem.BadString, self.Pos())
+        n := ascii.HexValue(self.Head()) else fail Reject(.BadString, self.Pos())
         cp = (cp << 4) | u32(n)
         self.i += 1
     }
-    if cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF) { fail Reject(Problem.BadString, at) }
+    if cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF) { fail Reject(.BadString, at) }
     return Cast[char](cp)
 }
 
@@ -112,9 +112,9 @@ Cursor.Escape(mut self, text: mut Text, multi: bool): Error!void {
             }
             return
         }
-        if self.i != at.offset { fail Reject(Problem.BadString, at) }
+        if self.i != at.offset { fail Reject(.BadString, at) }
     }
-    if self.End() { fail Reject(Problem.BadString, at) }
+    if self.End() { fail Reject(.BadString, at) }
     c := self.Head()
     self.i += 1
     match c {
@@ -127,7 +127,7 @@ Cursor.Escape(mut self, text: mut Text, multi: bool): Error!void {
         b'\\' { try text.Push("\\") }
         b'u' { try text.PushChar(try self.HexChar(4)) }
         b'U' { try text.PushChar(try self.HexChar(8)) }
-        _ { fail Reject(Problem.BadString, at) }
+        _ { fail Reject(.BadString, at) }
     }
 }
 
@@ -152,7 +152,7 @@ Cursor.Quoted(mut self, a: &Arena, allow_multi: bool): Error!str from a {
         if self.i > begin {
             try result.Push(self.s[begin..self.i])
         }
-        if self.End() { fail Reject(Problem.BadString, self.Pos()) }
+        if self.End() { fail Reject(.BadString, self.Pos()) }
         if self.Head() == delim {
             if !multi {
                 self.i += 1
@@ -172,7 +172,7 @@ Cursor.Quoted(mut self, a: &Arena, allow_multi: bool): Error!str from a {
         } else if multi && try self.Newline() {
             try result.Push("\n")
         } else {
-            fail Reject(Problem.BadString, self.Pos())
+            fail Reject(.BadString, self.Pos())
         }
     }
 }

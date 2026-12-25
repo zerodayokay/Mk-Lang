@@ -83,9 +83,7 @@ export BpfJump(code: u16, k: u32, jt: u8, jf: u8): SockFilter {
 
 /// HostAuditArch returns the seccomp audit architecture constant for Target.arch.
 export HostAuditArch(): u32 {
-    if Target.arch == Arch.Arm64 {
-        return AuditArchAarch64
-    }
+    if Target.arch == .Arm64 { return AuditArchAarch64 }
     return AuditArchX8664
 }
 
@@ -173,9 +171,7 @@ export SeccompFilter.AddArgRule(
     if arg_idx < 0 || arg_idx >= 6 {
         fail InvalidRule(reason: "seccomp syscall argument index must be 0..5")
     }
-    if op == ArgCmpOp.None {
-        fail InvalidRule(reason: "AddArgRule requires a non-None ArgCmpOp")
-    }
+    if op == .None { fail InvalidRule(reason: "AddArgRule requires a non-None ArgCmpOp") }
     try self.rules.Push(SeccompRule(
         nr,
         has_arg: true,
@@ -200,7 +196,7 @@ export SeccompFilter.AddSelfArgRule(mut self, nr: u32, arg_idx: int, action: u32
         nr,
         has_arg: true,
         arg_idx,
-        arg_op: ArgCmpOp.Eq,
+        arg_op: .Eq,
         action,
         self_pid: true,
         ..zero
@@ -226,9 +222,11 @@ export SeccompFilter.BuildFor(&self, a: &Arena, pid: u32): Error![]SockFilter fr
     }
     var out := List[SockFilter].New(a)
     // Verify seccomp_data.arch == audit_arch; kill process immediately on mismatch.
-    try out.Push(BpfStmt(BpfLd | BpfW | BpfAbs, SeccompDataArchOff))
-    try out.Push(BpfJump(BpfJmp | BpfJeq | BpfK, self.audit_arch, 1, 0))
-    try out.Push(BpfStmt(BpfRet | BpfK, SeccompRetKillProcess))
+    try {
+        out.Push(BpfStmt(BpfLd | BpfW | BpfAbs, SeccompDataArchOff))
+        out.Push(BpfJump(BpfJmp | BpfJeq | BpfK, self.audit_arch, 1, 0))
+        out.Push(BpfStmt(BpfRet | BpfK, SeccompRetKillProcess))
+    }
 
     x32_guard := self.audit_arch == AuditArchX8664
     if x32_guard || self.rules.Len() > 0 {
@@ -242,9 +240,7 @@ export SeccompFilter.BuildFor(&self, a: &Arena, pid: u32): Error![]SockFilter fr
     for i in 0..self.rules.Len() {
         var r := self.rules[i]
         if r.self_pid {
-            if pid == 0 {
-                continue
-            }
+            if pid == 0 { continue }
             r.mask_or_val = u64(pid)
         }
         if !r.has_arg {
@@ -278,43 +274,55 @@ EmitArgRule(a: &Arena, out: mut List[SockFilter], r: SeccompRule, has_more: bool
     var fixups := List[int].New(a)
     var kinds := List[int].New(a)
 
-    if r.arg_op == ArgCmpOp.Eq {
-        try out.Push(BpfStmt(BpfLd | BpfW | BpfAbs, hi_off))
-        try PushPatch(out, mut fixups, mut kinds, BpfJmp | BpfJeq | BpfK, hi1, 0, -2)
-        try out.Push(BpfStmt(BpfLd | BpfW | BpfAbs, lo_off))
-        try PushPatch(out, mut fixups, mut kinds, BpfJmp | BpfJeq | BpfK, lo1, -1, -2)
-    } else if r.arg_op == ArgCmpOp.Ne {
-        try out.Push(BpfStmt(BpfLd | BpfW | BpfAbs, hi_off))
-        try PushPatch(out, mut fixups, mut kinds, BpfJmp | BpfJeq | BpfK, hi1, 0, -1)
-        try out.Push(BpfStmt(BpfLd | BpfW | BpfAbs, lo_off))
-        try PushPatch(out, mut fixups, mut kinds, BpfJmp | BpfJeq | BpfK, lo1, -2, -1)
-    } else if r.arg_op == ArgCmpOp.MaskedEq {
-        try out.Push(BpfStmt(BpfLd | BpfW | BpfAbs, hi_off))
-        try out.Push(BpfStmt(BpfAlu | BpfAnd | BpfK, hi1))
-        try PushPatch(out, mut fixups, mut kinds, BpfJmp | BpfJeq | BpfK, hi2 & hi1, 0, -2)
-        try out.Push(BpfStmt(BpfLd | BpfW | BpfAbs, lo_off))
-        try out.Push(BpfStmt(BpfAlu | BpfAnd | BpfK, lo1))
-        try PushPatch(out, mut fixups, mut kinds, BpfJmp | BpfJeq | BpfK, lo2 & lo1, -1, -2)
-    } else if r.arg_op == ArgCmpOp.Gt || r.arg_op == ArgCmpOp.Ge {
-        try out.Push(BpfStmt(BpfLd | BpfW | BpfAbs, hi_off))
-        try PushPatch(out, mut fixups, mut kinds, BpfJmp | BpfJgt | BpfK, hi1, -1, 0)
-        try PushPatch(out, mut fixups, mut kinds, BpfJmp | BpfJeq | BpfK, hi1, 0, -2)
-        try out.Push(BpfStmt(BpfLd | BpfW | BpfAbs, lo_off))
-        op_lo := if r.arg_op == ArgCmpOp.Gt { BpfJgt } else { BpfJge }
+    if r.arg_op == .Eq {
+        try {
+            out.Push(BpfStmt(BpfLd | BpfW | BpfAbs, hi_off))
+            PushPatch(out, mut fixups, mut kinds, BpfJmp | BpfJeq | BpfK, hi1, 0, -2)
+            out.Push(BpfStmt(BpfLd | BpfW | BpfAbs, lo_off))
+            PushPatch(out, mut fixups, mut kinds, BpfJmp | BpfJeq | BpfK, lo1, -1, -2)
+        }
+    } else if r.arg_op == .Ne {
+        try {
+            out.Push(BpfStmt(BpfLd | BpfW | BpfAbs, hi_off))
+            PushPatch(out, mut fixups, mut kinds, BpfJmp | BpfJeq | BpfK, hi1, 0, -1)
+            out.Push(BpfStmt(BpfLd | BpfW | BpfAbs, lo_off))
+            PushPatch(out, mut fixups, mut kinds, BpfJmp | BpfJeq | BpfK, lo1, -2, -1)
+        }
+    } else if r.arg_op == .MaskedEq {
+        try {
+            out.Push(BpfStmt(BpfLd | BpfW | BpfAbs, hi_off))
+            out.Push(BpfStmt(BpfAlu | BpfAnd | BpfK, hi1))
+            PushPatch(out, mut fixups, mut kinds, BpfJmp | BpfJeq | BpfK, hi2 & hi1, 0, -2)
+            out.Push(BpfStmt(BpfLd | BpfW | BpfAbs, lo_off))
+            out.Push(BpfStmt(BpfAlu | BpfAnd | BpfK, lo1))
+            PushPatch(out, mut fixups, mut kinds, BpfJmp | BpfJeq | BpfK, lo2 & lo1, -1, -2)
+        }
+    } else if r.arg_op == .Gt || r.arg_op == .Ge {
+        try {
+            out.Push(BpfStmt(BpfLd | BpfW | BpfAbs, hi_off))
+            PushPatch(out, mut fixups, mut kinds, BpfJmp | BpfJgt | BpfK, hi1, -1, 0)
+            PushPatch(out, mut fixups, mut kinds, BpfJmp | BpfJeq | BpfK, hi1, 0, -2)
+            out.Push(BpfStmt(BpfLd | BpfW | BpfAbs, lo_off))
+        }
+        op_lo := if r.arg_op == .Gt { BpfJgt } else { BpfJge }
         try PushPatch(out, mut fixups, mut kinds, BpfJmp | op_lo | BpfK, lo1, -1, -2)
-    } else if r.arg_op == ArgCmpOp.Lt {
-        try out.Push(BpfStmt(BpfLd | BpfW | BpfAbs, hi_off))
-        try PushPatch(out, mut fixups, mut kinds, BpfJmp | BpfJge | BpfK, hi1, 0, -1)
-        try PushPatch(out, mut fixups, mut kinds, BpfJmp | BpfJeq | BpfK, hi1, 0, -2)
-        try out.Push(BpfStmt(BpfLd | BpfW | BpfAbs, lo_off))
-        try PushPatch(out, mut fixups, mut kinds, BpfJmp | BpfJge | BpfK, lo1, -2, -1)
+    } else if r.arg_op == .Lt {
+        try {
+            out.Push(BpfStmt(BpfLd | BpfW | BpfAbs, hi_off))
+            PushPatch(out, mut fixups, mut kinds, BpfJmp | BpfJge | BpfK, hi1, 0, -1)
+            PushPatch(out, mut fixups, mut kinds, BpfJmp | BpfJeq | BpfK, hi1, 0, -2)
+            out.Push(BpfStmt(BpfLd | BpfW | BpfAbs, lo_off))
+            PushPatch(out, mut fixups, mut kinds, BpfJmp | BpfJge | BpfK, lo1, -2, -1)
+        }
     } else {
         // ArgCmpOp.Le
-        try out.Push(BpfStmt(BpfLd | BpfW | BpfAbs, hi_off))
-        try PushPatch(out, mut fixups, mut kinds, BpfJmp | BpfJgt | BpfK, hi1, -2, 0)
-        try PushPatch(out, mut fixups, mut kinds, BpfJmp | BpfJeq | BpfK, hi1, 0, -1)
-        try out.Push(BpfStmt(BpfLd | BpfW | BpfAbs, lo_off))
-        try PushPatch(out, mut fixups, mut kinds, BpfJmp | BpfJgt | BpfK, lo1, -2, -1)
+        try {
+            out.Push(BpfStmt(BpfLd | BpfW | BpfAbs, hi_off))
+            PushPatch(out, mut fixups, mut kinds, BpfJmp | BpfJgt | BpfK, hi1, -2, 0)
+            PushPatch(out, mut fixups, mut kinds, BpfJmp | BpfJeq | BpfK, hi1, 0, -1)
+            out.Push(BpfStmt(BpfLd | BpfW | BpfAbs, lo_off))
+            PushPatch(out, mut fixups, mut kinds, BpfJmp | BpfJgt | BpfK, lo1, -2, -1)
+        }
     }
 
     hit_pc := out.Len()
@@ -388,22 +396,16 @@ export SerializeBpf(a: &Arena, insns: []SockFilter): Error![]u8 from a {
 /// (it runs a filter of another tree), nothing is installed and the error is
 /// OsFailed with that thread's id as code.
 export InstallSeccomp(a: &Arena, filter: &SeccompFilter): Error!void {
-    if Target.os != Os.Linux {
-        fail UnsupportedTarget
-    }
+    if Target.os != .Linux { fail UnsupportedTarget }
     pid := plat.LinuxGetpid()
     if pid <= 0 || pid > 0x7FFFFFFF {
         fail OsFailed(code: if pid < 0 { -pid } else { 0 }, op: "getpid")
     }
     bytes := try Current.PreviewSeccomp(a, filter, Trunc[u32](pid))
     nnp := plat.LinuxSetNoNewPrivs()
-    if nnp < 0 {
-        fail OsFailed(code: -nnp, op: "prctl(PR_SET_NO_NEW_PRIVS)")
-    }
+    if nnp < 0 { fail OsFailed(code: -nnp, op: "prctl(PR_SET_NO_NEW_PRIVS)") }
     rc := plat.LinuxInstallSeccomp(bytes, SeccompFilterFlagTsync)
-    if rc < 0 {
-        fail OsFailed(code: -rc, op: "seccomp(SECCOMP_SET_MODE_FILTER, TSYNC)")
-    }
+    if rc < 0 { fail OsFailed(code: -rc, op: "seccomp(SECCOMP_SET_MODE_FILTER, TSYNC)") }
     if rc > 0 {
         fail OsFailed(
             code: rc,

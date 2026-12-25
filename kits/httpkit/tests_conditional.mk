@@ -17,14 +17,14 @@ test "HTTP Kit validators preserve quoted commas and case" {
         http.Header(name: "If-None-Match", value: "\"P,q\", \"r\""),
         http.Header(name: "if-none-match", value: ", W/\"p,q\", "),
     ]
-    Assert(try Preconditions("GET", hs[..1], some(rep)) == Condition.Proceed)
-    Assert(try Preconditions("GET", hs[..], some(rep)) == Condition.NotModified)
-    Assert(try Preconditions("HEAD", hs[..], some(rep)) == Condition.NotModified)
-    Assert(try Preconditions("POST", hs[..], some(rep)) == Condition.PreconditionFailed)
-    Assert(try Preconditions("GET", hs[..], none) == Condition.Proceed)
+    Assert(try Preconditions("GET", hs[..1], some(rep)) == .Proceed)
+    Assert(try Preconditions("GET", hs[..], some(rep)) == .NotModified)
+    Assert(try Preconditions("HEAD", hs[..], some(rep)) == .NotModified)
+    Assert(try Preconditions("POST", hs[..], some(rep)) == .PreconditionFailed)
+    Assert(try Preconditions("GET", hs[..], none) == .Proceed)
     for candidate in ["W/\"p,q\"", "\"wrong\""] {
         h := [http.Header(name: "If-Match", value: candidate)]
-        Assert(try Preconditions("PUT", h[..], some(rep)) == Condition.PreconditionFailed)
+        Assert(try Preconditions("PUT", h[..], some(rep)) == .PreconditionFailed)
     }
     for candidate in ["\"p,q\"o", "\"p,q\", *", "\",", "W/p", "w/\"r\"", "\"a b\"",
         "\"\t\"", "\"p,q\" \"p,q\"", "\"p,q\", \"broken"] {
@@ -42,26 +42,26 @@ test "HTTP Kit date precedence for reads and writes" {
         http.Header(name: "If-Modified-Since", value: Later),
         http.Header(name: "If-None-Match", value: "\"b\""),
     ]
-    Assert(try Preconditions("GET", pairs[..], some(rep)) == Condition.Proceed)
-    Assert(try Preconditions("GET", pairs[..3], some(rep)) == Condition.NotModified)
-    Assert(try Preconditions("GET", pairs[1..], some(rep)) == Condition.PreconditionFailed)
-    Assert(try Preconditions("GET", pairs[2..3], some(rep)) == Condition.NotModified)
-    Assert(try Preconditions("POST", pairs[2..3], some(rep)) == Condition.Proceed)
+    Assert(try Preconditions("GET", pairs[..], some(rep)) == .Proceed)
+    Assert(try Preconditions("GET", pairs[..3], some(rep)) == .NotModified)
+    Assert(try Preconditions("GET", pairs[1..], some(rep)) == .PreconditionFailed)
+    Assert(try Preconditions("GET", pairs[2..3], some(rep)) == .NotModified)
+    Assert(try Preconditions("POST", pairs[2..3], some(rep)) == .Proceed)
     hs := [pairs[2], pairs[2]]
-    Assert(try Preconditions("GET", hs[..], some(rep)) == Condition.Proceed)
+    Assert(try Preconditions("GET", hs[..], some(rep)) == .Proceed)
     invalid := [http.Header(name: "If-Modified-Since", value: "yesterday")]
-    Assert(try Preconditions("GET", invalid[..], some(rep)) == Condition.Proceed)
+    Assert(try Preconditions("GET", invalid[..], some(rep)) == .Proceed)
     any := [
         http.Header(name: "If-Match", value: "*"),
         http.Header(name: "If-None-Match", value: "*"),
     ]
     untagged := Representation(tag: none, modified: none)
-    Assert(try Preconditions("GET", any[..], some(untagged)) == Condition.NotModified)
-    Assert(try Preconditions("PUT", any[..1], none) == Condition.PreconditionFailed)
-    Assert(try Preconditions("PUT", any[1..], none) == Condition.Proceed)
+    Assert(try Preconditions("GET", any[..], some(untagged)) == .NotModified)
+    Assert(try Preconditions("PUT", any[..1], none) == .PreconditionFailed)
+    Assert(try Preconditions("PUT", any[1..], none) == .Proceed)
     dup := [any[0], any[0]]
     match Preconditions("GET", dup[..], some(rep)) {
-        err(Invalid(problem)) { Assert(problem == Problem.EntityTag) }
+        err(Invalid(problem)) { Assert(problem == .EntityTag) }
         ok(_) { Assert(false) }
     }
 }

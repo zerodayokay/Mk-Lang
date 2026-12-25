@@ -12,15 +12,11 @@ view struct WebpChunk {
 }
 
 WebpChunk.At(src: []u8, at: int): image.Error!WebpChunk from src {
-    if src.Len() - at < 8 {
-        fail image.Invalid(why: image.Why.Truncated)
-    }
+    if src.Len() - at < 8 { fail image.Invalid(why: .Truncated) }
     n := int(try ReadU32LE(src, at + 4))
     end := at + 8 + n
     next := end + (n & 1)
-    if next > src.Len() {
-        fail image.Invalid(why: image.Why.Truncated)
-    }
+    if next > src.Len() { fail image.Invalid(why: .Truncated) }
     return WebpChunk(tag: src[at..at + 4], data: src[at + 8..end], next)
 }
 
@@ -39,20 +35,14 @@ view struct WebpFile {
 
 WebpFile.Open(data: []u8, limits: Limits): image.Error!WebpFile from data {
     if data.Len() < 12 || !MatchesMagic(data, "RIFF") || !MatchesMagic(data[8..], "WEBP") {
-        fail image.Invalid(why: image.Why.BadSignature)
+        fail image.Invalid(why: .BadSignature)
     }
     end := 8 + int(try ReadU32LE(data, 4))
-    if end > data.Len() || end < 20 {
-        fail image.Invalid(why: image.Why.Truncated)
-    }
+    if end > data.Len() || end < 20 { fail image.Invalid(why: .Truncated) }
     body := data[12..end]
     head := try WebpChunk.At(body, 0)
-    if !MatchesMagic(head.tag, "VP8X") {
-        return WebpFile(data: body, loops: 1, ..zero)
-    }
-    if head.data.Len() < 10 {
-        fail image.Invalid(why: image.Why.BadHeader)
-    }
+    if !MatchesMagic(head.tag, "VP8X") { return WebpFile(data: body, loops: 1, ..zero) }
+    if head.data.Len() < 10 { fail image.Invalid(why: .BadHeader) }
     w := 1 + WebpU24(head.data, 4)
     h := 1 + WebpU24(head.data, 7)
     _ = try CheckImageDims(w, h, 4, limits)
@@ -65,9 +55,7 @@ WebpFile.Open(data: []u8, limits: Limits): image.Error!WebpFile from data {
         ch := try WebpChunk.At(body, pos)
         pos = ch.next
         if MatchesMagic(ch.tag, "ANIM") {
-            if ch.data.Len() < 6 {
-                fail image.Invalid(why: image.Why.BadHeader)
-            }
+            if ch.data.Len() < 6 { fail image.Invalid(why: .BadHeader) }
             // As in WebPAnimDecoder, use transparent pixels for the canvas.
             // An application may place the result on any background.
             loops := try ReadU16LE(ch.data, 4)
@@ -75,7 +63,7 @@ WebpFile.Open(data: []u8, limits: Limits): image.Error!WebpFile from data {
         }
         try CheckWebpMetadata(ch.tag)
     }
-    fail image.Invalid(why: image.Why.BadChunk)
+    fail image.Invalid(why: .BadChunk)
 }
 
 // Unknown ancillary chunks are skippable. A misplaced image or control
@@ -86,7 +74,7 @@ CheckWebpMetadata(tag: []u8): image.Error!void {
         tag,
         "ALPH",
     ) || MatchesMagic(tag, "VP8 ") || MatchesMagic(tag, "VP8L") {
-        fail image.Invalid(why: image.Why.BadChunk)
+        fail image.Invalid(why: .BadChunk)
     }
 }
 
@@ -112,16 +100,12 @@ NextWebpFrame(src: []u8, start: int, width: int, height: int): image.Error!?Webp
             continue
         }
         b := ch.data
-        if b.Len() < 16 {
-            fail image.Invalid(why: image.Why.Truncated)
-        }
+        if b.Len() < 16 { fail image.Invalid(why: .Truncated) }
         x := WebpU24(b, 0) * 2
         y := WebpU24(b, 3) * 2
         w := 1 + WebpU24(b, 6)
         h := 1 + WebpU24(b, 9)
-        if x + w > width || y + h > height {
-            fail image.Invalid(why: image.Why.SizeMismatch)
-        }
+        if x + w > width || y + h > height { fail image.Invalid(why: .SizeMismatch) }
         return some(WebpFrame(
             data: b[16..],
             next: pos,
@@ -145,36 +129,32 @@ DecodeWebpPayload(
         ch := try WebpChunk.At(data, pos)
         pos = ch.next
         if MatchesMagic(ch.tag, "ALPH") {
-            if alpha.IsSome() || payload.IsSome() {
-                fail image.Invalid(why: image.Why.BadChunk)
-            }
+            if alpha.IsSome() || payload.IsSome() { fail image.Invalid(why: .BadChunk) }
             alpha = some(ch.data)
         } else if MatchesMagic(ch.tag, "VP8 ") || MatchesMagic(ch.tag, "VP8L") {
             lossless = MatchesMagic(ch.tag, "VP8L")
             if payload.IsSome() || (lossless && alpha.IsSome()) {
-                fail image.Invalid(why: image.Why.BadChunk)
+                fail image.Invalid(why: .BadChunk)
             }
             payload = some(ch.data)
         } else {
             try CheckWebpMetadata(ch.tag)
         }
     }
-    b := payload else fail image.Invalid(why: image.Why.BadChunk)
+    b := payload else fail image.Invalid(why: .BadChunk)
     if w != 0 {
         // Reject a bitstream for a larger image before the codec allocates
         // any buffers. VP8L packs two 14-bit sizes minus one after its magic.
         if lossless {
             size := int(try ReadU32LE(b, 1))
             if (size & 16383) + 1 != w || ((size >> 14) & 16383) + 1 != h {
-                fail image.Invalid(why: image.Why.SizeMismatch)
+                fail image.Invalid(why: .SizeMismatch)
             }
         } else if ((try ReadU16LE(b, 6)) & 16383) != w || ((try ReadU16LE(b, 8)) & 16383) != h {
-            fail image.Invalid(why: image.Why.SizeMismatch)
+            fail image.Invalid(why: .SizeMismatch)
         }
     }
-    if lossless {
-        return try DecodeVp8lChunk(a, b, limits)
-    }
+    if lossless { return try DecodeVp8lChunk(a, b, limits) }
     if plane := alpha {
         var tmp := try a.Sub()
         defer tmp.Free()
@@ -194,7 +174,7 @@ DrawWebp(
     empty: bool,
     cleared: FrameRect,
 ) {
-    rgb := pic.pixels == image.Pixels.Rgb8
+    rgb := pic.pixels == .Rgb8
     stride := if rgb { 3 } else { 4 }
     for y in 0..f.h {
         var dst := ((f.y + y) * width + f.x) * 4

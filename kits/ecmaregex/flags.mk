@@ -48,50 +48,34 @@ export ParseFlags(flags: str): Error!Flags {
     b := flags.AsBytes()
     for i, ch in b {
         if ch == b'g' {
-            if f.global {
-                fail InvalidPattern(reason: "duplicate 'g' flag", at: i)
-            }
+            if f.global { fail InvalidPattern(reason: "duplicate 'g' flag", at: i) }
             f.global = true
         } else if ch == b'i' {
-            if f.ignore_case {
-                fail InvalidPattern(reason: "duplicate 'i' flag", at: i)
-            }
+            if f.ignore_case { fail InvalidPattern(reason: "duplicate 'i' flag", at: i) }
             f.ignore_case = true
         } else if ch == b'm' {
-            if f.multiline {
-                fail InvalidPattern(reason: "duplicate 'm' flag", at: i)
-            }
+            if f.multiline { fail InvalidPattern(reason: "duplicate 'm' flag", at: i) }
             f.multiline = true
         } else if ch == b's' {
-            if f.dot_all {
-                fail InvalidPattern(reason: "duplicate 's' flag", at: i)
-            }
+            if f.dot_all { fail InvalidPattern(reason: "duplicate 's' flag", at: i) }
             f.dot_all = true
         } else if ch == b'u' {
-            if f.unicode {
-                fail InvalidPattern(reason: "duplicate 'u' flag", at: i)
-            }
+            if f.unicode { fail InvalidPattern(reason: "duplicate 'u' flag", at: i) }
             if f.unicode_sets {
                 fail InvalidPattern(reason: "'u' and 'v' flags cannot both be set", at: i)
             }
             f.unicode = true
         } else if ch == b'v' {
-            if f.unicode_sets {
-                fail InvalidPattern(reason: "duplicate 'v' flag", at: i)
-            }
+            if f.unicode_sets { fail InvalidPattern(reason: "duplicate 'v' flag", at: i) }
             if f.unicode {
                 fail InvalidPattern(reason: "'u' and 'v' flags cannot both be set", at: i)
             }
             f.unicode_sets = true
         } else if ch == b'y' {
-            if f.sticky {
-                fail InvalidPattern(reason: "duplicate 'y' flag", at: i)
-            }
+            if f.sticky { fail InvalidPattern(reason: "duplicate 'y' flag", at: i) }
             f.sticky = true
         } else if ch == b'd' {
-            if f.has_indices {
-                fail InvalidPattern(reason: "duplicate 'd' flag", at: i)
-            }
+            if f.has_indices { fail InvalidPattern(reason: "duplicate 'd' flag", at: i) }
             f.has_indices = true
         } else {
             fail InvalidPattern(reason: "invalid RegExp flag", at: i)
@@ -133,32 +117,24 @@ export plain view struct Match {
 
 /// Group returns capture group index (0 = full match, 1.. = captures) if matched.
 export Match.Group(&self, index: int): ?Span {
-    if index < 0 || index >= self.captures.Len() {
-        return none
-    }
+    if index < 0 || index >= self.captures.Len() { return none }
     s := self.captures[index]
-    if !s.valid {
-        return none
-    }
+    if !s.valid { return none }
     return some(s)
 }
 
 /// Named returns the Span for a named capturing group if present and matched.
 export Match.Named(&self, name: str): ?Span {
     for g in self.groups {
-        if g.name == name && g.span.valid {
-            return some(g.span)
-        }
+        if g.name == name && g.span.valid { return some(g.span) }
     }
     return none
 }
 
 /// CaptureUtf16 returns the UTF-16 subslice matched by capture group index, or none.
 export Match.CaptureUtf16(&self, units: []u16, index: int): ?[]u16 from units {
-    if sp := self.Group(index) {
-        if sp.start >= 0 && sp.end <= units.Len() && sp.start <= sp.end {
-            return some(units[sp.start..sp.end])
-        }
+    if sp := self.Group(index), sp.start >= 0 && sp.end <= units.Len() && sp.start <= sp.end {
+        return some(units[sp.start..sp.end])
     }
     return none
 }
@@ -180,11 +156,9 @@ export Match.CaptureWtf8(
 
 /// NamedWtf8 encodes the named capture group from units into WTF-8, or returns none.
 export Match.NamedWtf8(&self, a: &Arena, units: []u16, name: str): OutOfMemory!?wtf8.Wtf8 from a {
-    if sp := self.Named(name) {
-        if sp.start >= 0 && sp.end <= units.Len() && sp.start <= sp.end {
-            w := try wtf8.FromUtf16(a, units[sp.start..sp.end])
-            return some(w)
-        }
+    if sp := self.Named(name), sp.start >= 0 && sp.end <= units.Len() && sp.start <= sp.end {
+        w := try wtf8.FromUtf16(a, units[sp.start..sp.end])
+        return some(w)
     }
     return none
 }
@@ -199,17 +173,11 @@ export Match.NamedWtf8(&self, a: &Arena, units: []u16, name: str): OutOfMemory!?
 /// when it is built in a.
 export Match.SliceWtf8(&self, a: &Arena, input: wtf8.Wtf8): OutOfMemory!wtf8.Wtf8 from a, input {
     raw_bytes := input.AsBytes()
-    if self.start < 0 || self.start >= self.end {
-        return wtf8.Wtf8.FromStr("")
-    }
+    if self.start < 0 || self.start >= self.end { return wtf8.Wtf8.FromStr("") }
     lo := Wtf8UnitBoundary(raw_bytes, self.start)
     hi := Wtf8UnitBoundary(raw_bytes, self.end)
-    if lo.at < 0 || hi.at < 0 {
-        return wtf8.Wtf8.FromStr("")
-    }
-    if !lo.split && !hi.split {
-        return wtf8.Wtf8.From(raw_bytes[lo.at..hi.at]).Must()
-    }
+    if lo.at < 0 || hi.at < 0 { return wtf8.Wtf8.FromStr("") }
+    if !lo.split && !hi.split { return wtf8.Wtf8.From(raw_bytes[lo.at..hi.at]).Must() }
     // The covering bytes start at a scalar boundary and end at one, so they are
     // well-formed WTF-8; their units hold the span at offset 1 when start splits.
     cover_end := if hi.split { hi.at + 4 } else { hi.at }
@@ -223,18 +191,14 @@ export Match.SliceWtf8(&self, a: &Arena, input: wtf8.Wtf8): OutOfMemory!wtf8.Wtf
 // 4-byte scalar whose two surrogates idx falls between. at is -1 when idx is
 // outside 0..the units' length.
 Wtf8UnitBoundary(bytes: []u8, idx: int): (at: int, split: bool) {
-    if idx < 0 {
-        return (at: -1, split: false)
-    }
+    if idx < 0 { return (at: -1, split: false) }
     var u := 0
     var b := 0
     n := bytes.Len()
     for b < n && u < idx {
         x := bytes[b]
         if x >= 0xF0 {
-            if u + 1 == idx {
-                return (at: b, split: true)
-            }
+            if u + 1 == idx { return (at: b, split: true) }
             b += 4
             u += 2
         } else if x >= 0xE0 {
@@ -248,8 +212,6 @@ Wtf8UnitBoundary(bytes: []u8, idx: int): (at: int, split: bool) {
             u += 1
         }
     }
-    if u < idx {
-        return (at: -1, split: false)
-    }
+    if u < idx { return (at: -1, split: false) }
     return (at: b, split: false)
 }

@@ -66,15 +66,11 @@ export RemoveGranted(
     if status != 0 {
         try Refusal(status)
         code := entries.Code(status)
-        if IsMissing(code) {
-            return 0
-        }
+        if IsMissing(code) { return 0 }
         fail record.Failed(code, op: "NtCreateFile")
     }
     defer CloseRaw(directory)
-    if try IsLink(directory) {
-        fail record.Refused(reason: "the directory is a link")
-    }
+    if try IsLink(directory) { fail record.Refused(reason: "the directory is a link") }
     if !(try IsGranted(a, io, directory)) {
         fail record.Refused(reason: "the directory was not made by CreateDirectory")
     }
@@ -125,17 +121,13 @@ IsGranted(a: &Arena, io: Io, directory: uint): record.Error!bool {
             raw.OfMut(mut used),
         ) == 0 {
             code := LastError()
-            if code == i64(windows.ErrorInsufficientBuffer) {
-                return false
-            }
+            if code == i64(windows.ErrorInsufficientBuffer) { return false }
             fail record.Failed(code, op: "GetKernelObjectSecurity")
         }
         found = try DescriptorText(a, io, raw.Addr(descriptor))
     }
     container := GranteeOf(found)
-    if container == "" {
-        return false
-    }
+    if container == "" { return false }
     // Windows writes some SIDs as two letters, so both texts must be its own.
     user := try UserSid(a, io)
     for modify in [false, true] {
@@ -145,9 +137,7 @@ IsGranted(a: &Arena, io: Io, directory: uint): record.Error!bool {
             try record.GrantSddl(a, user, container, modify),
         )
         defer FreeLocal(descriptor)
-        if (try DescriptorText(a, io, descriptor)) == found {
-            return true
-        }
+        if (try DescriptorText(a, io, descriptor)) == found { return true }
     }
     return false
 }
@@ -159,9 +149,7 @@ GranteeOf(sddl: str): str from sddl {
     for part in sddl.Split(";;;") {
         last = part
     }
-    if !last.StartsWith(ContainerPrefix) || !last.EndsWith(")") {
-        return ""
-    }
+    if !last.StartsWith(ContainerPrefix) || !last.EndsWith(")") { return "" }
     var dashes := 0
     for c in last.AsBytes() {
         if c == b'-' {

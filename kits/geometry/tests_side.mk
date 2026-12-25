@@ -17,14 +17,14 @@ test "Geometry a point made on a plane is on it and its f64 copy is not" (sys: &
     o := try Exactly(a, 0.0, 0.0, 0.0)
     far := try Exactly(a, 1.0, 2.0, 4.0)
     p := (try plane.Cut(a, &o, &far)).Must()
-    Assert((try plane.Side(a, &p)) == Sign.Zero && (try back.Side(a, &p)) == Sign.Zero)
-    Assert((try plane.Side(a, &o)) == Sign.Negative && (try plane.Side(a, &far)) == Sign.Positive)
-    Assert((try back.Side(a, &o)) == Sign.Positive && (try back.Side(a, &far)) == Sign.Negative)
+    Assert((try plane.Side(a, &p)) == .Zero && (try back.Side(a, &p)) == .Zero)
+    Assert((try plane.Side(a, &o)) == .Negative && (try plane.Side(a, &far)) == .Positive)
+    Assert((try back.Side(a, &o)) == .Positive && (try back.Side(a, &far)) == .Negative)
     // 3/7 + 6/7 + 12/7 is 3 and the sum of the nearest f64 is 3 * 2^-54 less.
     q := p.Near()
     rounded := try Exactly(a, q.x, q.y, q.z)
-    Assert((try plane.Side(a, &rounded)) == Sign.Negative)
-    Assert((try back.Side(a, &rounded)) == Sign.Positive)
+    Assert((try plane.Side(a, &rounded)) == .Negative)
+    Assert((try back.Side(a, &rounded)) == .Positive)
 }
 
 test "Geometry points turn as they do in exact numbers" (sys: &System) {
@@ -41,14 +41,14 @@ test "Geometry points turn as they do in exact numbers" (sys: &System) {
     near := p.Near()
     held := try Exactly(a, near.x, near.y, near.z)
     var bent := 0
-    for axis in [Axis.X, Axis.Y, Axis.Z] {
-        Assert((try axis.Turn(a, &o, &p, &far)) == Sign.Zero)
+    for axis in [Axis.X, .Y, .Z] {
+        Assert((try axis.Turn(a, &o, &p, &far)) == .Zero)
         turn := try axis.Turn(a, &o, &held, &far)
         Assert((try axis.Turn(a, &held, &far, &o)) == turn)
         Assert((try axis.Turn(a, &far, &held, &o)) == turn.Flip())
         flat := [axis.Flatten(o.Near()), axis.Flatten(near), axis.Flatten(far.Near())]
         Assert(turn == Orient2(flat[0], flat[1], flat[2]).Must())
-        bent += if turn != Sign.Zero { 1 } else { 0 }
+        bent += if turn != .Zero { 1 } else { 0 }
         // Along is the plane that this turn asks about.
         upright := (try Plane.Along(a, axis, &o, &far)).Must()
         Assert((try upright.Side(a, &held)) == (try axis.Turn(a, &o, &far, &held)))
@@ -69,8 +69,8 @@ test "Geometry places beyond f64 have sides and turns" (sys: &System) {
     from := try Exactly(a, 0.0, 0.0, 3.0 * Tiny)
     p := (try floor.Cut(a, &from, &try Exactly(a, Huge, 0.0, 2.0 * Tiny))).Must()
     aside := try Exactly(a, Huge, 1.0, 0.0)
-    Assert((try floor.Side(a, &p)) == Sign.Zero && (try floor.Side(a, &from)) == Sign.Positive)
-    Assert((try Axis.Z.Turn(a, &from, &p, &aside)) == Sign.Positive)
-    Assert((try Axis.Z.Turn(a, &p, &from, &aside)) == Sign.Negative)
-    Assert((try Axis.Z.Turn(a, &p, &p, &aside)) == Sign.Zero)
+    Assert((try floor.Side(a, &p)) == .Zero && (try floor.Side(a, &from)) == .Positive)
+    Assert((try Axis.Z.Turn(a, &from, &p, &aside)) == .Positive)
+    Assert((try Axis.Z.Turn(a, &p, &from, &aside)) == .Negative)
+    Assert((try Axis.Z.Turn(a, &p, &p, &aside)) == .Zero)
 }

@@ -16,7 +16,7 @@ CheckLari(
     req: [1]str = [tag]
     loc := try locale.LookupMatcher(a, &p, &req, "en")
     var opts := number.NumberOptions.Default()
-    opts.style = number.NumberStyle.Currency
+    opts.style = .Currency
     opts.currency = "GEL"
     opts.currency_display = disp
     fmt := number.NumberFormat.New(&p, &loc, opts)
@@ -32,39 +32,41 @@ CheckLari(
 test "CLDR local lari symbol and narrow symbol" (sys: &System) {
     var a := try Arena.New(sys.heap)
     defer a.Free()
-    try CheckLari(&a, "ka-GE", number.CurrencyDisplay.Symbol, "5,00\u{a0}₾")
-    try CheckLari(&a, "ka", number.CurrencyDisplay.NarrowSymbol, "5,00\u{a0}₾")
+    try CheckLari(&a, "ka-GE", .Symbol, "5,00\u{a0}₾")
+    try CheckLari(&a, "ka", .NarrowSymbol, "5,00\u{a0}₾")
 }
 
 test "CLDR local lari name" (sys: &System) {
     var a := try Arena.New(sys.heap)
     defer a.Free()
-    try CheckLari(&a, "ka", number.CurrencyDisplay.Name, "5,00 ქართული ლარი")
+    try CheckLari(&a, "ka", .Name, "5,00 ქართული ლარი")
 }
 
 test "CLDR local currency spacing is a literal beside digits" (sys: &System) {
     var a := try Arena.New(sys.heap)
     defer a.Free()
-    try CheckLari(&a, "en-US", number.CurrencyDisplay.Symbol, "GEL\u{a0}5.00")
-    try CheckLari(&a, "en-US", number.CurrencyDisplay.Code, "GEL\u{a0}5.00")
-    try CheckLari(&a, "en-US", number.CurrencyDisplay.NarrowSymbol, "₾5.00")
-    try CheckLari(&a, "ka", number.CurrencyDisplay.Code, "5,00\u{a0}GEL")
+    try {
+        CheckLari(&a, "en-US", .Symbol, "GEL\u{a0}5.00")
+        CheckLari(&a, "en-US", .Code, "GEL\u{a0}5.00")
+        CheckLari(&a, "en-US", .NarrowSymbol, "₾5.00")
+        CheckLari(&a, "ka", .Code, "5,00\u{a0}GEL")
+    }
     for p in [BakedFull(), BakedMinimal()] {
         req: [1]str = ["en-US"]
         loc := try locale.LookupMatcher(&a, &p, &req, "en")
         var opts := number.NumberOptions.Default()
-        opts.style = number.NumberStyle.Currency
+        opts.style = .Currency
         opts.currency = "USD"
-        opts.currency_display = number.CurrencyDisplay.Code
-        opts.currency_sign = number.CurrencySign.Accounting
+        opts.currency_display = .Code
+        opts.currency_sign = .Accounting
         fmt := number.NumberFormat.New(&p, &loc, opts)
         Assert(try fmt.FormatI64(&a, -5) == "(USD\u{a0}5.00)")
         parts := try fmt.FormatI64ToParts(&a, 5)
         Assert(parts.Len() == 5)
-        Assert(parts[0].kind == number.PartKind.Currency && parts[0].value == "USD")
-        Assert(parts[1].kind == number.PartKind.Literal && parts[1].value == "\u{a0}")
-        Assert(parts[2].kind == number.PartKind.Integer && parts[2].value == "5")
-        opts.currency_display = number.CurrencyDisplay.Symbol
+        Assert(parts[0].kind == .Currency && parts[0].value == "USD")
+        Assert(parts[1].kind == .Literal && parts[1].value == "\u{a0}")
+        Assert(parts[2].kind == .Integer && parts[2].value == "5")
+        opts.currency_display = .Symbol
         Assert(try number.NumberFormat.New(&p, &loc, opts).FormatI64(&a, 5) == "$5.00")
     }
 }
@@ -74,9 +76,9 @@ CheckThursday(a: &Arena, tag: str, expected: str): locale.InvalidLocale|OutOfMem
     req: [1]str = [tag]
     loc := try locale.LookupMatcher(a, &p, &req, "en")
     var opts := datetime.DateTimeOptions.Default()
-    opts.weekday = datetime.FieldWidth.Long
-    opts.month = datetime.FieldWidth.Long
-    opts.day = datetime.FieldWidth.Numeric
+    opts.weekday = .Long
+    opts.month = .Long
+    opts.day = .Numeric
     fmt := try datetime.DateTimeFormat.New(a, &p, &loc, opts)
     Assert(try fmt.FormatEpochMs(a, 1_775_088_000_000) == expected)
 }

@@ -109,15 +109,13 @@ export Register(a: &Arena, io: Io, name: str): record.Error!str from a {
         create := raw.FnFromAddr[fn(*u16, *u16, *u16, *void, u32, *uint): i32](entry)
         p := raw.Data(wide)
         hr := create(p, p, p, raw.Null[void](), 0, raw.OfMut(mut sid))
-        if hr < 0 {
-            fail record.Failed(code: HresultCode(hr), op: "CreateAppContainerProfile")
-        }
+        if hr < 0 { fail record.Failed(code: HresultCode(hr), op: "CreateAppContainerProfile") }
     }
     defer FreeSid(sid)
     onerr DeleteProfile(a, io, name) else {}
     text := try SidText(a, io, sid)
-    try DeleteKeys(a, try a.Fmt("{Profiles}\\Storage\\{name}", (Profiles, name)))
-    try DeleteKeys(a, try a.Fmt("{Profiles}\\Mappings\\{text}\\Children", (Profiles, text)))
+    try DeleteKeys(a, try a.Fmt("{Profiles}\\Storage\\{name}"))
+    try DeleteKeys(a, try a.Fmt("{Profiles}\\Mappings\\{text}\\Children"))
     return text
 }
 
@@ -158,9 +156,7 @@ export Unregister(a: &Arena, io: Io, name: str): record.Error!int {
         }
     }
     DeleteProfile(a, io, name) else e {
-        if locked == 0 {
-            fail e
-        }
+        if locked == 0 { fail e }
         return locked
     }
     return 0
@@ -171,11 +167,9 @@ export Unregister(a: &Arena, io: Io, name: str): record.Error!int {
 // a path that is not the expected one, since everything in it is about to go.
 WholeFolder(a: &Arena, io: Io, name: str, sid: str): record.Error!?str from a {
     path := (try Folder(a, io, sid)) else return none
-    tail := try a.Fmt("\\Packages\\{name}{ContainerPart}", (name, ContainerPart))
+    tail := try a.Fmt("\\Packages\\{name}{ContainerPart}")
     cut := path.Len() - tail.Len()
-    if cut < 0 || !ascii.EqualFold(path.AsBytes()[cut..], tail.AsBytes()) {
-        return none
-    }
+    if cut < 0 || !ascii.EqualFold(path.AsBytes()[cut..], tail.AsBytes()) { return none }
     return some(path[0..path.Len() - ContainerPart.Len()])
 }
 
@@ -200,9 +194,7 @@ export Folder(a: &Arena, io: Io, sid: str): record.Error!?str from a {
         var found := raw.Null[u16]()
         hr := locate(raw.Data(wide), raw.OfMut(mut found))
         if hr < 0 {
-            if HresultCode(hr) == i64(windows.ErrorFileNotFound) {
-                return none
-            }
+            if HresultCode(hr) == i64(windows.ErrorFileNotFound) { return none }
             fail record.Failed(code: HresultCode(hr), op: "GetAppContainerFolderPath")
         }
         defer (raw.FnFromAddr[fn(*u16)](release))(found)
@@ -221,9 +213,7 @@ DeleteProfile(a: &Arena, io: Io, name: str): record.Error!void {
     unsafe "HRESULT(PCWSTR); wide is terminated" {
         remove := raw.FnFromAddr[fn(*u16): i32](entry)
         hr := remove(raw.Data(wide))
-        if hr < 0 {
-            fail record.Failed(code: HresultCode(hr), op: "DeleteAppContainerProfile")
-        }
+        if hr < 0 { fail record.Failed(code: HresultCode(hr), op: "DeleteAppContainerProfile") }
     }
 }
 

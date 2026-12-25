@@ -26,9 +26,7 @@ Unpack(x: f64): Exact {
     biased := Cast[int](raw >> FractionBits & 0x7FF)
     fraction := raw & 0x000F_FFFF_FFFF_FFFF
     negative := raw >> 63 != 0
-    if biased == 0 {
-        return Exact(bits: fraction, exp: 0, negative)
-    }
+    if biased == 0 { return Exact(bits: fraction, exp: 0, negative) }
     return Exact(bits: fraction | 1 << FractionBits, exp: biased - 1, negative)
 }
 
@@ -88,9 +86,7 @@ Total.Digits(mut self, bits: u64, at: int, negative: bool) {
 // Adds a * b, or subtracts it if odd.
 Total.Add(mut self, a: Term, b: Term, odd: bool) {
     // The exponent of a zero says nothing and would only widen the range.
-    if a.IsZero() || b.IsZero() {
-        return
-    }
+    if a.IsZero() || b.IsZero() { return }
     negative := (a.negative != b.negative) != odd
     at := a.exp + b.exp
     low := at / LaneBits
@@ -99,9 +95,7 @@ Total.Add(mut self, a: Term, b: Term, odd: bool) {
     for i, x in [a.lo, a.hi] {
         for j, y in [b.lo, b.hi] {
             // Round coordinates and small factors leave the upper halves empty.
-            if x == 0 || y == 0 {
-                continue
-            }
+            if x == 0 || y == 0 { continue }
             p := math.MulWide(x, y)
             self.Digits(p.lo, at + 64 * (i + j), negative)
             self.Digits(p.hi, at + 64 * (i + j) + 64, negative)
@@ -119,17 +113,13 @@ Total.Sign(&self): Sign {
         rest |= sum & 0xFFFF_FFFF
         carry = sum >> LaneBits
     }
-    if carry < 0 {
-        return Sign.Negative
-    }
-    return if carry > 0 || rest != 0 { Sign.Positive } else { Sign.Zero }
+    if carry < 0 { return .Negative }
+    return if carry > 0 || rest != 0 { .Positive } else { .Zero }
 }
 
 // The determinant of the rows (x, y, 1).
 ExactLine(a: Vec2, b: Vec2, c: Vec2): ?Sign {
-    if !(a.IsFinite() && b.IsFinite() && c.IsFinite()) {
-        return none
-    }
+    if !(a.IsFinite() && b.IsFinite() && c.IsFinite()) { return none }
     x := [Unpack(a.x), Unpack(b.x), Unpack(c.x)]
     y := [Unpack(a.y), Unpack(b.y), Unpack(c.y)]
     var total := Total.New()
@@ -142,9 +132,7 @@ ExactLine(a: Vec2, b: Vec2, c: Vec2): ?Sign {
 }
 
 ExactPlane(a: Vec3, b: Vec3, c: Vec3, d: Vec3): ?Sign {
-    if !(a.IsFinite() && b.IsFinite() && c.IsFinite() && d.IsFinite()) {
-        return none
-    }
+    if !(a.IsFinite() && b.IsFinite() && c.IsFinite() && d.IsFinite()) { return none }
     // The determinant of the rows (x, y, z, 1) is that of (b - a, c - a, d - a)
     // negated, which exchanging two columns undoes.
     x := [Unpack(a.x), Unpack(b.x), Unpack(c.x), Unpack(d.x)]
@@ -160,9 +148,7 @@ ExactPlane(a: Vec3, b: Vec3, c: Vec3, d: Vec3): ?Sign {
 }
 
 ExactCircle(a: Vec2, b: Vec2, c: Vec2, d: Vec2): ?Sign {
-    if !(a.IsFinite() && b.IsFinite() && c.IsFinite() && d.IsFinite()) {
-        return none
-    }
+    if !(a.IsFinite() && b.IsFinite() && c.IsFinite() && d.IsFinite()) { return none }
     x := [Unpack(a.x), Unpack(b.x), Unpack(c.x), Unpack(d.x)]
     y := [Unpack(a.y), Unpack(b.y), Unpack(c.y), Unpack(d.y)]
     var total := Total.New()
@@ -191,9 +177,7 @@ AllOrders(): [24]Order {
     for i in 0..4 {
         for j in 0..4 {
             for k in 0..4 {
-                if i == j || i == k || j == k {
-                    continue
-                }
+                if i == j || i == k || j == k { continue }
                 last := 6 - i - j - k
                 row := [i, j, k, last]
                 var inversions := 0

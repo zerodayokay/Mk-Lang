@@ -72,12 +72,8 @@ export nosuspend noalloc Vec3.Len(self): f64 {
 /// A finite vector scaled to length one. Zero stays zero. O(1).
 export nosuspend noalloc Vec3.Unit(self): Vec3 {
     n := self.Len()
-    if n == 0.0 {
-        return self
-    }
-    if n >= f64.FromBits(0x0010000000000000) && math.IsFinite(n) {
-        return self.Scale(1.0 / n)
-    }
+    if n == 0.0 { return self }
+    if n >= f64.FromBits(0x0010000000000000) && math.IsFinite(n) { return self.Scale(1.0 / n) }
     // Avoid a subnormal length or a non-finite reciprocal. Divide each
     // component directly, even when 1 / scale would itself overflow.
     scale := Greater(math.Abs(self.x), Greater(math.Abs(self.y), math.Abs(self.z)))
@@ -97,9 +93,7 @@ export nosuspend noalloc Vec3.Reflect(self, n: Vec3): Vec3 {
 
 /// Returns component 0, 1 or 2, or none outside that range. O(1).
 export nosuspend noalloc Vec3.Axis(self, axis: int): ?f64 {
-    if axis < 0 || axis > 2 {
-        return none
-    }
+    if axis < 0 || axis > 2 { return none }
     return some(if axis == 0 { self.x } else if axis == 1 { self.y } else { self.z })
 }
 
@@ -122,9 +116,7 @@ export struct Ray {
 /// The point at parameter `t`. For a unit direction t is signed distance. O(1).
 export nosuspend noalloc Ray.At(&self, t: f64): Vec3 {
     step := self.dir.Scale(t)
-    if step.IsFinite() {
-        return self.origin.Add(step)
-    }
+    if step.IsFinite() { return self.origin.Add(step) }
     // A large step can still end at a finite point after translation.
     // Recompute only overflowing coordinates, keeping tiny steps intact.
     return V3(
@@ -135,9 +127,7 @@ export nosuspend noalloc Ray.At(&self, t: f64): Vec3 {
 }
 
 Coordinate(start: f64, direction: f64, step: f64, t: f64): f64 {
-    if math.IsFinite(step) {
-        return start + step
-    }
+    if math.IsFinite(step) { return start + step }
     return 2.0 * (0.5 * start + 0.5 * direction * t)
 }
 

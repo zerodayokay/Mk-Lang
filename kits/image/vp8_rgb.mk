@@ -10,9 +10,7 @@ Chroma(p: []u8, a: int, b: int, c: int, d: int): int {
 // Each pixel is closest to x/2. The other sample is to the left for
 // even coordinates and to the right for odd ones, except at an edge.
 Neighbor(x: int, size: int): int {
-    if x == 0 || (x + 1 == size && (x & 1) == 1) {
-        return x >> 1
-    }
+    if x == 0 || (x + 1 == size && (x & 1) == 1) { return x >> 1 }
     return if (x & 1) == 0 { (x >> 1) - 1 } else { (x >> 1) + 1 }
 }
 

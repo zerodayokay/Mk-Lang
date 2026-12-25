@@ -32,71 +32,65 @@ export ResolveLocaleIndex(a: &Arena, p: &blob.Provider, loc: &Locale): OutOfMemo
     // 1. Exact base name match (lang-script-region -> lang-script -> lang-region -> lang)
     base := try loc.BaseName(a)
     var idx := p.FindLocale(base.AsBytes())
-    if idx >= 0 {
-        return idx
-    }
+    if idx >= 0 { return idx }
     if loc.script.Len() > 0 && loc.region.Len() > 0 {
         var t := Text.New(a)
-        try t.Push(loc.language)
-        try t.Push("-")
-        try t.Push(loc.script)
-        idx = p.FindLocale(t.Str().AsBytes())
-        if idx >= 0 {
-            return idx
+        try {
+            t.Push(loc.language)
+            t.Push("-")
+            t.Push(loc.script)
         }
+        idx = p.FindLocale(t.Str().AsBytes())
+        if idx >= 0 { return idx }
     }
     if loc.region.Len() > 0 {
         var t := Text.New(a)
-        try t.Push(loc.language)
-        try t.Push("-")
-        try t.Push(loc.region)
-        idx = p.FindLocale(t.Str().AsBytes())
-        if idx >= 0 {
-            return idx
+        try {
+            t.Push(loc.language)
+            t.Push("-")
+            t.Push(loc.region)
         }
+        idx = p.FindLocale(t.Str().AsBytes())
+        if idx >= 0 { return idx }
         // Check maximized script (e.g. zh-TW -> zh-Hant-TW -> zh-Hant)
         maxed := try loc.Maximize(a, p)
         t.Clear()
-        try t.Push(maxed.language)
-        try t.Push("-")
-        try t.Push(maxed.script)
-        try t.Push("-")
-        try t.Push(maxed.region)
-        idx = p.FindLocale(t.Str().AsBytes())
-        if idx >= 0 {
-            return idx
+        try {
+            t.Push(maxed.language)
+            t.Push("-")
+            t.Push(maxed.script)
+            t.Push("-")
+            t.Push(maxed.region)
         }
+        idx = p.FindLocale(t.Str().AsBytes())
+        if idx >= 0 { return idx }
         t.Clear()
-        try t.Push(maxed.language)
-        try t.Push("-")
-        try t.Push(maxed.script)
-        idx = p.FindLocale(t.Str().AsBytes())
-        if idx >= 0 {
-            return idx
+        try {
+            t.Push(maxed.language)
+            t.Push("-")
+            t.Push(maxed.script)
         }
+        idx = p.FindLocale(t.Str().AsBytes())
+        if idx >= 0 { return idx }
     }
     if loc.script.Len() > 0 {
         var t := Text.New(a)
-        try t.Push(loc.language)
-        try t.Push("-")
-        try t.Push(loc.script)
-        idx = p.FindLocale(t.Str().AsBytes())
-        if idx >= 0 {
-            return idx
+        try {
+            t.Push(loc.language)
+            t.Push("-")
+            t.Push(loc.script)
         }
+        idx = p.FindLocale(t.Str().AsBytes())
+        if idx >= 0 { return idx }
     }
     idx = p.FindLocale(loc.language.AsBytes())
-    if idx >= 0 {
-        return idx
-    }
+    if idx >= 0 { return idx }
     return DefaultUndIdx(p)
 }
 
 DefaultUndIdx(p: &blob.Provider): int {
     idx := p.FindLocale("en".AsBytes())
-    if idx >= 0 {
-        return idx
-    }
+    if idx >= 0 { return idx }
     u := p.FindLocale("und".AsBytes())
     return if u >= 0 { u } else { 0 }
 }
@@ -107,9 +101,7 @@ LookupSingle(a: &Arena, p: &blob.Provider, loc: &Locale): OutOfMemory!int {
     var cur := base
     for {
         idx := p.FindLocale(cur.AsBytes())
-        if idx >= 0 {
-            return idx
-        }
+        if idx >= 0 { return idx }
         b := cur.AsBytes()
         var dash := -1
         for i in 0..b.Len() {
@@ -117,9 +109,7 @@ LookupSingle(a: &Arena, p: &blob.Provider, loc: &Locale): OutOfMemory!int {
                 dash = i
             }
         }
-        if dash < 0 {
-            break
-        }
+        if dash < 0 { break }
         cur = cur[0..dash]
     }
     return -1
@@ -134,21 +124,15 @@ BestFitDistance(req: &Locale, cand: &Locale): int {
         }
         return 100
     }
-    if req.script != cand.script {
-        return 50
-    }
-    if req.region != cand.region {
-        return 5
-    }
+    if req.script != cand.script { return 50 }
+    if req.region != cand.region { return 5 }
     return 0
 }
 
 BestFitSingle(a: &Arena, p: &blob.Provider, loc: &Locale): OutOfMemory!int {
     // Fast path: direct resolution via base + maximized script/region.
     exact := try LookupSingle(a, p, loc)
-    if exact >= 0 && loc.region.Len() == 0 && loc.script.Len() == 0 {
-        return exact
-    }
+    if exact >= 0 && loc.region.Len() == 0 && loc.script.Len() == 0 { return exact }
     maxed := try loc.Maximize(a, p)
     // Try maxed lang-script-region, lang-script, lang-region before scanning.
     var best_idx := -1
@@ -156,15 +140,11 @@ BestFitSingle(a: &Arena, p: &blob.Provider, loc: &Locale): OutOfMemory!int {
     n := p.LocaleCount()
     for i in 0..n {
         tag := p.LocaleTag(i)
-        if tag == "und" {
-            continue
-        }
+        if tag == "und" { continue }
         // Quick first-byte filter (except nb/no).
         tb := tag.AsBytes()
         lb := maxed.language.AsBytes()
-        if tb.Len() > 0 && lb.Len() > 0 && tb[0] != lb[0] {
-            continue
-        }
+        if tb.Len() > 0 && lb.Len() > 0 && tb[0] != lb[0] { continue }
         cand := Locale.Parse(a, p, tag) else e {
             match e {
                 InvalidLocale { continue }
@@ -176,9 +156,7 @@ BestFitSingle(a: &Arena, p: &blob.Provider, loc: &Locale): OutOfMemory!int {
         if d < best_dist {
             best_dist = d
             best_idx = i
-            if d == 0 {
-                break
-            }
+            if d == 0 { break }
         }
     }
     return best_idx

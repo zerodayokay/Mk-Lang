@@ -56,10 +56,7 @@ test "PG-Exact civil text, binary and parameters agree at the finite endpoints" 
         match row.CivilDate(0) {
             ok(_) { Assert(false) }
             err(e) {
-                match e {
-                    TypeMismatch(..) {}
-                    _ { Assert(false) }
-                }
+                if !(e is TypeMismatch(..)) { Assert(false) }
             }
         }
         d := time.CivilDate.FromDays(days + PgEpochUnixDays).Must()

@@ -70,9 +70,7 @@ export DisplayNames.New(
 }
 
 LookupDispSlot(p: &blob.Provider, start_idx: int, slot: int, key: []u8): ?str from p {
-    if p.disp.Len() < p.LocaleCount() * 4 {
-        return none
-    }
+    if p.disp.Len() < p.LocaleCount() * 4 { return none }
     var cur := start_idx
     for cur >= 0 {
         roff := int(blob.U32(p.disp, cur * 4))
@@ -80,9 +78,7 @@ LookupDispSlot(p: &blob.Provider, start_idx: int, slot: int, key: []u8): ?str fr
             sub_rel := int(blob.U32(p.disp, roff + slot * 4))
             if sid := p.KvLookup(p.disp, roff + sub_rel, key) {
                 s := p.Str(sid)
-                if s.Len() > 0 {
-                    return some(s)
-                }
+                if s.Len() > 0 { return some(s) }
             }
         }
         cur = p.ParentOf(cur)
@@ -93,15 +89,13 @@ LookupDispSlot(p: &blob.Provider, start_idx: int, slot: int, key: []u8): ?str fr
 /// Looks up the localized display name of `code` per ECMA-402 `DisplayNames.prototype.of(code)`.
 /// Returns `none` only when `fallback == FallbackMode.None` and no name exists.
 export DisplayNames.Of(&self, a: &Arena, code: str): OutOfMemory!?str from a {
-    if code.Len() == 0 {
-        return none
-    }
+    if code.Len() == 0 { return none }
     match self.kind {
         .Language {
             loc := locale.Locale.Parse(a, self.prov, code) else e {
                 match e {
                     locale.InvalidLocale {
-                        return if self.fallback == FallbackMode.Code {
+                        return if self.fallback == .Code {
                             some(try a.Dup(code))
                         } else {
                             none
@@ -111,7 +105,7 @@ export DisplayNames.Of(&self, a: &Arena, code: str): OutOfMemory!?str from a {
                 }
             }
             base := try loc.BaseName(a)
-            if self.lang_display == LanguageDisplay.Dialect {
+            if self.lang_display == .Dialect {
                 if exact := LookupDispSlot(self.prov, self.locale_idx, 0, base.AsBytes()) {
                     return some(try a.Dup(exact))
                 }
@@ -124,11 +118,9 @@ export DisplayNames.Of(&self, a: &Arena, code: str): OutOfMemory!?str from a {
                 loc.language.AsBytes(),
             ) else { "" }
             if lang_name.Len() == 0 {
-                return if self.fallback == FallbackMode.Code { some(try a.Dup(base)) } else { none }
+                return if self.fallback == .Code { some(try a.Dup(base)) } else { none }
             }
-            if loc.script.Len() == 0 && loc.region.Len() == 0 {
-                return some(try a.Dup(lang_name))
-            }
+            if loc.script.Len() == 0 && loc.region.Len() == 0 { return some(try a.Dup(lang_name)) }
             var t := Text.New(a)
             try t.Push(lang_name)
             try t.Push(" (")
@@ -175,7 +167,7 @@ export DisplayNames.Of(&self, a: &Arena, code: str): OutOfMemory!?str from a {
                     return some(try a.Dup(s))
                 }
             }
-            return if self.fallback == FallbackMode.Code { some(try a.Dup(code)) } else { none }
+            return if self.fallback == .Code { some(try a.Dup(code)) } else { none }
         }
         .Region {
             b := code.AsBytes()
@@ -187,7 +179,7 @@ export DisplayNames.Of(&self, a: &Arena, code: str): OutOfMemory!?str from a {
             if s := LookupDispSlot(self.prov, self.locale_idx, 2, buf[..]) {
                 return some(try a.Dup(s))
             }
-            return if self.fallback == FallbackMode.Code { some(try a.Dup(code)) } else { none }
+            return if self.fallback == .Code { some(try a.Dup(code)) } else { none }
         }
         .Currency {
             b := code.AsBytes()
@@ -199,7 +191,7 @@ export DisplayNames.Of(&self, a: &Arena, code: str): OutOfMemory!?str from a {
             if s := LookupDispSlot(self.prov, self.locale_idx, 3, buf[..]) {
                 return some(try a.Dup(s))
             }
-            return if self.fallback == FallbackMode.Code { some(try a.Dup(code)) } else { none }
+            return if self.fallback == .Code { some(try a.Dup(code)) } else { none }
         }
         .Calendar {
             var key := code
@@ -213,13 +205,13 @@ export DisplayNames.Of(&self, a: &Arena, code: str): OutOfMemory!?str from a {
             if s := LookupDispSlot(self.prov, self.locale_idx, 4, key.AsBytes()) {
                 return some(try a.Dup(s))
             }
-            return if self.fallback == FallbackMode.Code { some(try a.Dup(key)) } else { none }
+            return if self.fallback == .Code { some(try a.Dup(key)) } else { none }
         }
         .DateTimeField {
             if s := LookupDispSlot(self.prov, self.locale_idx, 5, code.AsBytes()) {
                 return some(try a.Dup(s))
             }
-            return if self.fallback == FallbackMode.Code { some(try a.Dup(code)) } else { none }
+            return if self.fallback == .Code { some(try a.Dup(code)) } else { none }
         }
     }
 }

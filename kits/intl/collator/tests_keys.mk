@@ -62,13 +62,13 @@ test "Collator key matches direct comparison across both profiles and all levels
     for p in [blob.BakedFull(), blob.BakedMinimal()] {
         for tag in ["en-US", "en-u-kn-kf-upper", "sv-SE", "de-u-co-phonebk", "fr-CA"] {
             res := try locale.LookupMatcher(a, &p, &[tag], "en")
-            for s in [Sensitivity.Base, Sensitivity.Accent, Sensitivity.Case, Sensitivity.Variant] {
+            for s in [Sensitivity.Base, .Accent, .Case, .Variant] {
                 var opts := CollatorOptions.Default()
                 opts.sensitivity = s
                 for special in [false, true] {
                     opts.numeric = special
                     opts.ignore_punctuation = special
-                    if special { opts.case_first = CaseFirst.Lower }
+                    if special { opts.case_first = .Lower }
                     c := try Collator.New(a, &p, &res, opts)
                     pairs += try CheckPairs(a, mut work, &c, &names)
                 }
@@ -76,7 +76,7 @@ test "Collator key matches direct comparison across both profiles and all levels
         }
     }
     Assert(pairs == 81920)
-    try sys.Print("direct comparisons={pairs}\n", (pairs))
+    try sys.Print("direct comparisons={pairs}\n")
 }
 
 MakeKey(
@@ -117,7 +117,7 @@ test "Collator keys outlive input and reject different settings or tables" (sys:
         RejectPair(&k, &different)
     }
     var opts := defaults
-    opts.usage = Usage.Search
+    opts.usage = .Search
     search := try MakeKey(a, &temp, &full, "en-US", opts)
     RejectPair(&k, &search)
     opts = defaults
@@ -125,7 +125,7 @@ test "Collator keys outlive input and reject different settings or tables" (sys:
     punctuation := try MakeKey(a, &temp, &full, "en-US", opts)
     RejectPair(&k, &punctuation)
     opts = defaults
-    opts.sensitivity = Sensitivity.Case
+    opts.sensitivity = .Case
     cases := try MakeKey(a, &temp, &full, "en-US", opts)
     RejectPair(&k, &cases)
     opts = defaults
@@ -159,7 +159,7 @@ test "Collator sorted report reuses one key per client across repeated sorts" (s
     var rows := List[str].New(a)
     for n in 1..17 {
         for place in places {
-            try rows.Push(try a.Fmt("{place} {n}", (place, n)))
+            try rows.Push(try a.Fmt("{place} {n}"))
         }
     }
     clients := rows.Done()[..]
@@ -276,7 +276,7 @@ test "Collator key failure releases work and leaves earlier keys intact" (sys: &
             Assert(counted.Live() == 0 && counted.Bytes() == 0)
             if reached {
                 Assert(at > 3)
-                try sys.Print("refusals={at} persistent={persistent}\n", (at, persistent))
+                try sys.Print("refusals={at} persistent={persistent}\n")
                 break
             }
         }

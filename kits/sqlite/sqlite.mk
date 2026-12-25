@@ -159,40 +159,25 @@ export AsWrongType(e: AnyError): ?(col: int, want: ValueKind, got: ValueKind) {
 
 /// Reports whether e is Busy (SQLITE_BUSY).
 export IsBusy(e: Error): bool {
-    return match e {
-        db.Busy { true }
-        _ { false }
-    }
+    return e is db.Busy
 }
 
 /// Reports whether e is Misuse (SQLITE_MISUSE or invalid WalPool path).
 export IsMisuse(e: Error): bool {
-    return match e {
-        db.Misuse { true }
-        _ { false }
-    }
+    return e is db.Misuse
 }
 
 /// Reports whether e is OutOfMemory.
 export IsOutOfMemory(e: Error): bool {
-    return match e {
-        OutOfMemory { true }
-        _ { false }
-    }
+    return e is OutOfMemory
 }
 
 /// Reports whether e is Canceled.
 export IsCanceled(e: Error): bool {
-    return match e {
-        Canceled { true }
-        _ { false }
-    }
+    return e is Canceled
 }
 
 /// Report a connection interruption separately from task cancellation.
 export IsInterrupted(e: Error): bool {
-    return match e {
-        db.Interrupted { true }
-        _ { false }
-    }
+    return e is db.Interrupted
 }

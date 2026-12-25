@@ -87,9 +87,7 @@ test "Collator resolves all singles, gaps, pairs, triples and shorter prefixes" 
         } else {
             Assert(singles == 38443 && pairs == 956 && triples == 8)
         }
-        try sys.Print("singles={singles} gaps={gaps} pairs={pairs} triples={triples}\n", (
-            singles, gaps, pairs, triples,
-        ))
+        try sys.Print("singles={singles} gaps={gaps} pairs={pairs} triples={triples}\n")
     }
 }
 

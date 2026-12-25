@@ -129,9 +129,7 @@ DecodeTypeInfo(r: mut TokReader, a: &Arena, col: mut Column): Error!void {
         }
         TdsTime | TdsDateTime2 | TdsDateTimeOffset {
             col.scale = try r.ReadU8()
-            if col.scale > 7 {
-                fail Protocol(detail: "TDS temporal scale > 7")
-            }
+            if col.scale > 7 { fail Protocol(detail: "TDS temporal scale > 7") }
             return
         }
         TdsDecimalN | TdsNumericN | TdsDecimalLegacy | TdsNumericLegacy {
@@ -177,9 +175,11 @@ DecodeTypeInfo(r: mut TokReader, a: &Arena, col: mut Column): Error!void {
             col.is_plp = true
             schema_present := try r.ReadU8()
             if schema_present != 0 {
-                _ = try r.ReadBVarChar(a)
-                _ = try r.ReadBVarChar(a)
-                _ = try r.ReadUsVarChar(a)
+                try {
+                    _ = r.ReadBVarChar(a)
+                    _ = r.ReadBVarChar(a)
+                    _ = r.ReadUsVarChar(a)
+                }
             }
             return
         }
@@ -196,9 +196,7 @@ DecodeTypeInfo(r: mut TokReader, a: &Arena, col: mut Column): Error!void {
 // Decodes a PLP (Partially Length-Prefixed) payload into a byte slice in a, or none for PLP_NULL.
 DecodePlp(r: mut TokReader, a: &Arena, limits: Limits): Error!?[]u8 from a {
     total_len := try r.ReadU64LE()
-    if total_len == 0xFFFF_FFFF_FFFF_FFFF {
-        return none
-    }
+    if total_len == 0xFFFF_FFFF_FFFF_FFFF { return none }
     lim := EffectiveLimits(limits)
     if total_len != 0xFFFF_FFFF_FFFF_FFFE {
         if total_len > Cast[u64](lim.max_message_bytes) || total_len > Cast[u64](r.Rem()) {
@@ -224,9 +222,7 @@ DecodePlp(r: mut TokReader, a: &Arena, limits: Limits): Error!?[]u8 from a {
     var acc := List[u8].New(a)
     for {
         size := int(try r.ReadU32LE())
-        if size == 0 {
-            return some(acc.Done()[..])
-        }
+        if size == 0 { return some(acc.Done()[..]) }
         n := acc.Len()
         if size > lim.max_message_bytes - n || size > r.Rem() {
             fail Protocol(detail: "PLP chunk exceeds remaining bytes")
@@ -241,92 +237,84 @@ DecodeColValue(r: mut TokReader, a: &Arena, col: &Column, limits: Limits): Error
     tid := col.tds_type
     match tid {
         TdsNull {
-            return Value.Null
+            return .Null
         }
         TdsBit {
-            return Value.Bool(v: try r.ReadU8() != 0)
+            return .Bool(v: try r.ReadU8() != 0)
         }
         TdsBitN {
             n := int(try r.ReadU8())
-            if n == 0 {
-                return Value.Null
-            }
-            if n != 1 {
-                fail Protocol(detail: "invalid BITN length")
-            }
-            return Value.Bool(v: try r.ReadU8() != 0)
+            if n == 0 { return .Null }
+            if n != 1 { fail Protocol(detail: "invalid BITN length") }
+            return .Bool(v: try r.ReadU8() != 0)
         }
         TdsInt1 {
-            return Value.U8(v: try r.ReadU8())
+            return .U8(v: try r.ReadU8())
         }
         TdsInt2 {
-            return Value.I16(v: Trunc[i16](try r.ReadU16LE()))
+            return .I16(v: Trunc[i16](try r.ReadU16LE()))
         }
         TdsInt4 {
-            return Value.I32(v: Trunc[i32](try r.ReadU32LE()))
+            return .I32(v: Trunc[i32](try r.ReadU32LE()))
         }
         TdsInt8 {
-            return Value.I64(v: Trunc[i64](try r.ReadU64LE()))
+            return .I64(v: Trunc[i64](try r.ReadU64LE()))
         }
         TdsIntN {
             n := int(try r.ReadU8())
             return match n {
-                0 { Value.Null }
-                1 { Value.U8(v: try r.ReadU8()) }
-                2 { Value.I16(v: Trunc[i16](try r.ReadU16LE())) }
-                4 { Value.I32(v: Trunc[i32](try r.ReadU32LE())) }
-                8 { Value.I64(v: Trunc[i64](try r.ReadU64LE())) }
+                0 { .Null }
+                1 { .U8(v: try r.ReadU8()) }
+                2 { .I16(v: Trunc[i16](try r.ReadU16LE())) }
+                4 { .I32(v: Trunc[i32](try r.ReadU32LE())) }
+                8 { .I64(v: Trunc[i64](try r.ReadU64LE())) }
                 _ { fail Protocol(detail: "invalid INTN length") }
             }
         }
         TdsFlt4 {
-            return Value.F32(v: f32.FromBits(try r.ReadU32LE()))
+            return .F32(v: f32.FromBits(try r.ReadU32LE()))
         }
         TdsFlt8 {
-            return Value.F64(v: f64.FromBits(try r.ReadU64LE()))
+            return .F64(v: f64.FromBits(try r.ReadU64LE()))
         }
         TdsFltN {
             n := int(try r.ReadU8())
             return match n {
-                0 { Value.Null }
-                4 { Value.F32(v: f32.FromBits(try r.ReadU32LE())) }
-                8 { Value.F64(v: f64.FromBits(try r.ReadU64LE())) }
+                0 { .Null }
+                4 { .F32(v: f32.FromBits(try r.ReadU32LE())) }
+                8 { .F64(v: f64.FromBits(try r.ReadU64LE())) }
                 _ { fail Protocol(detail: "invalid FLTN length") }
             }
         }
         TdsMoney4 {
             v := Trunc[i32](try r.ReadU32LE())
-            return Value.Decimal(v: try FormatMoneyScaled(a, i64(v)))
+            return .Decimal(v: try FormatMoneyScaled(a, i64(v)))
         }
         TdsMoney {
             // TDS MONEY is high i32 LE first, low u32 LE second!
             hi := Trunc[i32](try r.ReadU32LE())
             lo := try r.ReadU32LE()
             combined := (i64(hi) << 32) | i64(lo)
-            return Value.Decimal(v: try FormatMoneyScaled(a, combined))
+            return .Decimal(v: try FormatMoneyScaled(a, combined))
         }
         TdsMoneyN {
             n := int(try r.ReadU8())
-            if n == 0 {
-                return Value.Null
-            }
+            if n == 0 { return .Null }
             if n == 4 {
                 v := Trunc[i32](try r.ReadU32LE())
-                return Value.Decimal(v: try FormatMoneyScaled(a, i64(v)))
+                return .Decimal(v: try FormatMoneyScaled(a, i64(v)))
             }
             if n == 8 {
                 hi := Trunc[i32](try r.ReadU32LE())
                 lo := try r.ReadU32LE()
                 combined := (i64(hi) << 32) | i64(lo)
-                return Value.Decimal(v: try FormatMoneyScaled(a, combined))
+                return .Decimal(v: try FormatMoneyScaled(a, combined))
             }
             fail Protocol(detail: "invalid MONEYN length")
         }
         TdsDecimalN | TdsNumericN | TdsDecimalLegacy | TdsNumericLegacy {
             n := int(try r.ReadU8())
-            if n == 0 {
-                return Value.Null
-            }
+            if n == 0 { return .Null }
             if n != 5 && n != 9 && n != 13 && n != 17 {
                 fail Protocol(detail: "invalid DECIMALN length")
             }
@@ -337,59 +325,43 @@ DecodeColValue(r: mut TokReader, a: &Arena, col: &Column, limits: Limits): Error
                 words[i] = try r.ReadU32LE()
             }
             s := try FormatDecimal128(a, sign, col.scale, words)
-            return Value.Decimal(v: s)
+            return .Decimal(v: s)
         }
         TdsGuid {
             n := int(try r.ReadU8())
-            if n == 0 {
-                return Value.Null
-            }
-            if n != 16 {
-                fail Protocol(detail: "invalid GUID length")
-            }
+            if n == 0 { return .Null }
+            if n != 16 { fail Protocol(detail: "invalid GUID length") }
             off := try r.TakeRange(16)
             var wire: [16]u8 = [0; 16]
             (mut wire[..]).CopyFrom(r.Bytes()[off..off + 16])
-            return Value.Uuid(v: SwapUuidEndian(wire))
+            return .Uuid(v: SwapUuidEndian(wire))
         }
         TdsDate {
             n := int(try r.ReadU8())
-            if n == 0 {
-                return Value.Null
-            }
-            if n != 3 {
-                fail Protocol(detail: "invalid DATE length")
-            }
+            if n == 0 { return .Null }
+            if n != 3 { fail Protocol(detail: "invalid DATE length") }
             off := try r.TakeRange(3)
             days := u32(r.Bytes()[off]) | (u32(r.Bytes()[off + 1]) << 8) | (u32(r.Bytes()[off + 2]) << 16)
-            return Value.Date(v: try TdsDaysToSqlDate(days))
+            return .Date(v: try TdsDaysToSqlDate(days))
         }
         TdsTime {
             n := int(try r.ReadU8())
-            if n == 0 {
-                return Value.Null
-            }
-            if n < 3 || n > 5 {
-                fail Protocol(detail: "invalid TIME length")
-            }
+            if n == 0 { return .Null }
+            if n < 3 || n > 5 { fail Protocol(detail: "invalid TIME length") }
             off := try r.TakeRange(n)
-            return Value.Time(v: try DecodeTdsTime(r.Bytes()[off..off + n], col.scale))
+            return .Time(v: try DecodeTdsTime(r.Bytes()[off..off + n], col.scale))
         }
         TdsDateTime2 {
             n := int(try r.ReadU8())
-            if n == 0 {
-                return Value.Null
-            }
-            if n < 6 || n > 8 {
-                fail Protocol(detail: "invalid DATETIME2 length")
-            }
+            if n == 0 { return .Null }
+            if n < 6 || n > 8 { fail Protocol(detail: "invalid DATETIME2 length") }
             tlen := n - 3
             toff := try r.TakeRange(tlen)
             doff := try r.TakeRange(3)
             tm := try DecodeTdsTime(r.Bytes()[toff..toff + tlen], col.scale)
             days := u32(r.Bytes()[doff]) | (u32(r.Bytes()[doff + 1]) << 8) | (u32(r.Bytes()[doff + 2]) << 16)
             d := try TdsDaysToSqlDate(days)
-            return Value.DateTime2(v: SqlDateTime2(
+            return .DateTime2(v: SqlDateTime2(
                 year: d.year,
                 month: d.month,
                 day: d.day,
@@ -402,12 +374,8 @@ DecodeColValue(r: mut TokReader, a: &Arena, col: &Column, limits: Limits): Error
         }
         TdsDateTimeOffset {
             n := int(try r.ReadU8())
-            if n == 0 {
-                return Value.Null
-            }
-            if n < 8 || n > 10 {
-                fail Protocol(detail: "invalid DATETIMEOFFSET length")
-            }
+            if n == 0 { return .Null }
+            if n < 8 || n > 10 { fail Protocol(detail: "invalid DATETIMEOFFSET length") }
             tlen := n - 5
             toff := try r.TakeRange(tlen)
             doff := try r.TakeRange(3)
@@ -425,7 +393,7 @@ DecodeColValue(r: mut TokReader, a: &Arena, col: &Column, limits: Limits): Error
                 tm.second,
                 i32(off_min),
             )
-            return Value.DateTimeOffset(v: SqlDateTimeOffset(
+            return .DateTimeOffset(v: SqlDateTimeOffset(
                 year: loc.date.year,
                 month: loc.date.month,
                 day: loc.date.day,
@@ -440,95 +408,79 @@ DecodeColValue(r: mut TokReader, a: &Arena, col: &Column, limits: Limits): Error
         TdsDateTime4 {
             days := try r.ReadU16LE()
             mins := try r.ReadU16LE()
-            return Value.DateTime2(v: try DecodeSmallDateTime(days, mins))
+            return .DateTime2(v: try DecodeSmallDateTime(days, mins))
         }
         TdsDateTime {
             days := Trunc[i32](try r.ReadU32LE())
             ticks := try r.ReadU32LE()
-            return Value.DateTime2(v: try DecodeLegacyDateTime(days, ticks))
+            return .DateTime2(v: try DecodeLegacyDateTime(days, ticks))
         }
         TdsDateTimeN {
             n := int(try r.ReadU8())
-            if n == 0 {
-                return Value.Null
-            }
-            if n != col.max_len {
-                fail Protocol(detail: "DATETIMN length does not match column")
-            }
+            if n == 0 { return .Null }
+            if n != col.max_len { fail Protocol(detail: "DATETIMN length does not match column") }
             if n == 4 {
                 days := try r.ReadU16LE()
                 mins := try r.ReadU16LE()
-                return Value.DateTime2(v: try DecodeSmallDateTime(days, mins))
+                return .DateTime2(v: try DecodeSmallDateTime(days, mins))
             }
             if n == 8 {
                 days := Trunc[i32](try r.ReadU32LE())
                 ticks := try r.ReadU32LE()
-                return Value.DateTime2(v: try DecodeLegacyDateTime(days, ticks))
+                return .DateTime2(v: try DecodeLegacyDateTime(days, ticks))
             }
             fail Protocol(detail: "invalid DATETIMN length")
         }
         TdsNVarChar | TdsNChar | TdsXml {
             if col.is_plp {
-                b := try DecodePlp(r, a, limits) else return Value.Null
-                return Value.Str(v: try DecodeUtf16LE(a, b))
+                b := try DecodePlp(r, a, limits) else return .Null
+                return .Str(v: try DecodeUtf16LE(a, b))
             }
             blen := try r.ReadU16LE()
-            if blen == 0xFFFF {
-                return Value.Null
-            }
+            if blen == 0xFFFF { return .Null }
             off := try r.TakeRange(int(blen))
-            return Value.Str(v: try DecodeUtf16LE(a, r.Bytes()[off..off + int(blen)]))
+            return .Str(v: try DecodeUtf16LE(a, r.Bytes()[off..off + int(blen)]))
         }
         TdsBigVarChar | TdsBigChar {
             if col.is_plp {
-                b := try DecodePlp(r, a, limits) else return Value.Null
-                return Value.Str(v: try DecodeVarcharBytes(a, b))
+                b := try DecodePlp(r, a, limits) else return .Null
+                return .Str(v: try DecodeVarcharBytes(a, b))
             }
             blen := try r.ReadU16LE()
-            if blen == 0xFFFF {
-                return Value.Null
-            }
+            if blen == 0xFFFF { return .Null }
             off := try r.TakeRange(int(blen))
-            return Value.Str(v: try DecodeVarcharBytes(a, r.Bytes()[off..off + int(blen)]))
+            return .Str(v: try DecodeVarcharBytes(a, r.Bytes()[off..off + int(blen)]))
         }
         TdsBigVarBin | TdsBigBin {
             if col.is_plp {
-                b := try DecodePlp(r, a, limits) else return Value.Null
-                return Value.Bytes(v: b)
+                b := try DecodePlp(r, a, limits) else return .Null
+                return .Bytes(v: b)
             }
             blen := try r.ReadU16LE()
-            if blen == 0xFFFF {
-                return Value.Null
-            }
+            if blen == 0xFFFF { return .Null }
             n := int(blen)
             off := try r.TakeRange(n)
             dst := try a.Slice[u8](n)
             dst.CopyFrom(r.Bytes()[off..off + n])
-            return Value.Bytes(v: dst[..])
+            return .Bytes(v: dst[..])
         }
         TdsVarBinLegacy | TdsBinLegacy {
             n := int(try r.ReadU8())
-            if n == 0 {
-                return Value.Null
-            }
+            if n == 0 { return .Null }
             off := try r.TakeRange(n)
             dst := try a.Slice[u8](n)
             dst.CopyFrom(r.Bytes()[off..off + n])
-            return Value.Bytes(v: dst[..])
+            return .Bytes(v: dst[..])
         }
         TdsVarCharLegacy | TdsCharLegacy {
             n := int(try r.ReadU8())
-            if n == 0 {
-                return Value.Null
-            }
+            if n == 0 { return .Null }
             off := try r.TakeRange(n)
-            return Value.Str(v: try DecodeVarcharBytes(a, r.Bytes()[off..off + n]))
+            return .Str(v: try DecodeVarcharBytes(a, r.Bytes()[off..off + n]))
         }
         TdsText | TdsNText | TdsImage {
             tp_len := int(try r.ReadU8())
-            if tp_len == 0 {
-                return Value.Null
-            }
+            if tp_len == 0 { return .Null }
             try r.Skip(tp_len + 8)
             dlen := int(try r.ReadU32LE())
             if dlen > EffectiveLimits(limits).max_message_bytes {
@@ -536,25 +488,19 @@ DecodeColValue(r: mut TokReader, a: &Arena, col: &Column, limits: Limits): Error
             }
             off := try r.TakeRange(dlen)
             raw := r.Bytes()[off..off + dlen]
-            if tid == TdsNText {
-                return Value.Str(v: try DecodeUtf16LE(a, raw))
-            }
-            if tid == TdsText {
-                return Value.Str(v: try DecodeVarcharBytes(a, raw))
-            }
+            if tid == TdsNText { return .Str(v: try DecodeUtf16LE(a, raw)) }
+            if tid == TdsText { return .Str(v: try DecodeVarcharBytes(a, raw)) }
             dst := try a.Slice[u8](dlen)
             dst.CopyFrom(raw)
-            return Value.Bytes(v: dst[..])
+            return .Bytes(v: dst[..])
         }
         TdsSsVariant {
             total := int(try r.ReadU32LE())
-            if total == 0 {
-                return Value.Null
-            }
+            if total == 0 { return .Null }
             off := try r.TakeRange(total)
             dst := try a.Slice[u8](total)
             dst.CopyFrom(r.Bytes()[off..off + total])
-            return Value.Bytes(v: dst[..])
+            return .Bytes(v: dst[..])
         }
         _ {
             fail Protocol(detail: "unsupported TDS column value type")
@@ -564,9 +510,7 @@ DecodeColValue(r: mut TokReader, a: &Arena, col: &Column, limits: Limits): Error
 
 // SMALLDATETIME counts whole minutes from midnight.
 DecodeSmallDateTime(days: u16, mins: u16): Protocol!SqlDateTime2 {
-    if mins >= 1440 {
-        fail Protocol(detail: "SMALLDATETIME minute outside a day")
-    }
+    if mins >= 1440 { fail Protocol(detail: "SMALLDATETIME minute outside a day") }
     d := try SqlDateFromDays(i64(days) - Days1900To1970)
     return SqlDateTime2(
         year: d.year,
@@ -581,12 +525,8 @@ DecodeSmallDateTime(days: u16, mins: u16): Protocol!SqlDateTime2 {
 // Decodes SQL Server legacy DATETIME (days since 1900-01-01 + 1/300s ticks).
 DecodeLegacyDateTime(days: i32, ticks: u32): Protocol!SqlDateTime2 {
     d := try SqlDateFromDays(i64(days) - Days1900To1970)
-    if d.year < 1753 {
-        fail Protocol(detail: "DATETIME before 1753-01-01")
-    }
-    if ticks >= 25_920_000 {
-        fail Protocol(detail: "DATETIME tick outside a day")
-    }
+    if d.year < 1753 { fail Protocol(detail: "DATETIME before 1753-01-01") }
+    if ticks >= 25_920_000 { fail Protocol(detail: "DATETIME tick outside a day") }
     total_ms := (u64(ticks) * 1000 + 150) / 300
     total_sec := total_ms / 1000
     ms := Trunc[u32](total_ms % 1000)
@@ -607,9 +547,7 @@ DecodeEnvChange(r: mut TokReader, a: &Arena into st, st: mut SessionState): Erro
     elen := int(try r.ReadU16LE())
     off := try r.TakeRange(elen)
     payload := r.Bytes()[off..off + elen]
-    if payload.Len() == 0 {
-        return
-    }
+    if payload.Len() == 0 { return }
     var er := TokReader(data: payload, pos: 0, feed: none)
     etype := try er.ReadU8()
     match etype {
@@ -696,15 +634,11 @@ DecodeTokenStream(
     var saw_final_done := false
 
     for r.Rem() > 0 {
-        if saw_final_done {
-            fail Protocol(detail: "tokens after final TDS result")
-        }
+        if saw_final_done { fail Protocol(detail: "tokens after final TDS result") }
         tok := try r.ReadU8()
         match tok {
             TokColMetadata {
-                if has_cur_set {
-                    fail Protocol(detail: "missing DONE between result sets")
-                }
+                if has_cur_set { fail Protocol(detail: "missing DONE between result sets") }
                 cur_cols = try ReadColumns(mut r, a, lim) else {
                     cur_cols = &EmptyCols
                     continue

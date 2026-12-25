@@ -82,10 +82,8 @@ var KernelCache: Mutex[KernelFns] = Mutex[KernelFns].New(Zero[KernelFns]())
 LoadKernelFns(io: Io): net.Error!KernelFns {
     var g := try KernelCache.Lock(io)
     defer g.Unlock()
-    if g.Ref().loaded {
-        return *g.Ref()
-    }
-    k32 := dl.Open(io, "kernel32.dll", dl.Search.System) else fail net.Unsupported
+    if g.Ref().loaded { return *g.Ref() }
+    k32 := dl.Open(io, "kernel32.dll", .System) else fail net.Unsupported
     s_create_file := k32.Symbol("CreateFileW") else {
         k32.Close(io)
         fail net.Unsupported
@@ -162,9 +160,7 @@ LoadKernelFns(io: Io): net.Error!KernelFns {
 }
 
 WinClose(fns: &KernelFns, handle: uint) {
-    if handle == 0 || handle == InvalidHandleValue {
-        return
-    }
+    if handle == 0 || handle == InvalidHandleValue { return }
     unsafe "CloseHandle(HANDLE): BOOL" {
         f := raw.FnFromAddr[fn(uint): i32](fns.close_handle)
         _ = f(handle)
@@ -172,9 +168,7 @@ WinClose(fns: &KernelFns, handle: uint) {
 }
 
 WinSetEvent(fn_set_event: uint, ev: uint) {
-    if ev == 0 {
-        return
-    }
+    if ev == 0 { return }
     unsafe "SetEvent(HANDLE): BOOL" {
         f := raw.FnFromAddr[fn(uint): i32](fn_set_event)
         _ = f(ev)
@@ -182,9 +176,7 @@ WinSetEvent(fn_set_event: uint, ev: uint) {
 }
 
 WinResetEvent(fn_reset_event: uint, ev: uint) {
-    if ev == 0 {
-        return
-    }
+    if ev == 0 { return }
     unsafe "ResetEvent(HANDLE): BOOL" {
         f := raw.FnFromAddr[fn(uint): i32](fn_reset_event)
         _ = f(ev)
@@ -450,9 +442,7 @@ impl net.Transport for WinPipeTransport {
             io.Sleep(time.Nanos(0)) else fail Canceled
             return 0
         }
-        if self.rshut.Load() {
-            return 0
-        }
+        if self.rshut.Load() { return 0 }
         want := if buf.Len() > PipeChunkMax { PipeChunkMax } else { buf.Len() }
         var buf_addr: uint = 0
         unsafe "buf lives across RunPipeOp until kernel IRP is retired" {
@@ -472,18 +462,10 @@ impl net.Transport for WinPipeTransport {
             os_err: 0,
         )
         res := try RunPipeOp(io, args)
-        if res.status == IoOk {
-            return int(res.got)
-        }
-        if res.status == IoEof {
-            return 0
-        }
-        if res.status == IoCanceled {
-            fail Canceled
-        }
-        if res.status == IoReset {
-            fail net.Reset
-        }
+        if res.status == IoOk { return int(res.got) }
+        if res.status == IoEof { return 0 }
+        if res.status == IoCanceled { fail Canceled }
+        if res.status == IoReset { fail net.Reset }
         fail net.Os(code: i64(res.os_err))
     }
 
@@ -494,9 +476,7 @@ impl net.Transport for WinPipeTransport {
         }
         var off := 0
         for off < data.Len() {
-            if self.wshut.Load() {
-                fail Closed
-            }
+            if self.wshut.Load() { fail Closed }
             rem := data.Len() - off
             chunk := if rem > PipeChunkMax { PipeChunkMax } else { rem }
             var buf_addr: uint = 0
@@ -518,21 +498,13 @@ impl net.Transport for WinPipeTransport {
             )
             res := try RunPipeOp(io, args)
             if res.status == IoOk {
-                if res.got == 0 {
-                    fail net.Os(code: 0)
-                }
+                if res.got == 0 { fail net.Os(code: 0) }
                 off += int(res.got)
                 continue
             }
-            if res.status == IoClosed {
-                fail Closed
-            }
-            if res.status == IoCanceled {
-                fail Canceled
-            }
-            if res.status == IoReset {
-                fail net.Reset
-            }
+            if res.status == IoClosed { fail Closed }
+            if res.status == IoCanceled { fail Canceled }
+            if res.status == IoReset { fail net.Reset }
             fail net.Os(code: i64(res.os_err))
         }
     }
@@ -594,9 +566,7 @@ impl net.Transport for WinPipeTransport {
 /// Opens a Windows Named Pipe (e.g. `\\.\pipe\MSSQL$SQLEXPRESS\sql\query`)
 /// in overlapped byte-stream mode and boxes it as a net.Conn on h.
 export DialPipe(h: &Heap, io: Io, pipe_name: str): net.Error!net.Conn from h {
-    if pipe_name.Len() == 0 {
-        fail net.InvalidAddress
-    }
+    if pipe_name.Len() == 0 { fail net.InvalidAddress }
     fns := try LoadKernelFns(io)
     var a := try Arena.New(h)
     defer a.Free()
@@ -628,18 +598,12 @@ export DialPipe(h: &Heap, io: Io, pipe_name: str): net.Error!net.Conn from h {
             break
         }
         dial_err = dial_res.err
-        if dial_err == ErrPipeBusy && attempt < 39 {
-            continue
-        }
+        if dial_err == ErrPipeBusy && attempt < 39 { continue }
         break
     }
     if dial_handle == 0 {
-        if dial_err == ErrFileNotFound {
-            fail net.Refused
-        }
-        if dial_err == ErrInvalidName {
-            fail net.InvalidAddress
-        }
+        if dial_err == ErrFileNotFound { fail net.Refused }
+        if dial_err == ErrInvalidName { fail net.InvalidAddress }
         fail net.Os(code: i64(dial_err))
     }
 
@@ -780,14 +744,12 @@ SspiStepJob(args: SspiStepArgs): SspiStepArgs {
             out.has_ctxt = true
         }
 
-        if st == SecICompleteNeeded || st == SecICompleteAndContinue {
-            if out.fn_complete != 0 {
-                fn_comp := raw.FnFromAddr[fn(*u64, *u64): i32](out.fn_complete)
-                cst := fn_comp(ctxt_ptr, raw.DataMut(mut out_desc))
-                if cst < 0 {
-                    out.status = cst
-                    out.step_failed_complete = true
-                }
+        if (st == SecICompleteNeeded || st == SecICompleteAndContinue) && out.fn_complete != 0 {
+            fn_comp := raw.FnFromAddr[fn(*u64, *u64): i32](out.fn_complete)
+            cst := fn_comp(ctxt_ptr, raw.DataMut(mut out_desc))
+            if cst < 0 {
+                out.status = cst
+                out.step_failed_complete = true
             }
         }
     }
@@ -795,9 +757,7 @@ SspiStepJob(args: SspiStepArgs): SspiStepArgs {
 }
 
 FreeSspiContextBuf(fn_free_buf: uint, addr: uint) {
-    if addr == 0 || fn_free_buf == 0 {
-        return
-    }
+    if addr == 0 || fn_free_buf == 0 { return }
     unsafe "FreeContextBuffer(PVOID): SECURITY_STATUS" {
         f := raw.FnFromAddr[fn(*u8): i32](fn_free_buf)
         _ = f(raw.FromAddr[u8](addr))
@@ -882,7 +842,7 @@ export SspiInit(
     password: str,
     use_creds: bool,
 ): SspiError!(session: SspiSession, token: []u8, done: bool) from a {
-    sec := dl.Open(io, "secur32.dll", dl.Search.System) else fail SspiNotSupported
+    sec := dl.Open(io, "secur32.dll", .System) else fail SspiNotSupported
     s_acq := sec.Symbol("AcquireCredentialsHandleW") else {
         sec.Close(io)
         fail SspiNotSupported

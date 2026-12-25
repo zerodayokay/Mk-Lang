@@ -45,7 +45,7 @@ Verify(a: &Arena, io: Io, src: mut Reader, limits: Limits): InputError|WriteErro
             Assert(h.filename.Must() == "one.bin" && h.content_type.Must() == "application/octet-stream")
         }
         match d.Next() {
-            err(Invalid(problem)) { Assert(problem == Problem.State) }
+            err(Invalid(problem)) { Assert(problem == .State) }
             _ { Assert(false) }
         }
         var bytes: [80]u8 = Zero()
@@ -118,10 +118,9 @@ test "HTTP Kit multipart boundary syntax and invalid metadata" (sys: &System) {
         "name=a\r\nContent-Transfer-Encoding: base64", "name=x\r\n folded: line"] {
         s := try sys.arena.Fmt(
             "--friend\r\nContent-Disposition: form-data; {raw}\r\n\r\nx\r\n--friend--",
-            (raw),
         )
         match Drain(sys.arena, sys.io, s.AsBytes(), Limits.Default()) {
-            err(Invalid(problem)) { Assert(problem == Problem.Header) }
+            err(Invalid(problem)) { Assert(problem == .Header) }
             _ { Assert(false) }
         }
     }

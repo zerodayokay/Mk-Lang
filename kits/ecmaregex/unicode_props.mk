@@ -47,7 +47,7 @@ export struct UnicodeProp {
 
 /// EmptyProp returns a sentinel empty UnicodeProp.
 export EmptyProp(): UnicodeProp {
-    return UnicodeProp(script: text.Script.Unknown, ..zero)
+    return UnicodeProp(script: .Unknown, ..zero)
 }
 
 /// IsLineTerminator returns true for ECMA-262 LineTerminator characters (LF, CR, LS, PS).
@@ -60,9 +60,7 @@ export IsWordChar(cp: u32, extra_i: bool): bool {
     if (cp >= 0x30 && cp <= 0x39) || (cp >= 0x41 && cp <= 0x5A) || (cp >= 0x61 && cp <= 0x7A) || cp == 0x5F {
         return true
     }
-    if extra_i && (cp == 0x017F || cp == 0x212A) {
-        return true
-    }
+    if extra_i && (cp == 0x017F || cp == 0x212A) { return true }
     return false
 }
 
@@ -74,13 +72,9 @@ export IsEcmaWhitespace(cp: u32): bool {
     if cp == 0xA0 || cp == 0xFEFF || cp == 0x1680 || cp == 0x2028 || cp == 0x2029 || cp == 0x202F || cp == 0x205F || cp == 0x3000 {
         return true
     }
-    if cp >= 0x2000 && cp <= 0x200A {
-        return true
-    }
-    if cp >= 0xD800 && cp <= 0xDFFF || cp > 0x10FFFF {
-        return false
-    }
-    return text.CategoryOf(Cast[char](cp)) == text.Category.SpaceSeparator
+    if cp >= 0x2000 && cp <= 0x200A { return true }
+    if cp >= 0xD800 && cp <= 0xDFFF || cp > 0x10FFFF { return false }
+    return text.CategoryOf(Cast[char](cp)) == .SpaceSeparator
 }
 
 const CatKeys: []str = [
@@ -118,49 +112,43 @@ const CatMasks: []u32 = [
 
 // Also recognize Cased_Letter long form alongside LC.
 CatLookup(name: str): u32 {
-    if name == "Cased_Letter" {
-        return 0x00000007
-    }
-    if name == "Combining_Mark" {
-        return 0x000000E0
-    }
+    if name == "Cased_Letter" { return 0x00000007 }
+    if name == "Combining_Mark" { return 0x000000E0 }
     idx := FindStr(CatKeys, name)
-    if idx >= 0 {
-        return CatMasks[idx]
-    }
+    if idx >= 0 { return CatMasks[idx] }
     return 0
 }
 
 CatBit(c: text.Category): u32 {
-    if c == text.Category.UppercaseLetter { return u32(1) << 0 }
-    if c == text.Category.LowercaseLetter { return u32(1) << 1 }
-    if c == text.Category.TitlecaseLetter { return u32(1) << 2 }
-    if c == text.Category.ModifierLetter { return u32(1) << 3 }
-    if c == text.Category.OtherLetter { return u32(1) << 4 }
-    if c == text.Category.NonspacingMark { return u32(1) << 5 }
-    if c == text.Category.SpacingMark { return u32(1) << 6 }
-    if c == text.Category.EnclosingMark { return u32(1) << 7 }
-    if c == text.Category.DecimalNumber { return u32(1) << 8 }
-    if c == text.Category.LetterNumber { return u32(1) << 9 }
-    if c == text.Category.OtherNumber { return u32(1) << 10 }
-    if c == text.Category.ConnectorPunctuation { return u32(1) << 11 }
-    if c == text.Category.DashPunctuation { return u32(1) << 12 }
-    if c == text.Category.OpenPunctuation { return u32(1) << 13 }
-    if c == text.Category.ClosePunctuation { return u32(1) << 14 }
-    if c == text.Category.InitialPunctuation { return u32(1) << 15 }
-    if c == text.Category.FinalPunctuation { return u32(1) << 16 }
-    if c == text.Category.OtherPunctuation { return u32(1) << 17 }
-    if c == text.Category.MathSymbol { return u32(1) << 18 }
-    if c == text.Category.CurrencySymbol { return u32(1) << 19 }
-    if c == text.Category.ModifierSymbol { return u32(1) << 20 }
-    if c == text.Category.OtherSymbol { return u32(1) << 21 }
-    if c == text.Category.SpaceSeparator { return u32(1) << 22 }
-    if c == text.Category.LineSeparator { return u32(1) << 23 }
-    if c == text.Category.ParagraphSeparator { return u32(1) << 24 }
-    if c == text.Category.Control { return u32(1) << 25 }
-    if c == text.Category.Format { return u32(1) << 26 }
-    if c == text.Category.Surrogate { return u32(1) << 27 }
-    if c == text.Category.PrivateUse { return u32(1) << 28 }
+    if c == .UppercaseLetter { return u32(1) << 0 }
+    if c == .LowercaseLetter { return u32(1) << 1 }
+    if c == .TitlecaseLetter { return u32(1) << 2 }
+    if c == .ModifierLetter { return u32(1) << 3 }
+    if c == .OtherLetter { return u32(1) << 4 }
+    if c == .NonspacingMark { return u32(1) << 5 }
+    if c == .SpacingMark { return u32(1) << 6 }
+    if c == .EnclosingMark { return u32(1) << 7 }
+    if c == .DecimalNumber { return u32(1) << 8 }
+    if c == .LetterNumber { return u32(1) << 9 }
+    if c == .OtherNumber { return u32(1) << 10 }
+    if c == .ConnectorPunctuation { return u32(1) << 11 }
+    if c == .DashPunctuation { return u32(1) << 12 }
+    if c == .OpenPunctuation { return u32(1) << 13 }
+    if c == .ClosePunctuation { return u32(1) << 14 }
+    if c == .InitialPunctuation { return u32(1) << 15 }
+    if c == .FinalPunctuation { return u32(1) << 16 }
+    if c == .OtherPunctuation { return u32(1) << 17 }
+    if c == .MathSymbol { return u32(1) << 18 }
+    if c == .CurrencySymbol { return u32(1) << 19 }
+    if c == .ModifierSymbol { return u32(1) << 20 }
+    if c == .OtherSymbol { return u32(1) << 21 }
+    if c == .SpaceSeparator { return u32(1) << 22 }
+    if c == .LineSeparator { return u32(1) << 23 }
+    if c == .ParagraphSeparator { return u32(1) << 24 }
+    if c == .Control { return u32(1) << 25 }
+    if c == .Format { return u32(1) << 26 }
+    if c == .Surrogate { return u32(1) << 27 }
+    if c == .PrivateUse { return u32(1) << 28 }
     return u32(1) << 29
 }
 
@@ -227,94 +215,94 @@ const ScriptKeys: []str = [
 ]
 
 const ScriptVals: []text.Script = [
-    text.Script.Adlam, text.Script.Adlam, text.Script.CaucasianAlbanian, text.Script.Ahom,
-    text.Script.AnatolianHieroglyphs, text.Script.Arabic, text.Script.Arabic, text.Script.Armenian,
-    text.Script.ImperialAramaic, text.Script.Armenian, text.Script.Avestan, text.Script.Avestan,
-    text.Script.Balinese, text.Script.Balinese, text.Script.Bamum, text.Script.Bamum,
-    text.Script.BassaVah, text.Script.BassaVah, text.Script.Batak, text.Script.Batak,
-    text.Script.Bengali, text.Script.Bengali, text.Script.BeriaErfe, text.Script.BeriaErfe,
-    text.Script.Bhaiksuki, text.Script.Bhaiksuki, text.Script.Bopomofo, text.Script.Bopomofo,
-    text.Script.Brahmi, text.Script.Brahmi, text.Script.Braille, text.Script.Braille,
-    text.Script.Buginese, text.Script.Buginese, text.Script.Buhid, text.Script.Buhid,
-    text.Script.Chakma, text.Script.CanadianAboriginal, text.Script.CanadianAboriginal, text.Script.Carian,
-    text.Script.Carian, text.Script.CaucasianAlbanian, text.Script.Chakma, text.Script.Cham,
-    text.Script.Cherokee, text.Script.Cherokee, text.Script.Chorasmian, text.Script.Chorasmian,
-    text.Script.Common, text.Script.Coptic, text.Script.Coptic, text.Script.CyproMinoan,
-    text.Script.Cypriot, text.Script.Cuneiform, text.Script.Cypriot, text.Script.CyproMinoan,
-    text.Script.Cyrillic, text.Script.Cyrillic, text.Script.Deseret, text.Script.Devanagari,
-    text.Script.Devanagari, text.Script.DivesAkuru, text.Script.DivesAkuru, text.Script.Dogra,
-    text.Script.Dogra, text.Script.Deseret, text.Script.Duployan, text.Script.Duployan,
-    text.Script.EgyptianHieroglyphs, text.Script.EgyptianHieroglyphs, text.Script.Elbasan, text.Script.Elbasan,
-    text.Script.Elymaic, text.Script.Elymaic, text.Script.Ethiopic, text.Script.Ethiopic,
-    text.Script.Garay, text.Script.Garay, text.Script.Georgian, text.Script.Georgian,
-    text.Script.Glagolitic, text.Script.Glagolitic, text.Script.GunjalaGondi, text.Script.MasaramGondi,
-    text.Script.Gothic, text.Script.Gothic, text.Script.Grantha, text.Script.Grantha,
-    text.Script.Greek, text.Script.Greek, text.Script.Gujarati, text.Script.Gujarati,
-    text.Script.GurungKhema, text.Script.GunjalaGondi, text.Script.Gurmukhi, text.Script.Gurmukhi,
-    text.Script.GurungKhema, text.Script.Han, text.Script.Hangul, text.Script.Hangul,
-    text.Script.Han, text.Script.HanifiRohingya, text.Script.Hanunoo, text.Script.Hanunoo,
-    text.Script.Hatran, text.Script.Hatran, text.Script.Hebrew, text.Script.Hebrew,
-    text.Script.Hiragana, text.Script.Hiragana, text.Script.AnatolianHieroglyphs, text.Script.PahawhHmong,
-    text.Script.NyiakengPuachueHmong, text.Script.KatakanaOrHiragana, text.Script.OldHungarian, text.Script.ImperialAramaic,
-    text.Script.Inherited, text.Script.InscriptionalPahlavi, text.Script.InscriptionalParthian, text.Script.OldItalic,
-    text.Script.Javanese, text.Script.Javanese, text.Script.Jurchen, text.Script.Jurchen,
-    text.Script.Kaithi, text.Script.KayahLi, text.Script.Katakana, text.Script.Kannada,
-    text.Script.Katakana, text.Script.KatakanaOrHiragana, text.Script.Kawi, text.Script.KayahLi,
-    text.Script.Kharoshthi, text.Script.Kharoshthi, text.Script.KhitanSmallScript, text.Script.Khmer,
-    text.Script.Khmer, text.Script.Khojki, text.Script.Khojki, text.Script.Khudawadi,
-    text.Script.KiratRai, text.Script.KhitanSmallScript, text.Script.Kannada, text.Script.KiratRai,
-    text.Script.Kaithi, text.Script.TaiTham, text.Script.Lao, text.Script.Lao,
-    text.Script.Latin, text.Script.Latin, text.Script.Lepcha, text.Script.Lepcha,
-    text.Script.Limbu, text.Script.Limbu, text.Script.LinearA, text.Script.LinearB,
-    text.Script.LinearA, text.Script.LinearB, text.Script.Lisu, text.Script.Lycian,
-    text.Script.Lycian, text.Script.Lydian, text.Script.Lydian, text.Script.Mahajani,
-    text.Script.Mahajani, text.Script.Makasar, text.Script.Makasar, text.Script.Malayalam,
-    text.Script.Mandaic, text.Script.Mandaic, text.Script.Manichaean, text.Script.Manichaean,
-    text.Script.Marchen, text.Script.Marchen, text.Script.MasaramGondi, text.Script.Medefaidrin,
-    text.Script.Medefaidrin, text.Script.MeeteiMayek, text.Script.MendeKikakui, text.Script.MendeKikakui,
-    text.Script.MeroiticCursive, text.Script.MeroiticHieroglyphs, text.Script.MeroiticCursive, text.Script.MeroiticHieroglyphs,
-    text.Script.Miao, text.Script.Malayalam, text.Script.Modi, text.Script.Mongolian,
-    text.Script.Mongolian, text.Script.Mro, text.Script.Mro, text.Script.MeeteiMayek,
-    text.Script.Multani, text.Script.Multani, text.Script.Myanmar, text.Script.Myanmar,
-    text.Script.Nabataean, text.Script.NagMundari, text.Script.NagMundari, text.Script.Nandinagari,
-    text.Script.Nandinagari, text.Script.OldNorthArabian, text.Script.Nabataean, text.Script.NewTaiLue,
-    text.Script.Newa, text.Script.Nko, text.Script.Nko, text.Script.Nushu,
-    text.Script.Nushu, text.Script.NyiakengPuachueHmong, text.Script.Ogham, text.Script.Ogham,
-    text.Script.OlChiki, text.Script.OlOnal, text.Script.OlChiki, text.Script.OldHungarian,
-    text.Script.OldItalic, text.Script.OldNorthArabian, text.Script.OldPermic, text.Script.OldPersian,
-    text.Script.OldSogdian, text.Script.OldSouthArabian, text.Script.OldTurkic, text.Script.OldUyghur,
-    text.Script.OlOnal, text.Script.Oriya, text.Script.OldTurkic, text.Script.Oriya,
-    text.Script.Osage, text.Script.Osage, text.Script.Osmanya, text.Script.Osmanya,
-    text.Script.OldUyghur, text.Script.PahawhHmong, text.Script.Palmyrene, text.Script.Palmyrene,
-    text.Script.PauCinHau, text.Script.PauCinHau, text.Script.ProtoCuneiform, text.Script.OldPermic,
-    text.Script.PhagsPa, text.Script.PhagsPa, text.Script.InscriptionalPahlavi, text.Script.PsalterPahlavi,
-    text.Script.Phoenician, text.Script.Phoenician, text.Script.Miao, text.Script.ProtoCuneiform,
-    text.Script.InscriptionalParthian, text.Script.PsalterPahlavi, text.Script.Rejang, text.Script.Rejang,
-    text.Script.HanifiRohingya, text.Script.Runic, text.Script.Runic, text.Script.Samaritan,
-    text.Script.Samaritan, text.Script.OldSouthArabian, text.Script.Saurashtra, text.Script.Saurashtra,
-    text.Script.Seal, text.Script.SignWriting, text.Script.Sharada, text.Script.Shavian,
-    text.Script.Shavian, text.Script.Sharada, text.Script.Siddham, text.Script.Siddham,
-    text.Script.Sidetic, text.Script.Sidetic, text.Script.SignWriting, text.Script.Khudawadi,
-    text.Script.Sinhala, text.Script.Sinhala, text.Script.Sogdian, text.Script.Sogdian,
-    text.Script.OldSogdian, text.Script.SoraSompeng, text.Script.SoraSompeng, text.Script.Soyombo,
-    text.Script.Soyombo, text.Script.Sundanese, text.Script.Sundanese, text.Script.Sunuwar,
-    text.Script.Sunuwar, text.Script.SylotiNagri, text.Script.SylotiNagri, text.Script.Syriac,
-    text.Script.Syriac, text.Script.Tagalog, text.Script.Tagbanwa, text.Script.Tagbanwa,
-    text.Script.TaiLe, text.Script.TaiTham, text.Script.TaiViet, text.Script.TaiYo,
-    text.Script.Takri, text.Script.Takri, text.Script.TaiLe, text.Script.NewTaiLue,
-    text.Script.Tamil, text.Script.Tamil, text.Script.Tangut, text.Script.Tangsa,
-    text.Script.Tangut, text.Script.TaiViet, text.Script.TaiYo, text.Script.Telugu,
-    text.Script.Telugu, text.Script.Tifinagh, text.Script.Tagalog, text.Script.Thaana,
-    text.Script.Thaana, text.Script.Thai, text.Script.Tibetan, text.Script.Tibetan,
-    text.Script.Tifinagh, text.Script.Tirhuta, text.Script.Tirhuta, text.Script.Tangsa,
-    text.Script.Todhri, text.Script.Todhri, text.Script.TolongSiki, text.Script.TolongSiki,
-    text.Script.Toto, text.Script.TuluTigalari, text.Script.TuluTigalari, text.Script.Ugaritic,
-    text.Script.Ugaritic, text.Script.Unknown, text.Script.Vai, text.Script.Vai,
-    text.Script.Vithkuqi, text.Script.Vithkuqi, text.Script.Wancho, text.Script.WarangCiti,
-    text.Script.WarangCiti, text.Script.Wancho, text.Script.OldPersian, text.Script.Cuneiform,
-    text.Script.Yezidi, text.Script.Yezidi, text.Script.Yi, text.Script.Yi,
-    text.Script.ZanabazarSquare, text.Script.ZanabazarSquare, text.Script.Inherited, text.Script.Common,
-    text.Script.Unknown,
+    .Adlam, .Adlam, .CaucasianAlbanian, .Ahom,
+    .AnatolianHieroglyphs, .Arabic, .Arabic, .Armenian,
+    .ImperialAramaic, .Armenian, .Avestan, .Avestan,
+    .Balinese, .Balinese, .Bamum, .Bamum,
+    .BassaVah, .BassaVah, .Batak, .Batak,
+    .Bengali, .Bengali, .BeriaErfe, .BeriaErfe,
+    .Bhaiksuki, .Bhaiksuki, .Bopomofo, .Bopomofo,
+    .Brahmi, .Brahmi, .Braille, .Braille,
+    .Buginese, .Buginese, .Buhid, .Buhid,
+    .Chakma, .CanadianAboriginal, .CanadianAboriginal, .Carian,
+    .Carian, .CaucasianAlbanian, .Chakma, .Cham,
+    .Cherokee, .Cherokee, .Chorasmian, .Chorasmian,
+    .Common, .Coptic, .Coptic, .CyproMinoan,
+    .Cypriot, .Cuneiform, .Cypriot, .CyproMinoan,
+    .Cyrillic, .Cyrillic, .Deseret, .Devanagari,
+    .Devanagari, .DivesAkuru, .DivesAkuru, .Dogra,
+    .Dogra, .Deseret, .Duployan, .Duployan,
+    .EgyptianHieroglyphs, .EgyptianHieroglyphs, .Elbasan, .Elbasan,
+    .Elymaic, .Elymaic, .Ethiopic, .Ethiopic,
+    .Garay, .Garay, .Georgian, .Georgian,
+    .Glagolitic, .Glagolitic, .GunjalaGondi, .MasaramGondi,
+    .Gothic, .Gothic, .Grantha, .Grantha,
+    .Greek, .Greek, .Gujarati, .Gujarati,
+    .GurungKhema, .GunjalaGondi, .Gurmukhi, .Gurmukhi,
+    .GurungKhema, .Han, .Hangul, .Hangul,
+    .Han, .HanifiRohingya, .Hanunoo, .Hanunoo,
+    .Hatran, .Hatran, .Hebrew, .Hebrew,
+    .Hiragana, .Hiragana, .AnatolianHieroglyphs, .PahawhHmong,
+    .NyiakengPuachueHmong, .KatakanaOrHiragana, .OldHungarian, .ImperialAramaic,
+    .Inherited, .InscriptionalPahlavi, .InscriptionalParthian, .OldItalic,
+    .Javanese, .Javanese, .Jurchen, .Jurchen,
+    .Kaithi, .KayahLi, .Katakana, .Kannada,
+    .Katakana, .KatakanaOrHiragana, .Kawi, .KayahLi,
+    .Kharoshthi, .Kharoshthi, .KhitanSmallScript, .Khmer,
+    .Khmer, .Khojki, .Khojki, .Khudawadi,
+    .KiratRai, .KhitanSmallScript, .Kannada, .KiratRai,
+    .Kaithi, .TaiTham, .Lao, .Lao,
+    .Latin, .Latin, .Lepcha, .Lepcha,
+    .Limbu, .Limbu, .LinearA, .LinearB,
+    .LinearA, .LinearB, .Lisu, .Lycian,
+    .Lycian, .Lydian, .Lydian, .Mahajani,
+    .Mahajani, .Makasar, .Makasar, .Malayalam,
+    .Mandaic, .Mandaic, .Manichaean, .Manichaean,
+    .Marchen, .Marchen, .MasaramGondi, .Medefaidrin,
+    .Medefaidrin, .MeeteiMayek, .MendeKikakui, .MendeKikakui,
+    .MeroiticCursive, .MeroiticHieroglyphs, .MeroiticCursive, .MeroiticHieroglyphs,
+    .Miao, .Malayalam, .Modi, .Mongolian,
+    .Mongolian, .Mro, .Mro, .MeeteiMayek,
+    .Multani, .Multani, .Myanmar, .Myanmar,
+    .Nabataean, .NagMundari, .NagMundari, .Nandinagari,
+    .Nandinagari, .OldNorthArabian, .Nabataean, .NewTaiLue,
+    .Newa, .Nko, .Nko, .Nushu,
+    .Nushu, .NyiakengPuachueHmong, .Ogham, .Ogham,
+    .OlChiki, .OlOnal, .OlChiki, .OldHungarian,
+    .OldItalic, .OldNorthArabian, .OldPermic, .OldPersian,
+    .OldSogdian, .OldSouthArabian, .OldTurkic, .OldUyghur,
+    .OlOnal, .Oriya, .OldTurkic, .Oriya,
+    .Osage, .Osage, .Osmanya, .Osmanya,
+    .OldUyghur, .PahawhHmong, .Palmyrene, .Palmyrene,
+    .PauCinHau, .PauCinHau, .ProtoCuneiform, .OldPermic,
+    .PhagsPa, .PhagsPa, .InscriptionalPahlavi, .PsalterPahlavi,
+    .Phoenician, .Phoenician, .Miao, .ProtoCuneiform,
+    .InscriptionalParthian, .PsalterPahlavi, .Rejang, .Rejang,
+    .HanifiRohingya, .Runic, .Runic, .Samaritan,
+    .Samaritan, .OldSouthArabian, .Saurashtra, .Saurashtra,
+    .Seal, .SignWriting, .Sharada, .Shavian,
+    .Shavian, .Sharada, .Siddham, .Siddham,
+    .Sidetic, .Sidetic, .SignWriting, .Khudawadi,
+    .Sinhala, .Sinhala, .Sogdian, .Sogdian,
+    .OldSogdian, .SoraSompeng, .SoraSompeng, .Soyombo,
+    .Soyombo, .Sundanese, .Sundanese, .Sunuwar,
+    .Sunuwar, .SylotiNagri, .SylotiNagri, .Syriac,
+    .Syriac, .Tagalog, .Tagbanwa, .Tagbanwa,
+    .TaiLe, .TaiTham, .TaiViet, .TaiYo,
+    .Takri, .Takri, .TaiLe, .NewTaiLue,
+    .Tamil, .Tamil, .Tangut, .Tangsa,
+    .Tangut, .TaiViet, .TaiYo, .Telugu,
+    .Telugu, .Tifinagh, .Tagalog, .Thaana,
+    .Thaana, .Thai, .Tibetan, .Tibetan,
+    .Tifinagh, .Tirhuta, .Tirhuta, .Tangsa,
+    .Todhri, .Todhri, .TolongSiki, .TolongSiki,
+    .Toto, .TuluTigalari, .TuluTigalari, .Ugaritic,
+    .Ugaritic, .Unknown, .Vai, .Vai,
+    .Vithkuqi, .Vithkuqi, .Wancho, .WarangCiti,
+    .WarangCiti, .Wancho, .OldPersian, .Cuneiform,
+    .Yezidi, .Yezidi, .Yi, .Yi,
+    .ZanabazarSquare, .ZanabazarSquare, .Inherited, .Common,
+    .Unknown,
 ]
 
 const PropKeys: []str = [
@@ -338,31 +326,31 @@ const PropKeys: []str = [
 ]
 
 const PropVals: []text.Property = [
-    text.Property.AsciiHexDigit, text.Property.Ascii, text.Property.AsciiHexDigit, text.Property.Alphabetic,
-    text.Property.Alphabetic, text.Property.Any, text.Property.Ascii, text.Property.Assigned,
-    text.Property.BidiControl, text.Property.BidiControl, text.Property.BidiMirrored, text.Property.BidiMirrored,
-    text.Property.CaseIgnorable, text.Property.ChangesWhenCasefolded, text.Property.ChangesWhenCasemapped, text.Property.ChangesWhenNfkcCasefolded,
-    text.Property.ChangesWhenLowercased, text.Property.ChangesWhenTitlecased, text.Property.ChangesWhenUppercased, text.Property.CaseIgnorable,
-    text.Property.Cased, text.Property.ChangesWhenCasefolded, text.Property.ChangesWhenCasemapped, text.Property.ChangesWhenLowercased,
-    text.Property.ChangesWhenNfkcCasefolded, text.Property.ChangesWhenTitlecased, text.Property.ChangesWhenUppercased, text.Property.DefaultIgnorableCodePoint,
-    text.Property.Dash, text.Property.DefaultIgnorableCodePoint, text.Property.Deprecated, text.Property.Deprecated,
-    text.Property.Diacritic, text.Property.Diacritic, text.Property.EmojiModifierBase, text.Property.EmojiComponent,
-    text.Property.EmojiModifier, text.Property.EmojiPresentation, text.Property.Emoji, text.Property.EmojiComponent,
-    text.Property.EmojiModifier, text.Property.EmojiModifierBase, text.Property.EmojiPresentation, text.Property.Extender,
-    text.Property.ExtendedPictographic, text.Property.ExtendedPictographic, text.Property.Extender, text.Property.GraphemeBase,
-    text.Property.GraphemeExtend, text.Property.GraphemeBase, text.Property.GraphemeExtend, text.Property.HexDigit,
-    text.Property.HexDigit, text.Property.IdContinue, text.Property.IdStart, text.Property.IdsBinaryOperator,
-    text.Property.IdsTrinaryOperator, text.Property.IdsBinaryOperator, text.Property.IdsTrinaryOperator, text.Property.IdContinue,
-    text.Property.IdStart, text.Property.Ideographic, text.Property.Ideographic, text.Property.JoinControl,
-    text.Property.JoinControl, text.Property.LogicalOrderException, text.Property.LogicalOrderException, text.Property.Lowercase,
-    text.Property.Lowercase, text.Property.Math, text.Property.NoncharacterCodePoint, text.Property.NoncharacterCodePoint,
-    text.Property.PatternSyntax, text.Property.PatternWhiteSpace, text.Property.PatternSyntax, text.Property.PatternWhiteSpace,
-    text.Property.QuotationMark, text.Property.QuotationMark, text.Property.RegionalIndicator, text.Property.Radical,
-    text.Property.RegionalIndicator, text.Property.SoftDotted, text.Property.SentenceTerminal, text.Property.SentenceTerminal,
-    text.Property.SoftDotted, text.Property.TerminalPunctuation, text.Property.TerminalPunctuation, text.Property.UnifiedIdeograph,
-    text.Property.UnifiedIdeograph, text.Property.Uppercase, text.Property.Uppercase, text.Property.VariationSelector,
-    text.Property.VariationSelector, text.Property.WhiteSpace, text.Property.WhiteSpace, text.Property.XidContinue,
-    text.Property.XidStart, text.Property.XidContinue, text.Property.XidStart, text.Property.WhiteSpace,
+    .AsciiHexDigit, .Ascii, .AsciiHexDigit, .Alphabetic,
+    .Alphabetic, .Any, .Ascii, .Assigned,
+    .BidiControl, .BidiControl, .BidiMirrored, .BidiMirrored,
+    .CaseIgnorable, .ChangesWhenCasefolded, .ChangesWhenCasemapped, .ChangesWhenNfkcCasefolded,
+    .ChangesWhenLowercased, .ChangesWhenTitlecased, .ChangesWhenUppercased, .CaseIgnorable,
+    .Cased, .ChangesWhenCasefolded, .ChangesWhenCasemapped, .ChangesWhenLowercased,
+    .ChangesWhenNfkcCasefolded, .ChangesWhenTitlecased, .ChangesWhenUppercased, .DefaultIgnorableCodePoint,
+    .Dash, .DefaultIgnorableCodePoint, .Deprecated, .Deprecated,
+    .Diacritic, .Diacritic, .EmojiModifierBase, .EmojiComponent,
+    .EmojiModifier, .EmojiPresentation, .Emoji, .EmojiComponent,
+    .EmojiModifier, .EmojiModifierBase, .EmojiPresentation, .Extender,
+    .ExtendedPictographic, .ExtendedPictographic, .Extender, .GraphemeBase,
+    .GraphemeExtend, .GraphemeBase, .GraphemeExtend, .HexDigit,
+    .HexDigit, .IdContinue, .IdStart, .IdsBinaryOperator,
+    .IdsTrinaryOperator, .IdsBinaryOperator, .IdsTrinaryOperator, .IdContinue,
+    .IdStart, .Ideographic, .Ideographic, .JoinControl,
+    .JoinControl, .LogicalOrderException, .LogicalOrderException, .Lowercase,
+    .Lowercase, .Math, .NoncharacterCodePoint, .NoncharacterCodePoint,
+    .PatternSyntax, .PatternWhiteSpace, .PatternSyntax, .PatternWhiteSpace,
+    .QuotationMark, .QuotationMark, .RegionalIndicator, .Radical,
+    .RegionalIndicator, .SoftDotted, .SentenceTerminal, .SentenceTerminal,
+    .SoftDotted, .TerminalPunctuation, .TerminalPunctuation, .UnifiedIdeograph,
+    .UnifiedIdeograph, .Uppercase, .Uppercase, .VariationSelector,
+    .VariationSelector, .WhiteSpace, .WhiteSpace, .XidContinue,
+    .XidStart, .XidContinue, .XidStart, .WhiteSpace,
 ]
 
 /// ParseUnicodeProp parses an ECMA-262 \p{...} expression into UnicodeProp.
@@ -374,7 +362,7 @@ export ParseUnicodeProp(expr: str, allow_strings: bool): (ok: bool, prop: Unicod
             m := CatLookup(rhs)
             if m != 0 {
                 var p := EmptyProp()
-                p.kind = PropKind.CatMask
+                p.kind = .CatMask
                 p.mask = m
                 return (ok: true, prop: p)
             }
@@ -384,7 +372,7 @@ export ParseUnicodeProp(expr: str, allow_strings: bool): (ok: bool, prop: Unicod
             si := FindStr(ScriptKeys, rhs)
             if si >= 0 {
                 var p := EmptyProp()
-                p.kind = PropKind.ScriptEq
+                p.kind = .ScriptEq
                 p.script = ScriptVals[si]
                 return (ok: true, prop: p)
             }
@@ -394,7 +382,7 @@ export ParseUnicodeProp(expr: str, allow_strings: bool): (ok: bool, prop: Unicod
             si := FindStr(ScriptKeys, rhs)
             if si >= 0 {
                 var p := EmptyProp()
-                p.kind = PropKind.ScriptExt
+                p.kind = .ScriptExt
                 p.script = ScriptVals[si]
                 return (ok: true, prop: p)
             }
@@ -404,39 +392,39 @@ export ParseUnicodeProp(expr: str, allow_strings: bool): (ok: bool, prop: Unicod
     }
     if allow_strings {
         sk := LookupStrProp(expr)
-        if sk != StrPropKind.None {
+        if sk != .None {
             var p := EmptyProp()
-            p.kind = PropKind.StringProp
+            p.kind = .StringProp
             p.str_kind = sk
             return (ok: true, prop: p)
         }
     }
     if expr == "Any" {
         var p := EmptyProp()
-        p.kind = PropKind.Any
+        p.kind = .Any
         return (ok: true, prop: p)
     }
     if expr == "ASCII" {
         var p := EmptyProp()
-        p.kind = PropKind.Ascii
+        p.kind = .Ascii
         return (ok: true, prop: p)
     }
     if expr == "Assigned" {
         var p := EmptyProp()
-        p.kind = PropKind.Assigned
+        p.kind = .Assigned
         return (ok: true, prop: p)
     }
     cm := CatLookup(expr)
     if cm != 0 {
         var p := EmptyProp()
-        p.kind = PropKind.CatMask
+        p.kind = .CatMask
         p.mask = cm
         return (ok: true, prop: p)
     }
     pi := FindStr(PropKeys, expr)
     if pi >= 0 {
         var p := EmptyProp()
-        p.kind = PropKind.Binary
+        p.kind = .Binary
         p.bin = PropVals[pi]
         return (ok: true, prop: p)
     }
@@ -444,71 +432,39 @@ export ParseUnicodeProp(expr: str, allow_strings: bool): (ok: bool, prop: Unicod
 }
 
 LookupStrProp(name: str): StrPropKind {
-    if name == "Basic_Emoji" {
-        return StrPropKind.BasicEmoji
-    }
-    if name == "Emoji_Keycap_Sequence" {
-        return StrPropKind.EmojiKeycap
-    }
-    if name == "RGI_Emoji_Modifier_Sequence" {
-        return StrPropKind.EmojiMod
-    }
-    if name == "RGI_Emoji_Flag_Sequence" {
-        return StrPropKind.EmojiFlag
-    }
-    if name == "RGI_Emoji_Tag_Sequence" {
-        return StrPropKind.EmojiTag
-    }
-    if name == "RGI_Emoji_ZWJ_Sequence" {
-        return StrPropKind.EmojiZwj
-    }
-    if name == "RGI_Emoji" {
-        return StrPropKind.RgiEmoji
-    }
-    return StrPropKind.None
+    if name == "Basic_Emoji" { return .BasicEmoji }
+    if name == "Emoji_Keycap_Sequence" { return .EmojiKeycap }
+    if name == "RGI_Emoji_Modifier_Sequence" { return .EmojiMod }
+    if name == "RGI_Emoji_Flag_Sequence" { return .EmojiFlag }
+    if name == "RGI_Emoji_Tag_Sequence" { return .EmojiTag }
+    if name == "RGI_Emoji_ZWJ_Sequence" { return .EmojiZwj }
+    if name == "RGI_Emoji" { return .RgiEmoji }
+    return .None
 }
 
 /// MatchUnicodeProp checks whether scalar cp matches prop (excluding multi-codepoint string properties).
 export MatchUnicodeProp(prop: UnicodeProp, cp: u32): bool {
-    if cp > 0x10FFFF {
-        return false
-    }
-    if prop.kind == PropKind.Any {
-        return true
-    }
-    if prop.kind == PropKind.Ascii {
-        return cp <= 0x7F
-    }
+    if cp > 0x10FFFF { return false }
+    if prop.kind == .Any { return true }
+    if prop.kind == .Ascii { return cp <= 0x7F }
     is_surr := cp >= 0xD800 && cp <= 0xDFFF
     if is_surr {
-        if prop.kind == PropKind.CatMask {
+        if prop.kind == .CatMask {
             // Surrogate (Cs) is bit 27 (0x08000000); Unassigned (Cn) is not surrogate.
             return (prop.mask & 0x08000000) != 0
         }
         return false
     }
     c := Cast[char](cp)
-    if prop.kind == PropKind.Assigned {
-        return text.CategoryOf(c) != text.Category.Unassigned
-    }
-    if prop.kind == PropKind.CatMask {
-        return (prop.mask & CatBit(text.CategoryOf(c))) != 0
-    }
-    if prop.kind == PropKind.Binary {
-        return text.Has(c, prop.bin)
-    }
-    if prop.kind == PropKind.ScriptEq {
-        return text.ScriptOf(c) == prop.script
-    }
-    if prop.kind == PropKind.ScriptExt {
-        if text.ScriptOf(c) == prop.script {
-            return true
-        }
+    if prop.kind == .Assigned { return text.CategoryOf(c) != .Unassigned }
+    if prop.kind == .CatMask { return (prop.mask & CatBit(text.CategoryOf(c))) != 0 }
+    if prop.kind == .Binary { return text.Has(c, prop.bin) }
+    if prop.kind == .ScriptEq { return text.ScriptOf(c) == prop.script }
+    if prop.kind == .ScriptExt {
+        if text.ScriptOf(c) == prop.script { return true }
         exts := text.ScriptExtensions(c)
         for s in exts {
-            if s == prop.script {
-                return true
-            }
+            if s == prop.script { return true }
         }
         return false
     }
@@ -542,82 +498,56 @@ export ReadScalarRev(units: []u16, pos: int, unicode_mode: bool): (cp: u32, prev
 }
 
 IsEmojiChar(cp: u32, p: text.Property): bool {
-    if cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF) {
-        return false
-    }
+    if cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF) { return false }
     return text.Has(Cast[char](cp), p)
 }
 
 // MatchBasicEmojiAt checks UTS #51 Basic_Emoji at pos (single EmojiPresentation, or Emoji + FE0F).
 MatchBasicEmojiAt(units: []u16, pos: int): int {
-    if pos >= units.Len() {
-        return -1
-    }
+    if pos >= units.Len() { return -1 }
     r := ReadScalarFwd(units, pos, true)
-    if IsEmojiChar(r.cp, text.Property.EmojiPresentation) {
+    if IsEmojiChar(r.cp, .EmojiPresentation) {
         // Optional FE0F on Basic_Emoji presentation characters is handled cleanly,
         // while EmojiPresentation alone is Basic_Emoji.
-        if r.next < units.Len() && units[r.next] == 0xFE0F {
-            return r.next + 1 - pos
-        }
+        if r.next < units.Len() && units[r.next] == 0xFE0F { return r.next + 1 - pos }
         return r.next - pos
     }
-    if IsEmojiChar(r.cp, text.Property.Emoji) && r.next < units.Len() && units[r.next] == 0xFE0F {
+    if IsEmojiChar(r.cp, .Emoji) && r.next < units.Len() && units[r.next] == 0xFE0F {
         return r.next + 1 - pos
     }
     return -1
 }
 
 MatchKeycapAt(units: []u16, pos: int): int {
-    if pos + 2 >= units.Len() {
-        return -1
-    }
+    if pos + 2 >= units.Len() { return -1 }
     u0 := units[pos]
     is_base := u0 == 0x23 || u0 == 0x2A || (u0 >= 0x30 && u0 <= 0x39)
-    if is_base && units[pos + 1] == 0xFE0F && units[pos + 2] == 0x20E3 {
-        return 3
-    }
+    if is_base && units[pos + 1] == 0xFE0F && units[pos + 2] == 0x20E3 { return 3 }
     return -1
 }
 
 MatchEmojiModAt(units: []u16, pos: int): int {
-    if pos >= units.Len() {
-        return -1
-    }
+    if pos >= units.Len() { return -1 }
     r1 := ReadScalarFwd(units, pos, true)
-    if !IsEmojiChar(r1.cp, text.Property.EmojiModifierBase) || r1.next >= units.Len() {
-        return -1
-    }
+    if !IsEmojiChar(r1.cp, .EmojiModifierBase) || r1.next >= units.Len() { return -1 }
     r2 := ReadScalarFwd(units, r1.next, true)
-    if IsEmojiChar(r2.cp, text.Property.EmojiModifier) {
-        return r2.next - pos
-    }
+    if IsEmojiChar(r2.cp, .EmojiModifier) { return r2.next - pos }
     return -1
 }
 
 MatchEmojiFlagAt(units: []u16, pos: int): int {
-    if pos >= units.Len() {
-        return -1
-    }
+    if pos >= units.Len() { return -1 }
     r1 := ReadScalarFwd(units, pos, true)
-    if !IsEmojiChar(r1.cp, text.Property.RegionalIndicator) || r1.next >= units.Len() {
-        return -1
-    }
+    if !IsEmojiChar(r1.cp, .RegionalIndicator) || r1.next >= units.Len() { return -1 }
     r2 := ReadScalarFwd(units, r1.next, true)
-    if IsEmojiChar(r2.cp, text.Property.RegionalIndicator) {
-        return r2.next - pos
-    }
+    if IsEmojiChar(r2.cp, .RegionalIndicator) { return r2.next - pos }
     return -1
 }
 
 MatchEmojiTagAt(units: []u16, pos: int): int {
-    if pos >= units.Len() {
-        return -1
-    }
+    if pos >= units.Len() { return -1 }
     r0 := ReadScalarFwd(units, pos, true)
-    if r0.cp != 0x1F3F4 {
-        return -1
-    }
+    if r0.cp != 0x1F3F4 { return -1 }
     var cur := r0.next
     var tags := 0
     for cur < units.Len() {
@@ -627,9 +557,7 @@ MatchEmojiTagAt(units: []u16, pos: int): int {
             cur = rc.next
             continue
         }
-        if rc.cp == 0xE007F && tags > 0 {
-            return rc.next - pos
-        }
+        if rc.cp == 0xE007F && tags > 0 { return rc.next - pos }
         break
     }
     return -1
@@ -637,85 +565,51 @@ MatchEmojiTagAt(units: []u16, pos: int): int {
 
 MatchZwjComponentAt(units: []u16, pos: int): int {
     m := MatchEmojiModAt(units, pos)
-    if m > 0 {
-        return m
-    }
+    if m > 0 { return m }
     b := MatchBasicEmojiAt(units, pos)
-    if b > 0 {
-        return b
-    }
+    if b > 0 { return b }
     if pos < units.Len() {
         r := ReadScalarFwd(units, pos, true)
-        if IsEmojiChar(r.cp, text.Property.Emoji) {
-            return r.next - pos
-        }
+        if IsEmojiChar(r.cp, .Emoji) { return r.next - pos }
     }
     return -1
 }
 
 MatchEmojiZwjAt(units: []u16, pos: int): int {
     first := MatchZwjComponentAt(units, pos)
-    if first <= 0 {
-        return -1
-    }
+    if first <= 0 { return -1 }
     var cur := pos + first
     var parts := 1
     for cur < units.Len() && units[cur] == 0x200D {
         nxt := MatchZwjComponentAt(units, cur + 1)
-        if nxt <= 0 {
-            break
-        }
+        if nxt <= 0 { break }
         cur = cur + 1 + nxt
         parts += 1
     }
-    if parts >= 2 {
-        return cur - pos
-    }
+    if parts >= 2 { return cur - pos }
     return -1
 }
 
 /// MatchStringPropAt attempts to match an ES2024 Unicode string property starting at pos
 /// (returning matched UTF-16 length > 0 or -1).
 export MatchStringPropAt(kind: StrPropKind, units: []u16, pos: int): int {
-    if kind == StrPropKind.BasicEmoji {
-        return MatchBasicEmojiAt(units, pos)
-    }
-    if kind == StrPropKind.EmojiKeycap {
-        return MatchKeycapAt(units, pos)
-    }
-    if kind == StrPropKind.EmojiMod {
-        return MatchEmojiModAt(units, pos)
-    }
-    if kind == StrPropKind.EmojiFlag {
-        return MatchEmojiFlagAt(units, pos)
-    }
-    if kind == StrPropKind.EmojiTag {
-        return MatchEmojiTagAt(units, pos)
-    }
-    if kind == StrPropKind.EmojiZwj {
-        return MatchEmojiZwjAt(units, pos)
-    }
-    if kind == StrPropKind.RgiEmoji {
+    if kind == .BasicEmoji { return MatchBasicEmojiAt(units, pos) }
+    if kind == .EmojiKeycap { return MatchKeycapAt(units, pos) }
+    if kind == .EmojiMod { return MatchEmojiModAt(units, pos) }
+    if kind == .EmojiFlag { return MatchEmojiFlagAt(units, pos) }
+    if kind == .EmojiTag { return MatchEmojiTagAt(units, pos) }
+    if kind == .EmojiZwj { return MatchEmojiZwjAt(units, pos) }
+    if kind == .RgiEmoji {
         zwj := MatchEmojiZwjAt(units, pos)
-        if zwj > 0 {
-            return zwj
-        }
+        if zwj > 0 { return zwj }
         tag := MatchEmojiTagAt(units, pos)
-        if tag > 0 {
-            return tag
-        }
+        if tag > 0 { return tag }
         flag := MatchEmojiFlagAt(units, pos)
-        if flag > 0 {
-            return flag
-        }
+        if flag > 0 { return flag }
         kc := MatchKeycapAt(units, pos)
-        if kc > 0 {
-            return kc
-        }
+        if kc > 0 { return kc }
         mod := MatchEmojiModAt(units, pos)
-        if mod > 0 {
-            return mod
-        }
+        if mod > 0 { return mod }
         return MatchBasicEmojiAt(units, pos)
     }
     return -1
@@ -727,9 +621,7 @@ export MatchStringPropRev(kind: StrPropKind, units: []u16, pos: int): int {
     var s := min_start
     for s < pos {
         ml := MatchStringPropAt(kind, units, s)
-        if ml > 0 && s + ml == pos {
-            return ml
-        }
+        if ml > 0 && s + ml == pos { return ml }
         s += 1
     }
     return -1
@@ -741,9 +633,7 @@ FindStr(xs: []str, target: str): int {
     for lo < hi {
         mid := lo + (hi - lo) / 2
         v := xs[mid]
-        if v == target {
-            return mid
-        }
+        if v == target { return mid }
         if v < target {
             lo = mid + 1
         } else {

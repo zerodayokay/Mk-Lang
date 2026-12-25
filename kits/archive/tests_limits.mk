@@ -15,7 +15,7 @@ Rejected(a: &Arena, io: Io, format: Format, data: []u8, limits: Limits, reason: 
 test "Archive exact limits on entries paths wire and output" (sys: &System) {
     a := sys.arena
     io := sys.io
-    for format in [Format.Tar, Format.Zip] {
+    for format in [Format.Tar, .Zip] {
         var buf: [4096]u8 = Zero()
         var cap := text.Capped.New(mut buf)
         var w := cap.Writer()
@@ -43,11 +43,11 @@ test "Archive exact limits on entries paths wire and output" (sys: &System) {
                 5 { small.total -= 1 }
                 _ { small.wire -= 1 }
             }
-            Rejected(a, io, format, data, small, Problem.Limits)
+            Rejected(a, io, format, data, small, .Limits)
         }
         var tiny := exact
         tiny.total = 3
-        Rejected(a, io, format, data, tiny, Problem.Limits)
+        Rejected(a, io, format, data, tiny, .Limits)
     }
 }
 
@@ -57,7 +57,7 @@ test "Archive portable path rules and implicit directories" (sys: &System) {
         "a/", "a\\b", "C:rel", "C:/root", "NUL.txt", "cOn .bad", "COM1", "Lpt².txt",
         "x/prn", "CONIN$", "a.", "name ", "x?", "x*", "a\x00b", "b\n", "x:b"] {
         match CheckPath(path, limits) {
-            err(Invalid(problem)) { Assert(problem == Problem.Path) }
+            err(Invalid(problem)) { Assert(problem == .Path) }
             _ { Assert(false) }
         }
     }
@@ -68,16 +68,18 @@ test "Archive portable path rules and implicit directories" (sys: &System) {
         var table := try Index.New(sys.arena, sys.io, limits)
         try table.Register(Entry.File("x/y", some(0)))
         match table.Register(Entry.File(duplicate, some(0))) {
-            err(Invalid(problem)) { Assert(problem == Problem.Conflict) }
+            err(Invalid(problem)) { Assert(problem == .Conflict) }
             _ { Assert(false) }
         }
     }
     var index := try Index.New(sys.arena, sys.io, limits)
-    try index.Register(Entry.File("x/y/z", some(0)))
-    try index.Register(Entry.Directory("x"))
-    try index.Register(Entry.Directory("x/y"))
+    try {
+        index.Register(Entry.File("x/y/z", some(0)))
+        index.Register(Entry.Directory("x"))
+        index.Register(Entry.Directory("x/y"))
+    }
     match index.Register(Entry.Directory("x/y")) {
-        err(Invalid(problem)) { Assert(problem == Problem.Conflict) }
+        err(Invalid(problem)) { Assert(problem == .Conflict) }
         _ { Assert(false) }
     }
 }
@@ -97,7 +99,7 @@ WritePrefix(s: mut ShortSink, data: []u8): WriteError!void {
 const ShortPort = text.Sink[ShortSink].New(WritePrefix)
 
 test "Archive creation propagates an output error through the final flush" (sys: &System) {
-    for format in [Format.Tar, Format.Zip] {
+    for format in [Format.Tar, .Zip] {
         var data: [4096]u8 = Zero()
         var cap := text.Capped.New(mut data)
         var out := cap.Writer()
@@ -123,18 +125,18 @@ test "Archive rejects a bad CRC even when skipping and a disagreement in the cen
     var data: [4096]u8 = Zero()
     var cap := text.Capped.New(mut data)
     var w := cap.Writer()
-    try WriteSample(sys.arena, sys.io, Format.Zip, mut w)
+    try WriteSample(sys.arena, sys.io, .Zip, mut w)
     n := cap.Bytes().Len()
     central := int(Word(data[..n], n - 6))
     for offset in [central - 1, central + 16, central + 42, central + 46, n - 12, n - 6] {
         data[offset] ^= 1
-        reason := if offset == central - 1 { Problem.Checksum } else { Problem.Directory }
-        Rejected(sys.arena, sys.io, Format.Zip, data[..n], Limits.Default(), reason)
+        reason := if offset == central - 1 { Problem.Checksum } else { .Directory }
+        Rejected(sys.arena, sys.io, .Zip, data[..n], Limits.Default(), reason)
         data[offset] ^= 1
     }
     // A central entry claiming a Unix symlink is never extracted.
     data[central + 41] = 0xa1
-    Rejected(sys.arena, sys.io, Format.Zip, data[..n], Limits.Default(), Problem.Unsupported)
+    Rejected(sys.arena, sys.io, .Zip, data[..n], Limits.Default(), .Unsupported)
 }
 
 test "Archive failed encoder and failed copy cannot resume" (sys: &System) {
@@ -142,23 +144,23 @@ test "Archive failed encoder and failed copy cannot resume" (sys: &System) {
     var cap := text.Capped.New(mut bytes)
     {
         var w := cap.Writer()
-        var enc := try Encoder.New(sys.arena, sys.io, mut w, Format.Zip, Limits.Default())
+        var enc := try Encoder.New(sys.arena, sys.io, mut w, .Zip, Limits.Default())
         defer enc.Abandon()
         var r := Reader.Of(b"data")
         match enc.Store(Entry.File("file", some(4)), 0, mut r) {
-            err(Invalid(problem)) { Assert(problem == Problem.Checksum) }
+            err(Invalid(problem)) { Assert(problem == .Checksum) }
             _ { Assert(false) }
         }
         match enc.Add(Entry.File("x", none), mut r) {
-            err(Invalid(problem)) { Assert(problem == Problem.State) }
+            err(Invalid(problem)) { Assert(problem == .State) }
             _ { Assert(false) }
         }
     }
     cap.Reset()
     var out := cap.Writer()
-    try WriteSample(sys.arena, sys.io, Format.Zip, mut out)
+    try WriteSample(sys.arena, sys.io, .Zip, mut out)
     var r := Reader.Of(cap.Bytes())
-    var dec := try Decoder.New(sys.arena, sys.io, mut r, Format.Zip, Limits.Default())
+    var dec := try Decoder.New(sys.arena, sys.io, mut r, .Zip, Limits.Default())
     Assert((try dec.Next()).IsSome())
     _ = try dec.Skip()
     Assert((try dec.Next()).IsSome())
@@ -171,7 +173,7 @@ test "Archive failed encoder and failed copy cannot resume" (sys: &System) {
     }
     Assert(sink.written == 2)
     match dec.Skip() {
-        err(Invalid(problem)) { Assert(problem == Problem.State) }
+        err(Invalid(problem)) { Assert(problem == .State) }
         _ { Assert(false) }
     }
 }

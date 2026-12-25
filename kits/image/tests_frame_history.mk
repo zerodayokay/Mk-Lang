@@ -92,7 +92,7 @@ TryFrames(a: &Arena, data: []u8): image.Error!void {
     var seen := 0
     for f := (try r.Next()) {
         Assert(f.image.data.Len() == f.image.width * f.image.height * 4)
-        Assert(f.image.pixels == image.Pixels.Rgba8 && f.image.data.Len() <= limits.max_bytes)
+        Assert(f.image.pixels == .Rgba8 && f.image.data.Len() <= limits.max_bytes)
         seen += 1
         Assert(seen <= limits.max_frames)
     }

@@ -56,9 +56,7 @@ export plain view struct Provider {
 
 /// Reads an unsigned 8-bit integer from `b[off]`, returning 0 if out of range.
 export U8(b: []u8, off: int): u8 {
-    if off < 0 || off >= b.Len() {
-        return 0
-    }
+    if off < 0 || off >= b.Len() { return 0 }
     return b[off]
 }
 
@@ -66,29 +64,21 @@ export U8(b: []u8, off: int): u8 {
 /// at `sec[off..]`, returning `count` when all `count * stride` bytes fit
 /// within `sec`, or `0` if truncated or invalid.
 export TableCount(sec: []u8, off: int, stride: int): int {
-    if off < 0 || stride <= 0 || off + 4 > sec.Len() {
-        return 0
-    }
+    if off < 0 || stride <= 0 || off + 4 > sec.Len() { return 0 }
     cnt := int(U32(sec, off))
-    if cnt <= 0 || cnt > (sec.Len() - (off + 4)) / stride {
-        return 0
-    }
+    if cnt <= 0 || cnt > (sec.Len() - (off + 4)) / stride { return 0 }
     return cnt
 }
 
 /// Reads an unsigned 16-bit little-endian integer from `b[off..off+2]`.
 export U16(b: []u8, off: int): u16 {
-    if off < 0 || off + 2 > b.Len() {
-        return 0
-    }
+    if off < 0 || off + 2 > b.Len() { return 0 }
     return u16(b[off]) | (u16(b[off + 1]) << 8)
 }
 
 /// Reads an unsigned 32-bit little-endian integer from `b[off..off+4]`.
 export U32(b: []u8, off: int): u32 {
-    if off < 0 || off + 4 > b.Len() {
-        return 0
-    }
+    if off < 0 || off + 4 > b.Len() { return 0 }
     return u32(b[off]) | (u32(b[off + 1]) << 8) | (u32(b[off + 2]) << 16) | (u32(b[off + 3]) << 24)
 }
 
@@ -112,23 +102,17 @@ Tag4(a: u8, b: u8, c: u8, d: u8): u32 {
 /// Validates and wraps raw `MKCLDR01` binary bytes into a zero-copy `Provider`.
 export Provider.FromBytes(data: []u8): InvalidBlob!Provider from data {
     n := data.Len()
-    if n < 32 {
-        fail InvalidBlob
-    }
+    if n < 32 { fail InvalidBlob }
     if data[0] != b'M' || data[1] != b'K' || data[2] != b'C' || data[3] != b'L' ||
         data[4] != b'D' || data[5] != b'R' || data[6] != b'0' || data[7] != b'1' {
         fail InvalidBlob
     }
     ver := U32(data, 8)
-    if ver != 1 {
-        fail InvalidBlob
-    }
+    if ver != 1 { fail InvalidBlob }
     flags := U32(data, 12)
     scount := int(U32(data, 16))
     bsize := int(U32(data, 20))
-    if bsize > n || scount <= 0 || 32 + scount * 12 > n {
-        fail InvalidBlob
-    }
+    if bsize > n || scount <= 0 || 32 + scount * 12 > n { fail InvalidBlob }
     vhash := U64(data, 24)
     empty := data[0..0]
     var p := Provider(
@@ -161,9 +145,7 @@ export Provider.FromBytes(data: []u8): InvalidBlob!Provider from data {
         tag := U32(data, eoff)
         soff := int(U32(data, eoff + 4))
         slen := int(U32(data, eoff + 8))
-        if soff < 0 || slen < 0 || soff > n || slen > n - soff {
-            fail InvalidBlob
-        }
+        if soff < 0 || slen < 0 || soff > n || slen > n - soff { fail InvalidBlob }
         sec := data[soff..soff + slen]
         if tag == t_strp {
             p.strp = sec
@@ -199,34 +181,24 @@ export Provider.FromBytes(data: []u8): InvalidBlob!Provider from data {
             p.segd = sec
         }
     }
-    if p.strp.Len() < 2 || p.locs.Len() < 4 {
-        fail InvalidBlob
-    }
+    if p.strp.Len() < 2 || p.locs.Len() < 4 { fail InvalidBlob }
     loc_cnt := int(U32(p.locs, 0))
-    if loc_cnt <= 0 || loc_cnt > (p.locs.Len() - 4) / 12 {
-        fail InvalidBlob
-    }
+    if loc_cnt <= 0 || loc_cnt > (p.locs.Len() - 4) / 12 { fail InvalidBlob }
     return p
 }
 
 /// Returns the raw UTF-8 bytes of string ID `sid` in `STRP`.
 export Provider.StrBytes(&self, sid: u32): []u8 from self {
     off := int(sid)
-    if off < 0 || off + 2 > self.strp.Len() {
-        return self.strp[0..0]
-    }
+    if off < 0 || off + 2 > self.strp.Len() { return self.strp[0..0] }
     slen := int(U16(self.strp, off))
-    if off + 2 + slen > self.strp.Len() {
-        return self.strp[0..0]
-    }
+    if off + 2 + slen > self.strp.Len() { return self.strp[0..0] }
     return self.strp[off + 2..off + 2 + slen]
 }
 
 /// Returns the UTF-8 string for `sid` in `STRP` with zero allocation.
 export Provider.Str(&self, sid: u32): str from self {
-    if sid == 0 {
-        return ""
-    }
+    if sid == 0 { return "" }
     bs := self.StrBytes(sid)
     return str.From(bs) else { "" }
 }
@@ -235,13 +207,9 @@ export Provider.Str(&self, sid: u32): str from self {
 export CompareBytes(a: []u8, b: []u8): int {
     n := if a.Len() < b.Len() { a.Len() } else { b.Len() }
     for i in 0..n {
-        if a[i] != b[i] {
-            return if a[i] < b[i] { -1 } else { 1 }
-        }
+        if a[i] != b[i] { return if a[i] < b[i] { -1 } else { 1 } }
     }
-    if a.Len() == b.Len() {
-        return 0
-    }
+    if a.Len() == b.Len() { return 0 }
     return if a.Len() < b.Len() { -1 } else { 1 }
 }
 
@@ -249,9 +217,7 @@ export CompareBytes(a: []u8, b: []u8): int {
 /// at `sec[off..]` for exact UTF-8 key `key`, returning `some(val_sid)` or `none`.
 export Provider.KvLookup(&self, sec: []u8, off: int, key: []u8): ?u32 {
     count := TableCount(sec, off, 8)
-    if count == 0 {
-        return none
-    }
+    if count == 0 { return none }
     base := off + 4
     var lo := 0
     var hi := count
@@ -259,9 +225,7 @@ export Provider.KvLookup(&self, sec: []u8, off: int, key: []u8): ?u32 {
         mid := lo + (hi - lo) / 2
         ksid := U32(sec, base + mid * 8)
         c := CompareBytes(self.StrBytes(ksid), key)
-        if c == 0 {
-            return some(U32(sec, base + mid * 8 + 4))
-        }
+        if c == 0 { return some(U32(sec, base + mid * 8 + 4)) }
         if c < 0 {
             lo = mid + 1
         } else {
@@ -274,9 +238,7 @@ export Provider.KvLookup(&self, sec: []u8, off: int, key: []u8): ?u32 {
 /// Binary-searches a sorted `[count: u32][sid: u32]*` list at `sec[off..]`.
 export Provider.ListContains(&self, sec: []u8, off: int, key: []u8): bool {
     count := TableCount(sec, off, 4)
-    if count == 0 {
-        return false
-    }
+    if count == 0 { return false }
     base := off + 4
     var lo := 0
     var hi := count
@@ -284,9 +246,7 @@ export Provider.ListContains(&self, sec: []u8, off: int, key: []u8): bool {
         mid := lo + (hi - lo) / 2
         ksid := U32(sec, base + mid * 4)
         c := CompareBytes(self.StrBytes(ksid), key)
-        if c == 0 {
-            return true
-        }
+        if c == 0 { return true }
         if c < 0 {
             lo = mid + 1
         } else {
@@ -304,18 +264,14 @@ export Provider.LocaleCount(&self): int {
 /// Binary-searches `LOCS` for canonical tag `tag`, returning its locale index or -1.
 export Provider.FindLocale(&self, tag: []u8): int {
     count := self.LocaleCount()
-    if count == 0 {
-        return -1
-    }
+    if count == 0 { return -1 }
     var lo := 0
     var hi := count
     for lo < hi {
         mid := lo + (hi - lo) / 2
         sid := U32(self.locs, 4 + mid * 12)
         c := CompareBytes(self.StrBytes(sid), tag)
-        if c == 0 {
-            return mid
-        }
+        if c == 0 { return mid }
         if c < 0 {
             lo = mid + 1
         } else {
@@ -328,27 +284,21 @@ export Provider.FindLocale(&self, tag: []u8): int {
 /// Returns the parent locale index of `idx`, or -1 for root (`"und"`).
 export Provider.ParentOf(&self, idx: int): int {
     count := self.LocaleCount()
-    if idx < 0 || idx >= count {
-        return -1
-    }
+    if idx < 0 || idx >= count { return -1 }
     return int(I32(self.locs, 4 + idx * 12 + 4))
 }
 
 /// Returns the canonical locale tag string of locale index `idx`.
 export Provider.LocaleTag(&self, idx: int): str from self {
     count := self.LocaleCount()
-    if idx < 0 || idx >= count {
-        return "und"
-    }
+    if idx < 0 || idx >= count { return "und" }
     return self.Str(U32(self.locs, 4 + idx * 12))
 }
 
 /// Reports whether locale index `idx` uses right-to-left character orientation.
 export Provider.LocaleRtl(&self, idx: int): bool {
     count := self.LocaleCount()
-    if idx < 0 || idx >= count {
-        return false
-    }
+    if idx < 0 || idx >= count { return false }
     return U8(self.locs, 4 + idx * 12 + 8) != 0
 }
 

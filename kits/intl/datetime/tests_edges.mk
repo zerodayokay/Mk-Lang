@@ -18,8 +18,8 @@ test "Date format edge removes only the separator of a dropped day period" (sys:
     Assert(try ApplyHourCycleToPattern(&a, "d 'at' a h:mm", h, true) == "d 'at' H:mm")
     Assert(try ApplyHourCycleToPattern(&a, "h:mm 'a'", h, true) == "H:mm 'a'")
     Assert(try ApplyHourCycleToPattern(&a, "h:mm a", h, false) == "h:mm a")
-    Assert(try ApplyHourCycleToPattern(&a, "h:mm a", locale.HourCycle.H24, true) == "k:mm")
-    Assert(try ApplyHourCycleToPattern(&a, "h:mm a", locale.HourCycle.H11, true) == "K:mm a")
+    Assert(try ApplyHourCycleToPattern(&a, "h:mm a", .H24, true) == "k:mm")
+    Assert(try ApplyHourCycleToPattern(&a, "h:mm a", .H11, true) == "K:mm a")
 }
 
 test "Date format edge Japanese dates before Meiji use localized Gregorian names" (sys: &System) {
@@ -30,8 +30,8 @@ test "Date format edge Japanese dates before Meiji use localized Gregorian names
         en := try locale.LookupMatcher(&a, &p, &req, "en")
         var opts := DateTimeOptions.Default()
         opts.calendar = "japanese"
-        opts.year = FieldWidth.Numeric
-        opts.era = FieldWidth.Short
+        opts.year = .Numeric
+        opts.era = .Short
         fmt := try DateTimeFormat.New(&a, &p, &en, opts)
         Assert(try fmt.FormatEpochMs(&a, -37_005 * 86_400_000) == "1868 AD")
         before := calendar.EpochDaysFromIso(calendar.IsoDate(year: -44, month: 3, day: 15))
@@ -90,8 +90,8 @@ test "Date format edge Asmera uses Asmara history and the local metazone name" (
     for id in ["Africa/Asmera", "aFRICA/ASmara"] {
         var opts := DateTimeOptions.Default()
         opts.time_zone = id
-        opts.hour = FieldWidth.Numeric
-        opts.time_zone_name = TimeZoneNameStyle.Long
+        opts.hour = .Numeric
+        opts.time_zone_name = .Long
         fmt := try DateTimeFormat.New(&a, &p, &en, opts)
         Assert(fmt.tz_canonical == "Africa/Asmara")
         local := fmt.DecomposeEpochMs(-2_208_988_800_000)
@@ -99,7 +99,7 @@ test "Date format edge Asmera uses Asmara history and the local metazone name" (
         parts := try fmt.FormatEpochMsToParts(&a, 1_705_320_000_000)
         var found := false
         for part in parts {
-            if part.kind == DateTimePartKind.TimeZoneName {
+            if part.kind == .TimeZoneName {
                 Assert(part.value == "East Africa Time")
                 found = true
             }
@@ -116,14 +116,14 @@ test "Date format edge ISO years preserve sign and year zero" (sys: &System) {
     en := try locale.LookupMatcher(&a, &p, &req, "en")
     var opts := DateTimeOptions.Default()
     opts.calendar = "iso8601"
-    opts.year = FieldWidth.Numeric
+    opts.year = .Numeric
     fmt := try DateTimeFormat.New(&a, &p, &en, opts)
     years: [5]i32 = [-44, -1, 0, 1, 1999]
     expected: [5]str = ["-44", "-1", "0", "1", "1999"]
     for i in 0..5 {
         epoch := calendar.EpochDaysFromIso(calendar.IsoDate(year: years[i], month: 1, day: 1))
         parts := try fmt.FormatEpochMsToParts(&a, epoch * 86_400_000)
-        Assert(parts.Len() == 1 && parts[0].kind == DateTimePartKind.Year)
+        Assert(parts.Len() == 1 && parts[0].kind == .Year)
         Assert(parts[0].value == expected[i])
     }
 }
@@ -136,7 +136,7 @@ CheckMonthParts(
 ): OutOfMemory!void {
     var found := false
     for part in try fmt.FormatEpochMsToParts(a, ms) {
-        if part.kind == DateTimePartKind.Month {
+        if part.kind == .Month {
             Assert(!found && part.value == expected)
             found = true
         }
@@ -154,22 +154,24 @@ test "Date format edge Chinese and Dangi use the numbered month across a leap" (
             loc := try locale.LookupMatcher(&a, &p, &req, "en")
             var opts := DateTimeOptions.Default()
             opts.calendar = cal
-            opts.month = FieldWidth.Numeric
-            opts.day = FieldWidth.Numeric
+            opts.month = .Numeric
+            opts.day = .Numeric
             fmt := try DateTimeFormat.New(&a, &p, &loc, opts)
             leap := if tag == "en" { "4bis" } else if tag == "zh" { "闰4" } else if tag == "ko" { "윤4" } else { "閏4" }
-            try CheckMonthParts(&a, &fmt, 1_587_600_000_000, "4")
-            try CheckMonthParts(&a, &fmt, 1_590_192_000_000, leap)
-            try CheckMonthParts(&a, &fmt, 1_592_697_600_000, "5")
+            try {
+                CheckMonthParts(&a, &fmt, 1_587_600_000_000, "4")
+                CheckMonthParts(&a, &fmt, 1_590_192_000_000, leap)
+                CheckMonthParts(&a, &fmt, 1_592_697_600_000, "5")
+            }
             if tag == "en" {
-                opts.month = FieldWidth.TwoDigit
-                opts.day = FieldWidth.Omit
+                opts.month = .TwoDigit
+                opts.day = .Omit
                 two := try DateTimeFormat.New(&a, &p, &loc, opts)
                 Assert(try two.FormatEpochMs(&a, 1_590_192_000_000) == "04bis")
-                opts.month = FieldWidth.Narrow
+                opts.month = .Narrow
                 narrow := try DateTimeFormat.New(&a, &p, &loc, opts)
                 try CheckMonthParts(&a, &narrow, 1_590_192_000_000, "4b")
-                opts.month = FieldWidth.Long
+                opts.month = .Long
                 full := try DateTimeFormat.New(&a, &p, &loc, opts)
                 try CheckMonthParts(&a, &full, 1_590_192_000_000, "Fourth Monthbis")
             }

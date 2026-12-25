@@ -8,23 +8,23 @@ test "PG-Scalar checks the type identifier independently of encoding" {
             type_size: -1, type_mod: -1, format: Trunc[i16](format))
         for oid in [OidInt2, OidInt4, OidInt8, OidOid] {
             desc.type_oid = oid
-            Assert(desc.Scalar() == ScalarKind.Integer)
+            Assert(desc.Scalar() == .Integer)
         }
         for oid in [OidFloat4, OidFloat8] {
             desc.type_oid = oid
-            Assert(desc.Scalar() == ScalarKind.Float)
+            Assert(desc.Scalar() == .Float)
         }
         for oid in [OidText, OidName, OidJson, OidJsonb, OidBpchar, OidVarchar] {
             desc.type_oid = oid
-            Assert(desc.Scalar() == ScalarKind.Text)
+            Assert(desc.Scalar() == .Text)
         }
         for oid in [OidNumeric, OidInt4Array, OidDate, OidTimestamp, OidUuid] {
             desc.type_oid = oid
-            Assert(desc.Scalar() == ScalarKind.Other)
+            Assert(desc.Scalar() == .Other)
         }
         desc.type_oid = OidBytea
-        Assert(desc.Scalar() == ScalarKind.Bytes)
+        Assert(desc.Scalar() == .Bytes)
         desc.type_oid = OidBool
-        Assert(desc.Scalar() == ScalarKind.Bool)
+        Assert(desc.Scalar() == .Bool)
     }
 }

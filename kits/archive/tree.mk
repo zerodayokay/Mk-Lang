@@ -18,8 +18,8 @@ export enum Metadata {
 }
 
 Join(a: &Arena, parent: str, leaf: str): OutOfMemory!str from a {
-    if parent.EndsWith("/") { return try a.Fmt("{parent}{leaf}", (parent, leaf)) }
-    return try a.Fmt("{parent}/{leaf}", (parent, leaf))
+    if parent.EndsWith("/") { return try a.Fmt("{parent}{leaf}") }
+    return try a.Fmt("{parent}/{leaf}")
 }
 
 /// Write the contents of root in filesystem traversal order. The root
@@ -35,7 +35,9 @@ export CreateTree(
     if (try fs.StatLink(
         io,
         root,
-    )).kind != fs.Kind.Dir { fail Invalid(problem: Problem.Unsupported) }
+    )).kind != .Dir {
+        fail Invalid(problem: .Unsupported)
+    }
     try Visit(a, io, mut enc, root, "")
     try enc.Finish()
 }
@@ -49,7 +51,7 @@ Visit(a: &Arena, io: Io, enc: mut Encoder, dir: str, prefix: str): TreeError!voi
         temp.Reset()
         try Checkpoint(io)
         item := (try d.Next(&temp, io)) else break
-        leaf := item.name.Str() else fail Invalid(problem: Problem.Path)
+        leaf := item.name.Str() else fail Invalid(problem: .Path)
         name := if prefix.Len() == 0 { leaf } else { try Join(&temp, prefix, leaf) }
         try CheckPath(name, enc.index.budget.limits)
         full := try Join(&temp, dir, leaf)
@@ -64,12 +66,12 @@ Visit(a: &Arena, io: Io, enc: mut Encoder, dir: str, prefix: str): TreeError!voi
                 try Visit(&temp, io, enc, full, name)
             }
             .File {
-                if info.size < 0 { fail Invalid(problem: Problem.Size) }
-                entry.kind = Kind.File
+                if info.size < 0 { fail Invalid(problem: .Size) }
+                entry.kind = .File
                 entry.size = some(Cast[int](info.size))
                 try AddFile(enc, io, full, entry)
             }
-            _ { fail Invalid(problem: Problem.Unsupported) }
+            _ { fail Invalid(problem: .Unsupported) }
         }
     }
 }
@@ -108,13 +110,13 @@ export Extract(
         temp.Reset()
         entry := d.index.At(d.index.entries.Len() - 1)
         full := try Prepare(&temp, io, root, entry, d.index.fresh)
-        if entry.kind == Kind.Directory {
+        if entry.kind == .Directory {
             _ = try d.Skip()
         } else {
             try WriteFile(io, mut d, full)
         }
     }
-    if metadata == Metadata.Times {
+    if metadata == .Times {
         for i in 0..d.index.entries.Len() {
             try Checkpoint(io)
             temp.Reset()
@@ -144,7 +146,7 @@ Prepare(a: &Arena, io: Io, root: str, entry: Entry, fresh: int): TreeError!str f
             left -= 1
         }
     }
-    if entry.kind == Kind.Directory && fresh > 0 { try fs.MakeDir(io, full) }
+    if entry.kind == .Directory && fresh > 0 { try fs.MakeDir(io, full) }
     return full
 }
 
@@ -153,7 +155,9 @@ WriteFile(io: Io, d: mut Decoder, path: str): TreeError!void {
     onerr f.Abandon()
     var buf: [4096]u8 = Zero()
     var w := f.Writer(io, mut buf)
-    _ = try d.Copy(mut w)
-    try w.Flush()
-    try f.Close(io)
+    try {
+        _ = d.Copy(mut w)
+        w.Flush()
+        f.Close(io)
+    }
 }

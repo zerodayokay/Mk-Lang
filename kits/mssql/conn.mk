@@ -40,22 +40,20 @@ export linear view struct Conn {
 FormatTcpAddr(a: &Arena, host: str, port: u16): OutOfMemory!str from a {
     h := if host.Len() > 0 { host } else { "localhost" }
     p := if port == 0 { u16(1433) } else { port }
-    if h.Has(":") && !(h.Byte(0) == b'[') {
-        return try a.Fmt("[{h}]:{p}", (h, p))
-    }
-    return try a.Fmt("{h}:{p}", (h, p))
+    if h.Has(":") && !(h.Byte(0) == b'[') { return try a.Fmt("[{h}]:{p}") }
+    return try a.Fmt("{h}:{p}")
 }
 
 // Dials either TCP or Windows Named Pipe according to cfg.
 DialRaw(h: &Heap, a: &Arena, io: Io, cfg: &Config): Error!DialedTransport from h {
-    if EffectiveTransport(cfg) == TransportKind.WinPipe {
+    if EffectiveTransport(cfg) == .WinPipe {
         c := try plat.DialPipe(h, io, cfg.pipe_name)
-        return DialedTransport.Generic(c)
+        return .Generic(c)
     }
     addr := try FormatTcpAddr(a, cfg.host, cfg.port)
     s := try net.Dial(io, addr)
     s.SetNoDelay(true) else {}
-    return DialedTransport.Tcp(s)
+    return .Tcp(s)
 }
 
 // Builds a Conn from a completed HandshakeResult.
@@ -113,13 +111,8 @@ export Connect(h: &Heap, a: &Arena, io: Io, cfg: &Config): Error!Conn from h {
     scope s := io.Scope() {
         s.CancelAfter(connect_timeout)
         res := ConnectOnce(h, &sc, io, cfg) else e {
-            is_cancel := match e {
-                Canceled { true }
-                _ { false }
-            }
-            if is_cancel && s.Expired() {
-                fail time.TimedOut
-            }
+            is_cancel := e is Canceled
+            if is_cancel && s.Expired() { fail time.TimedOut }
             fail e
         }
         if res.routed {
@@ -130,28 +123,21 @@ export Connect(h: &Heap, a: &Arena, io: Io, cfg: &Config): Error!Conn from h {
                 }
                 fail Protocol(detail: "ENVCHANGE routing redirect disallowed over unencrypted connection")
             }
-            if EffectiveTransport(cfg) == TransportKind.Tcp {
+            if EffectiveTransport(cfg) == .Tcp {
                 HandshakeResult(conn, routed_buf, routed_len, routed_port, ..) := res
                 conn.Close(io) else {
                     conn.Abandon()
                 }
-                rhost := str.From(routed_buf[0..int(routed_len)]) else {
+                rhost := str.From(routed_buf[0..routed_len]) else {
                     fail Protocol(detail: "invalid UTF-8 in ENVCHANGE routing hostname")
                 }
-                if rhost.Len() == 0 {
-                    fail Protocol(detail: "empty ENVCHANGE routing hostname")
-                }
+                if rhost.Len() == 0 { fail Protocol(detail: "empty ENVCHANGE routing hostname") }
                 var rcfg := *cfg
                 rcfg.host = rhost
                 rcfg.port = routed_port
                 res2 := ConnectOnce(h, &sc, io, &rcfg) else e {
-                    is_cancel := match e {
-                        Canceled { true }
-                        _ { false }
-                    }
-                    if is_cancel && s.Expired() {
-                        fail time.TimedOut
-                    }
+                    is_cancel := e is Canceled
+                    if is_cancel && s.Expired() { fail time.TimedOut }
                     fail e
                 }
                 if res2.routed {
@@ -186,7 +172,6 @@ export ConnectTransport(
     conn: net.Conn,
     cfg: &Config,
 ): Error!Conn from h, conn {
-    _ = h
     var sc := try a.Sub()
     defer sc.Free()
     meta := try PlainHandshakeOnRef(&sc, &conn, io, cfg)
@@ -304,17 +289,12 @@ Conn.RoundTrip(
     pkt_type: u8,
     payload: []u8,
 ): Error!DecodedResponse from a {
-    if self.closed || self.broken {
-        fail Closed
-    }
+    if self.closed || self.broken { fail Closed }
     try self.SendRequest(a, io, pkt_type, payload)
 
     var partial_read := false
     msg := ReadTdsMessageTracked(a, &self.net, io, self.limits, mut partial_read) else e {
-        is_cancel := match e {
-            Canceled { true }
-            _ { false }
-        }
+        is_cancel := e is Canceled
         if is_cancel && !partial_read {
             if self.SendAttentionAndDrain(a, io, self.limits.max_message_bytes) {
                 fail CanceledByAttn
@@ -349,17 +329,11 @@ Conn.RoundTrip(
 
     if !dec.saw_final_done {
         self.broken = true
-        if err := dec.first_error {
-            fail err
-        }
+        if err := dec.first_error { fail err }
         fail Protocol(detail: "TDS response missing final DONE/DONEPROC token")
     }
-    if err := dec.first_error {
-        fail err
-    }
-    if dec.saw_done_attn {
-        fail CanceledByAttn
-    }
+    if err := dec.first_error { fail err }
+    if dec.saw_done_attn { fail CanceledByAttn }
     if dec.saw_done_error {
         self.broken = true
         fail Protocol(detail: "SQL Server reported failure without an error token")
@@ -388,9 +362,7 @@ export Conn.ExecBatch(mut self, a: &Arena, io: Io, sql: str): Error!ExecResult f
 /// Uses SQL_BATCH when params is empty, or parameterized sp_executesql RPC
 /// (ProcID=10) when params is non-empty for complete SQL-injection safety.
 export Conn.Exec(mut self, a: &Arena, io: Io, sql: str, params: []Param): Error!ExecResult from a {
-    if params.Len() == 0 {
-        return try self.ExecBatch(a, io, sql)
-    }
+    if params.Len() == 0 { return try self.ExecBatch(a, io, sql) }
     var sc := try a.Sub()
     defer sc.Free()
     rpc := try EncodeSpExecuteSql(&sc, self.tx_desc, sql, params, self.limits)
@@ -435,12 +407,8 @@ export Conn.QueryMulti(
 export Conn.QueryOne(mut self, a: &Arena, io: Io, sql: str, params: []Param): Error!Row from a {
     rows := try self.Query(a, io, sql, params)
     all := rows.All()
-    if all.Len() == 0 {
-        fail NoRows
-    }
-    if all.Len() > 1 {
-        fail TooManyRows
-    }
+    if all.Len() == 0 { fail NoRows }
+    if all.Len() > 1 { fail TooManyRows }
     return all[0]
 }
 
@@ -449,12 +417,8 @@ export Conn.QueryOne(mut self, a: &Arena, io: Io, sql: str, params: []Param): Er
 export Conn.QueryOpt(mut self, a: &Arena, io: Io, sql: str, params: []Param): Error!?Row from a {
     rows := try self.Query(a, io, sql, params)
     all := rows.All()
-    if all.Len() == 0 {
-        return none
-    }
-    if all.Len() > 1 {
-        fail TooManyRows
-    }
+    if all.Len() == 0 { return none }
+    if all.Len() > 1 { fail TooManyRows }
     return some(all[0])
 }
 
@@ -489,12 +453,12 @@ export Conn.CallProc(
 
 /// Returns the current database name reported by LOGIN7 / ENVCHANGE.
 export Conn.Database(&self): str from self {
-    return str.From(self.db_buf[0..int(self.db_len)]) else { "" }
+    return str.From(self.db_buf[0..self.db_len]) else { "" }
 }
 
 /// Returns the SQL Server program name reported by LOGINACK.
 export Conn.ServerName(&self): str from self {
-    return str.From(self.srv_buf[0..int(self.srv_len)]) else { "" }
+    return str.From(self.srv_buf[0..self.srv_len]) else { "" }
 }
 
 /// Returns the active negotiated TDS packet size in bytes.

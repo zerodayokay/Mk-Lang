@@ -28,7 +28,7 @@ test "Config file obeys the byte cap before parsing and closes on errors" (sys: 
         err(e) {
             match e {
                 toml.Invalid(problem, line, column, offset) {
-                    Assert(problem == toml.Problem.TooLarge && line == 2 && column == 8)
+                    Assert(problem == .TooLarge && line == 2 && column == 8)
                     Assert(offset == lim.bytes)
                 }
                 _ { Assert(false) }
@@ -36,13 +36,10 @@ test "Config file obeys the byte cap before parsing and closes on errors" (sys: 
         }
     }
     lim.bytes = data.Len()
-    for op in [sim.Op.Open, sim.Op.Read] {
-        s.FailNext(op, sim.Fault.Denied)
+    for op in [sim.Op.Open, .Read] {
+        s.FailNext(op, .Denied)
         _ = Read(a, s.Io(), path, lim) else e {
-            Assert(match e {
-                fs.Denied { true }
-                _ { false }
-            })
+            Assert(e is fs.Denied)
             continue
         }
         Assert(false)
@@ -52,10 +49,7 @@ test "Config file obeys the byte cap before parsing and closes on errors" (sys: 
     bad: [2]u8 = [0xC0, 0xFF]
     try fs.WriteAll(s.Io(), path, &bad)
     _ = Read(a, s.Io(), path, lim) else e {
-        Assert(match e {
-            Utf8Error { true }
-            _ { false }
-        })
+        Assert(e is Utf8Error)
         try fs.WriteAll(s.Io(), path, "port=0".AsBytes())
         Assert((try Read(a, s.Io(), path, lim)).Get("port").Must().Integer().Must() == 0)
         return
@@ -72,7 +66,7 @@ test "Config manual layers check a selected table and distinguish source types" 
         file: doc.Get("group"),
         environment: &env,
         arguments: &args,
-        unknown: Unknown.Reject,
+        unknown: .Reject,
     )
     try layers.Check(&["a", "b", "c", "d"])
     Assert((try layers.Pick("a", 0).Int(none)).Must() == 0)
@@ -80,7 +74,7 @@ test "Config manual layers check a selected table and distinguish source types" 
     Assert(!(try layers.Pick("c", 2).Bool(none)).Must())
     Assert((try layers.Pick("d", 3).String(a, none)).Must() == "d")
     Assert(layers.Origin("d").line == 5)
-    Assert(layers.Origin("a").source == Source.Environment)
-    Assert(layers.Origin("c").source == Source.CommandLine)
-    Assert(layers.Origin("missing").source == Source.Defaults)
+    Assert(layers.Origin("a").source == .Environment)
+    Assert(layers.Origin("c").source == .CommandLine)
+    Assert(layers.Origin("missing").source == .Defaults)
 }

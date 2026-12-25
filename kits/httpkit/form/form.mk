@@ -47,7 +47,7 @@ export struct Header {
 Limits.Check(&self): Invalid!void {
     if self.parts < 0 || self.headers < 0 || self.headers > 65536 ||
         self.part < 0 || self.total < 0 || self.wire < 0 {
-        fail Invalid(problem: Problem.Limit)
+        fail Invalid(problem: .Limit)
     }
 }
 
@@ -57,14 +57,14 @@ Checkpoint(io: Io): Canceled!void {
 
 CheckBoundary(boundary: str): Invalid!void {
     if boundary.Len() == 0 || boundary.Len() > 70 || boundary.EndsWith(" ") {
-        fail Invalid(problem: Problem.Boundary)
+        fail Invalid(problem: .Boundary)
     }
     for c in boundary.AsBytes() {
         if ascii.IsAlpha(c) || ascii.IsDigit(c) { continue }
         match c {
             b'\'' | b'(' | b')' | b'+' | b'_' | b',' | b'-' | b'.' | b'/' |
                 b':' | b'=' | b'?' | b' ' {}
-            _ { fail Invalid(problem: Problem.Boundary) }
+            _ { fail Invalid(problem: .Boundary) }
         }
     }
 }
@@ -87,14 +87,14 @@ Media(s: str): bool {
 }
 
 Header.Check(&self, max: int): Invalid!void {
-    if self.name.Len() > max { fail Invalid(problem: Problem.Limit) }
-    if self.name == "" || !QuotedText(self.name) { fail Invalid(problem: Problem.Header) }
+    if self.name.Len() > max { fail Invalid(problem: .Limit) }
+    if self.name == "" || !QuotedText(self.name) { fail Invalid(problem: .Header) }
     if file := self.filename {
-        if file.Len() > max { fail Invalid(problem: Problem.Limit) }
-        if !QuotedText(file) { fail Invalid(problem: Problem.Header) }
+        if file.Len() > max { fail Invalid(problem: .Limit) }
+        if !QuotedText(file) { fail Invalid(problem: .Header) }
     }
     if kind := self.content_type {
-        if kind.Len() > max { fail Invalid(problem: Problem.Limit) }
-        if !Media(kind) { fail Invalid(problem: Problem.Header) }
+        if kind.Len() > max { fail Invalid(problem: .Limit) }
+        if !Media(kind) { fail Invalid(problem: .Header) }
     }
 }

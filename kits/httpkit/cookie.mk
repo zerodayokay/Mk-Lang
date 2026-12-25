@@ -23,18 +23,18 @@ export struct Cookie {
 }
 
 Pair(s: str): Invalid!(name: str, value: str) from s {
-    kv := s.SplitOnce("=") else fail Invalid(problem: Problem.Cookie)
+    kv := s.SplitOnce("=") else fail Invalid(problem: .Cookie)
     name := syntax.TrimOWS(kv.before)
-    if !syntax.IsToken(name) { fail Invalid(problem: Problem.Cookie) }
+    if !syntax.IsToken(name) { fail Invalid(problem: .Cookie) }
     value := syntax.TrimOWS(kv.after)
     var check := value
     if value.StartsWith("\"") {
-        if value.Len() < 2 || !value.EndsWith("\"") { fail Invalid(problem: Problem.Cookie) }
+        if value.Len() < 2 || !value.EndsWith("\"") { fail Invalid(problem: .Cookie) }
         check = value[1..value.Len() - 1]
     }
     for c in check.AsBytes() {
         if c < 0x21 || c >= 0x7f || c == b'"' || c == b',' || c == b';' || c == b'\\' {
-            fail Invalid(problem: Problem.Cookie)
+            fail Invalid(problem: .Cookie)
         }
     }
     return (name, value)
@@ -51,7 +51,7 @@ export view struct CookiePairs {
 /// field by limit bytes before parsing. Iterate repeated header lines
 /// separately with http.Values. Constant space, O(1) setup, no allocation.
 export Cookies(line: str, limit: int): Invalid!CookiePairs from line {
-    if line.Len() > limit { fail Invalid(problem: Problem.Limit) }
+    if line.Len() > limit { fail Invalid(problem: .Limit) }
     return CookiePairs(line, pos: 0, done: false)
 }
 
@@ -93,12 +93,12 @@ CookieAge(s: str): ?i64 {
 /// without its leading slash selects the default. O(bytes) time, constant
 /// space, no allocation. Text borrows line. Dates use std.time.ParseHttpDate.
 export ParseSetCookie(line: str, limit: int): Invalid!Cookie from line {
-    if line.Len() > limit { fail Invalid(problem: Problem.Limit) }
+    if line.Len() > limit { fail Invalid(problem: .Limit) }
     for c in line.AsBytes() {
-        if (c < 32 && c != 9) || c == 127 { fail Invalid(problem: Problem.Cookie) }
+        if (c < 32 && c != 9) || c == 127 { fail Invalid(problem: .Cookie) }
     }
     var parts := line.Split(";")
-    first := parts.Next() else fail Invalid(problem: Problem.Cookie)
+    first := parts.Next() else fail Invalid(problem: .Cookie)
     (name, value) := try Pair(first)
     var result := Cookie(name, value, domain: none, path: none, expires: none,
         max_age: none, secure: false, http_only: false)
@@ -119,11 +119,11 @@ export ParseSetCookie(line: str, limit: int): Invalid!Cookie from line {
             if v == "" { continue }
             d := if v.StartsWith(".") { v[1..] } else { v }
             if d == "" || d.Has("\t") || d.Has(" ") || d.EndsWith(".") || d.Has("..") {
-                fail Invalid(problem: Problem.Cookie)
+                fail Invalid(problem: .Cookie)
             }
             result.domain = some(d)
         } else if syntax.Equal(key, "Path") {
-            if v.Has("\t") { fail Invalid(problem: Problem.Cookie) }
+            if v.Has("\t") { fail Invalid(problem: .Cookie) }
             result.path = if v.StartsWith("/") { some(v) } else { none }
         }
     }

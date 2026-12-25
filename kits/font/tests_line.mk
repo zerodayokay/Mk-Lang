@@ -10,7 +10,6 @@
 import std.fs
 import std.math
 import std.sim
-import std.text
 
 // LineMaker is the basic font with two Hebrew letters and brackets in place of
 // boxes that only differ in width.
@@ -42,14 +41,10 @@ LineMaker(a: &Arena): OutOfMemory!Maker from a {
 
 // Has checks the glyphs of a line and that each stands behind the one before.
 Shows(l: &Line, glyphs: []int): bool {
-    if l.glyphs.Len() != glyphs.Len() {
-        return false
-    }
+    if l.glyphs.Len() != glyphs.Len() { return false }
     var pen := 0.0
     for i, g in l.glyphs {
-        if g.glyph != glyphs[i] || g.x != pen {
-            return false
-        }
+        if g.glyph != glyphs[i] || g.x != pen { return false }
         pen += g.advance
     }
     return pen == l.width
@@ -62,13 +57,13 @@ test "a line is the widths and the kerning" (sys: &System) {
         ListedPairs(a, GlyphA, &[(g: GlyphX, shift: 0, advance: -40)]).Must(),
     ]).Must()]).Must()
     faces := [Face.Open(m.File().Must(), 0).Must()]
-    l := SetLine(a, &faces, "xAxA x", 1000.0, text.Direction.Auto).Must()
+    l := SetLine(a, &faces, "xAxA x", 1000.0, .Auto).Must()
     Assert(Shows(&l, &[GlyphX, GlyphA, GlyphX, GlyphA, GlyphSpace, GlyphX]))
     Assert(l.width == 550.0 + 600.0 + 550.0 + 640.0 + 250.0 + 550.0)
     Assert(l.glyphs[2].x == 1150.0 && l.glyphs[2].at == 2 && l.glyphs[2].rtl == false)
-    small := SetLine(a, &faces, "xAxA x", 10.0, text.Direction.Auto).Must()
+    small := SetLine(a, &faces, "xAxA x", 10.0, .Auto).Must()
     Assert(small.width > 31.39 && small.width < 31.41)
-    empty := SetLine(a, &faces, "", 10.0, text.Direction.Auto).Must()
+    empty := SetLine(a, &faces, "", 10.0, .Auto).Must()
     Assert(empty.glyphs.Len() == 0 && empty.width == 0.0)
 }
 
@@ -76,11 +71,11 @@ test "a line grows with the scale of the screen" (sys: &System) {
     a := sys.arena
     f := Face.Open(LineMaker(a).Must().File().Must(), 0).Must()
     faces := [f]
-    one := SetLine(a, &faces, "HoxA (Hox)", 13.0, text.Direction.Ltr).Must()
+    one := SetLine(a, &faces, "HoxA (Hox)", 13.0, .Ltr).Must()
     // At 125, 150, 175 and 200 percent every glyph stands at its place times
     // the scale, so a layout keeps its shape.
     for scale in [1.25, 1.5, 1.75, 2.0] {
-        l := SetLine(a, &faces, "HoxA (Hox)", 13.0 * scale, text.Direction.Ltr).Must()
+        l := SetLine(a, &faces, "HoxA (Hox)", 13.0 * scale, .Ltr).Must()
         Assert(l.glyphs.Len() == one.glyphs.Len())
         for i, g in l.glyphs {
             Assert(g.glyph == one.glyphs[i].glyph && math.Abs(g.x - one.glyphs[i].x * scale) < 1.0e-9)
@@ -98,10 +93,10 @@ test "kerning looks past marks and joins signs to their letters" (sys: &System) 
     ]).Must()]).Must()
     faces := [Face.Open(m.File().Must(), 0).Must()]
     // The mark of the x stands where it did, and the A moves.
-    l := SetLine(a, &faces, "x\u{300}A", 1000.0, text.Direction.Auto).Must()
+    l := SetLine(a, &faces, "x\u{300}A", 1000.0, .Auto).Must()
     Assert(l.glyphs[1].x == 550.0 && l.glyphs[2].x == 510.0 && l.width == 1150.0)
     // The bracket before the first letter has no script of its own.
-    s := SetLine(a, &faces, "(x", 1000.0, text.Direction.Auto).Must()
+    s := SetLine(a, &faces, "(x", 1000.0, .Auto).Must()
     Assert(s.glyphs[0].x == 5.0 && s.glyphs[1].x == 303.0 && s.width == 853.0)
 }
 
@@ -110,10 +105,10 @@ test "text from right to left turns round with its brackets" (sys: &System) {
     faces := [Face.Open(LineMaker(a).Must().File().Must(), 0).Must()]
     // alef ( bet ) x
     s := "\u{5d0}(\u{5d1})x"
-    l := SetLine(a, &faces, s, 1000.0, text.Direction.Rtl).Must()
+    l := SetLine(a, &faces, s, 1000.0, .Rtl).Must()
     Assert(Shows(&l, &[GlyphX, GlyphOpen, GlyphBet, GlyphClose, GlyphAlef]))
     Assert(l.glyphs[4].at == 0 && l.glyphs[4].rtl && l.glyphs[0].rtl == false && l.glyphs[0].at == 6)
-    left := SetLine(a, &faces, s, 1000.0, text.Direction.Ltr).Must()
+    left := SetLine(a, &faces, s, 1000.0, .Ltr).Must()
     Assert(Shows(&left, &[GlyphOpen, GlyphBet, GlyphClose, GlyphAlef, GlyphX]))
 }
 
@@ -123,7 +118,7 @@ test "the old kerning table counts pairs by their place" (sys: &System) {
     // bet stands left of alef on the line.
     m.kern = Words(a, &[0, 1, 0, 20, 1, 1, 0, 0, 0, GlyphBet, GlyphAlef, -100]).Must()
     faces := [Face.Open(m.File().Must(), 0).Must()]
-    l := SetLine(a, &faces, "\u{5d0}\u{5d1}", 1000.0, text.Direction.Auto).Must()
+    l := SetLine(a, &faces, "\u{5d0}\u{5d1}", 1000.0, .Auto).Must()
     Assert(Shows(&l, &[GlyphBet, GlyphAlef]) && l.width == 930.0 && l.glyphs[1].x == 420.0)
 }
 
@@ -131,11 +126,11 @@ test "marks stay with their letter" (sys: &System) {
     a := sys.arena
     faces := [Face.Open(LineMaker(a).Must().File().Must(), 0).Must()]
     // A and grave have a glyph together, x and grave do not.
-    l := SetLine(a, &faces, "A\u{300}x\u{300}o", 1000.0, text.Direction.Auto).Must()
+    l := SetLine(a, &faces, "A\u{300}x\u{300}o", 1000.0, .Auto).Must()
     Assert(Shows(&l, &[GlyphAgrave, GlyphX, GlyphAccent, GlyphO]))
     Assert(l.glyphs[1].at == 3 && l.glyphs[2].at == 3 && l.glyphs[2].x == 1190.0)
     // From right to left a letter still comes before its mark.
-    r := SetLine(a, &faces, "\u{5d0}\u{300}\u{5d1}", 1000.0, text.Direction.Auto).Must()
+    r := SetLine(a, &faces, "\u{5d0}\u{300}\u{5d1}", 1000.0, .Auto).Must()
     Assert(Shows(&r, &[GlyphBet, GlyphAlef, GlyphAccent]))
 }
 
@@ -148,7 +143,7 @@ test "a character that NFC takes apart stays whole" (sys: &System) {
         Given('\u{fb2a}', GlyphO),
     ]).Must()
     faces := [Face.Open(m.File().Must(), 0).Must()]
-    l := SetLine(a, &faces, "\u{fb2a}", 1000.0, text.Direction.Auto).Must()
+    l := SetLine(a, &faces, "\u{fb2a}", 1000.0, .Auto).Must()
     Assert(Shows(&l, &[GlyphO]))
 }
 
@@ -163,11 +158,11 @@ test "a missing character shows in its other spelling" (sys: &System) {
     ]).Must()
     faces := [Face.Open(m.File().Must(), 0).Must()]
     // The sign for angstrom, a grave of the same length in bytes, and shin.
-    l := SetLine(a, &faces, "\u{212b}", 1000.0, text.Direction.Auto).Must()
+    l := SetLine(a, &faces, "\u{212b}", 1000.0, .Auto).Must()
     Assert(Shows(&l, &[GlyphAgrave]))
-    g := SetLine(a, &faces, "\u{340}", 1000.0, text.Direction.Auto).Must()
+    g := SetLine(a, &faces, "\u{340}", 1000.0, .Auto).Must()
     Assert(Shows(&g, &[GlyphAccent]))
-    s := SetLine(a, &faces, "\u{fb2a}", 1000.0, text.Direction.Auto).Must()
+    s := SetLine(a, &faces, "\u{fb2a}", 1000.0, .Auto).Must()
     Assert(s.glyphs.Len() == 2 && s.glyphs[0].glyph == GlyphX && s.glyphs[1].glyph == GlyphAccent)
 }
 
@@ -179,11 +174,11 @@ test "missing characters go to other faces or show a box" (sys: &System) {
         Face.Open(small.File().Must(), 0).Must(),
         Face.Open(LineMaker(a).Must().File().Must(), 0).Must(),
     ]
-    l := SetLine(a, &faces, "xA?", 1000.0, text.Direction.Auto).Must()
+    l := SetLine(a, &faces, "xA?", 1000.0, .Auto).Must()
     Assert(Shows(&l, &[GlyphO, GlyphA, 0]))
     Assert(l.glyphs[0].face == 0 && l.glyphs[1].face == 1 && l.glyphs[2].face == 0)
     // A cluster is not divided between faces that have it whole.
-    x := SetLine(a, &faces, "x\u{300}", 1000.0, text.Direction.Auto).Must()
+    x := SetLine(a, &faces, "x\u{300}", 1000.0, .Auto).Must()
     Assert(x.glyphs[0].face == 1 && x.glyphs[1].face == 1)
 }
 
@@ -195,7 +190,7 @@ test "spaces and hidden characters" (sys: &System) {
         &faces,
         "x\t\u{a0}\u{200b}\u{ad}\u{200e}x\r\nx",
         1000.0,
-        text.Direction.Auto,
+        .Auto,
     ).Must()
     Assert(Shows(&l, &[GlyphX, GlyphSpace, GlyphSpace, GlyphX, GlyphSpace, GlyphX]))
 }
@@ -203,23 +198,23 @@ test "spaces and hidden characters" (sys: &System) {
 test "scripts that need more than glyphs are named" () {
     Assert(NeedsShaping("Width 12.75, \u{3b1}\u{416}\u{5d0} \u{4e2d}\u{3042}\u{ac00}").IsNone())
     Assert(NeedsShaping("").IsNone())
-    Assert(NeedsShaping("x \u{633}\u{644}").Must() == text.Script.Arabic)
-    Assert(NeedsShaping("\u{915}\u{94d}").Must() == text.Script.Devanagari)
-    Assert(NeedsShaping("\u{e01}\u{e33}").Must() == text.Script.Thai)
+    Assert(NeedsShaping("x \u{633}\u{644}").Must() == .Arabic)
+    Assert(NeedsShaping("\u{915}\u{94d}").Must() == .Devanagari)
+    Assert(NeedsShaping("\u{e01}\u{e33}").Must() == .Thai)
 }
 
 test "characters that share one place are named" () {
     // Marks that have no character together with their letter.
-    Assert(NeedsShaping("x q\u{323}\u{301}").Must() == text.Script.Latin)
-    Assert(NeedsShaping("\u{5e9}\u{5c1}\u{5b8}\u{5dc}").Must() == text.Script.Hebrew)
-    Assert(NeedsShaping("\u{fb2a}\u{5b8}").Must() == text.Script.Hebrew)
-    Assert(NeedsShaping("\u{3042}\u{3099}").Must() == text.Script.Hiragana)
-    Assert(NeedsShaping("\u{1112}\u{119e}\u{11ab}").Must() == text.Script.Hangul)
+    Assert(NeedsShaping("x q\u{323}\u{301}").Must() == .Latin)
+    Assert(NeedsShaping("\u{5e9}\u{5c1}\u{5b8}\u{5dc}").Must() == .Hebrew)
+    Assert(NeedsShaping("\u{fb2a}\u{5b8}").Must() == .Hebrew)
+    Assert(NeedsShaping("\u{3042}\u{3099}").Must() == .Hiragana)
+    Assert(NeedsShaping("\u{1112}\u{119e}\u{11ab}").Must() == .Hangul)
     // Joined emoji have no script: a family, a flag, a colour of skin, a key.
-    Assert(NeedsShaping("\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}").Must() == text.Script.Common)
-    Assert(NeedsShaping("\u{1f1e9}\u{1f1ea}").Must() == text.Script.Common)
-    Assert(NeedsShaping("\u{1f44d}\u{1f3fd}").Must() == text.Script.Common)
-    Assert(NeedsShaping("1\u{fe0f}\u{20e3}").Must() == text.Script.Common)
+    Assert(NeedsShaping("\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}").Must() == .Common)
+    Assert(NeedsShaping("\u{1f1e9}\u{1f1ea}").Must() == .Common)
+    Assert(NeedsShaping("\u{1f44d}\u{1f3fd}").Must() == .Common)
+    Assert(NeedsShaping("1\u{fe0f}\u{20e3}").Must() == .Common)
 }
 
 test "characters with a place of their own need no shaping" () {
@@ -241,7 +236,7 @@ test "a letter with thousands of marks is named" (sys: &System) {
         s.Push(0xcc).Must()
         s.Push(0x81).Must()
     }
-    Assert(NeedsShaping(str.From(s.Done()[..]).Must()).Must() == text.Script.Latin)
+    Assert(NeedsShaping(str.From(s.Done()[..]).Must()).Must() == .Latin)
 }
 
 test "a font is found by its name below the usual directories" (sys: &System) {
@@ -286,11 +281,11 @@ test "the system's own font opens" (sys: &System) {
     a := sys.arena
     f := SystemFont(sys.heap, a, sys.io) else {
         // A machine without fonts, as a server is. Windows always has one.
-        Assert(Target.os != Os.Windows)
+        Assert(Target.os != .Windows)
         return
     }
     face := Face.Open(f.data, f.index).Must()
     faces := [face]
-    l := SetLine(a, &faces, "Width 12.75 mm", 13.0, text.Direction.Auto).Must()
+    l := SetLine(a, &faces, "Width 12.75 mm", 13.0, .Auto).Must()
     Assert(l.glyphs.Len() == 14 && l.width > 50.0 && l.width < 180.0)
 }

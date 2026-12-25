@@ -64,9 +64,7 @@ export ErrorText.FromBytes(b: []u8): ErrorText {
 
 /// Returns the stored message text as a str borrowing self. O(1).
 export ErrorText.Str(&self): str from self {
-    if self.len <= 0 {
-        return ""
-    }
+    if self.len <= 0 { return "" }
     return str.From(self.buf[0..self.len]) else { "" }
 }
 
@@ -139,9 +137,7 @@ export type ReplyError = Error | ReplyLimit
 // such as "ERR", "WRONGTYPE", "BUSYGROUP", or "MOVED".
 IsErrorPrefixToken(tok: str): bool {
     b := tok.AsBytes()
-    if b.Len() == 0 {
-        return false
-    }
+    if b.Len() == 0 { return false }
     var has_upper := false
     for c in b {
         if c >= b'A' && c <= b'Z' {
@@ -159,14 +155,10 @@ IsErrorPrefixToken(tok: str): bool {
 // into its prefix kind and trailing message slice without allocating.
 ParseServerErrorLine(raw: str): (kind: str, message: str) from raw {
     if parts := raw.SplitOnce(" ") {
-        if IsErrorPrefixToken(parts.before) {
-            return (kind: parts.before, message: parts.after)
-        }
+        if IsErrorPrefixToken(parts.before) { return (kind: parts.before, message: parts.after) }
         return (kind: "ERR", message: raw)
     }
-    if IsErrorPrefixToken(raw) {
-        return (kind: raw, message: "")
-    }
+    if IsErrorPrefixToken(raw) { return (kind: raw, message: "") }
     return (kind: "ERR", message: raw)
 }
 
@@ -220,9 +212,7 @@ ClassifyServerError(kind: str, message: str): Error {
                 var n := 0
                 kb := kind.AsBytes()
                 for c in kb {
-                    if n >= MaxErrorTextBytes {
-                        break
-                    }
+                    if n >= MaxErrorTextBytes { break }
                     buf[n] = c
                     n += 1
                 }
@@ -231,9 +221,7 @@ ClassifyServerError(kind: str, message: str): Error {
                     n += 1
                     mb := message.AsBytes()
                     for c in mb {
-                        if n >= MaxErrorTextBytes {
-                            break
-                        }
+                        if n >= MaxErrorTextBytes { break }
                         buf[n] = c
                         n += 1
                     }
@@ -275,10 +263,7 @@ export ErrorMessage(e: &Error): ?str from e {
 
 /// Reports whether e is a Redis WRONGTYPE error. O(1).
 export IsWrongType(e: Error): bool {
-    return match e {
-        WrongType(..) { true }
-        _ { false }
-    }
+    return e is WrongType(..)
 }
 
 /// Reports whether e is an authentication error (NOAUTH or WRONGPASS). O(1).
@@ -292,18 +277,12 @@ export IsNoAuth(e: Error): bool {
 
 /// Reports whether e is a Redis NOSCRIPT error (EVALSHA cache miss). O(1).
 export IsNoScript(e: Error): bool {
-    return match e {
-        NoScript(..) { true }
-        _ { false }
-    }
+    return e is NoScript(..)
 }
 
 /// Reports whether e is a Redis BUSYGROUP error (consumer group already exists). O(1).
 export IsBusyGroup(e: Error): bool {
-    return match e {
-        BusyGroup(..) { true }
-        _ { false }
-    }
+    return e is BusyGroup(..)
 }
 
 /// Reports whether e is a transient failure that callers may reasonably retry

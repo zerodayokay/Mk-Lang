@@ -10,7 +10,7 @@
 
 const Package = pkg.Package(
     name: "mssql",
-    mk: "0.14",
+    mk: "0.16",
     targets: [
         pkg.Select(os: "windows", modules: [pkg.Module(name: "plat", dir: "src/plat/windows")]),
         pkg.Select(os: "linux", modules: [pkg.Module(name: "plat", dir: "src/plat/other")]),

@@ -27,7 +27,7 @@ End(sys: &System, db: &Db, way: int): TxState {
         7 { Assert(!Runs(sys, db, "INSERT OR ROLLBACK INTO t VALUES (0)")) }
         _ { db.Exec(sys.io, "INSERT OR ROLLBACK INTO t VALUES (0)") else {} }
     }
-    return if way < 3 { TxState.Committed } else { TxState.NotCommitted }
+    return if way < 3 { .Committed } else { .NotCommitted }
 }
 
 const EndWays: int = 9
@@ -64,11 +64,11 @@ CheckEnded(io: Io, tx: Tx, want: TxState, abandon: bool) {
     tx.Commit(io) else e {
         Assert(ErrorCode(e).Must() == 1)
         tx.Rollback(io) else denied {
-            Assert(ErrorCode(denied).Must() == 1 && want == TxState.Committed)
+            Assert(ErrorCode(denied).Must() == 1 && want == .Committed)
             tx.Abandon()
             return
         }
-        Assert(want == TxState.NotCommitted)
+        Assert(want == .NotCommitted)
         return
     }
     Assert(false)
@@ -82,13 +82,13 @@ test "an ended Tx says how it ended and leaves the next transaction alone" (sys:
         for end in 0..EndWays {
             for start in 0..StartWays + 1 {
                 before := Rows(sys.arena, sys.io, &db)
-                first := db.BeginTx(sys.io, TxKind.Immediate).Must()
+                first := db.BeginTx(sys.io, .Immediate).Must()
                 db.Exec(sys.io, "INSERT INTO t(x) SELECT max(x) + 1 FROM t").Must()
-                Assert(first.State() == TxState.Open)
+                Assert(first.State() == .Open)
                 want := End(sys, &db, end)
-                kept := before + (if want == TxState.Committed { 1 } else { 0 })
+                kept := before + (if want == .Committed { 1 } else { 0 })
                 if start == StartWays {
-                    second := db.BeginTx(sys.io, TxKind.Deferred).Must()
+                    second := db.BeginTx(sys.io, .Deferred).Must()
                     db.Exec(sys.io, "INSERT INTO t(x) SELECT max(x) + 1 FROM t").Must()
                     CheckEnded(sys.io, first, want, abandon)
                     Assert(second.IsOpen())
@@ -110,15 +110,15 @@ test "a Tx remembers its end for 31 more transactions and is Unknown after that"
     db := Open(sys.arena, sys.io, ":memory:").Must()
     defer db.Close()
     db.Exec(sys.io, "CREATE TABLE t(x)").Must()
-    tx := db.BeginTx(sys.io, TxKind.Immediate).Must()
+    tx := db.BeginTx(sys.io, .Immediate).Must()
     db.Exec(sys.io, "INSERT INTO t VALUES (1); COMMIT").Must()
     for _ in 0..31 {
-        Assert(tx.State() == TxState.Committed)
+        Assert(tx.State() == .Committed)
         db.Exec(sys.io, "BEGIN; ROLLBACK").Must()
     }
-    Assert(tx.State() == TxState.Committed)
+    Assert(tx.State() == .Committed)
     db.Exec(sys.io, "BEGIN").Must()
-    Assert(tx.State() == TxState.Unknown)
+    Assert(tx.State() == .Unknown)
     tx.Rollback(sys.io) else {
         tx.Abandon()
         Assert(!db.IsAutocommit())
@@ -149,7 +149,7 @@ Change(io: Io, db: &Db, keep: mut Stmt, commit: mut Stmt, way: int): bool {
         }
         return true
     }
-    tx := db.BeginTx(io, TxKind.Immediate).Must()
+    tx := db.BeginTx(io, .Immediate).Must()
     _ = keep.Step(io) else e {
         Assert(IsInterrupted(e))
         keep.Reset()
@@ -168,7 +168,7 @@ Change(io: Io, db: &Db, keep: mut Stmt, commit: mut Stmt, way: int): bool {
         return false
     }
     commit.Reset()
-    Assert(tx.State() == TxState.Committed)
+    Assert(tx.State() == .Committed)
     tx.Abandon()
     return true
 }
@@ -243,7 +243,7 @@ test "a deadline stops a commit before it begins or not at all" (sys: &System) {
     var stopped := 0
     for turn in 0..60 {
         before := Rows(a, io, &db)
-        tx := db.BeginTx(io, TxKind.Immediate).Must()
+        tx := db.BeginTx(io, .Immediate).Must()
         db.Exec(io, "INSERT INTO t VALUES (1)").Must()
         // A commit takes about 400 simulated microseconds, so most deadlines
         // pass between two of its file operations.
@@ -271,15 +271,15 @@ test "a commit on a full disk never reads as NotCommitted when it was made" (sys
         db := Open(a, io, "full.db").Must()
         defer db.Close()
         if wal {
-            db.EnableWal(io, SyncMode.Full).Must()
+            db.EnableWal(io, .Full).Must()
         }
         db.Exec(io, "CREATE TABLE t(x); INSERT INTO t VALUES (1)").Must()
-        tx := db.BeginTx(io, TxKind.Immediate).Must()
+        tx := db.BeginTx(io, .Immediate).Must()
         db.Exec(io, "INSERT INTO t VALUES (2)").Must()
-        sm.FailNext(sim.Op.Write, sim.Fault.NoSpace)
+        sm.FailNext(.Write, .NoSpace)
         tx.Commit(io) else e {
             // SQLITE_FULL
-            Assert(ErrorCode(e).Must() & 0xFF == 13 && tx.State() == TxState.Unknown)
+            Assert(ErrorCode(e).Must() & 0xFF == 13 && tx.State() == .Unknown)
             tx.Abandon()
             Assert(Rows(a, io, &db) == 1)
             db.Exec(io, "INSERT INTO t VALUES (3)").Must()
@@ -299,7 +299,7 @@ test "a commit beside an unfinished INSERT with RETURNING is Busy until that is 
         "INSERT INTO t VALUES (1), (2) RETURNING x",
     ).Must()
     defer q.Close()
-    tx := db.BeginTx(sys.io, TxKind.Immediate).Must()
+    tx := db.BeginTx(sys.io, .Immediate).Must()
     Assert(q.Step(sys.io).Must())
     tx.Commit(sys.io) else e {
         Assert(IsBusy(e) && tx.IsOpen())

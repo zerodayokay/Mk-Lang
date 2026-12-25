@@ -62,9 +62,7 @@ impl Format for Problem {
 export noalloc Record.Check(&self, names: []str): Mismatch!void {
     try CheckWidth(names.Len(), self.columns.Len(), self.cells.Len())
     for i, name in names {
-        if self.columns[i] != name {
-            fail Mismatch(problem: Problem.Name, column: i)
-        }
+        if self.columns[i] != name { fail Mismatch(problem: .Name, column: i) }
     }
 }
 
@@ -81,6 +79,6 @@ export noalloc CheckWidth(width: int, columns: int, cells: int): Mismatch!void {
         var at := width
         if columns < at { at = columns }
         if cells < at { at = cells }
-        fail Mismatch(problem: Problem.Width, column: at)
+        fail Mismatch(problem: .Width, column: at)
     }
 }

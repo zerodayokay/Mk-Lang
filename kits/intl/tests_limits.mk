@@ -16,7 +16,7 @@ test "Intl limits in digital seconds and subsecond carries" (sys: &System) {
     for p in [BakedFull(), BakedMinimal()] {
         en := try locale.LookupMatcher(&a, &p, &req, "en")
         var opts := duration.DurationOptions.Default()
-        opts.style = duration.DurationStyle.Digital
+        opts.style = .Digital
         fmt := duration.DurationFormat.New(&p, &en, opts)
         edge := duration.Duration(seconds: 9_223_372_036, nanoseconds: 854_775_808, ..zero)
         Assert(try fmt.Format(&a, edge) == "0:9223372036.854775808")
@@ -51,7 +51,7 @@ test "Intl limits preserve one sign in unit fields" (sys: &System) {
     p := BakedFull()
     en := try locale.LookupMatcher(&a, &p, &req, "en")
     var opts := duration.DurationOptions.Default()
-    opts.style = duration.DurationStyle.Long
+    opts.style = .Long
     fmt := duration.DurationFormat.New(&p, &en, opts)
     d := duration.Duration(hours: -1, seconds: LowI64, ..zero)
     Assert(try fmt.Format(&a, d) == "-1 hour, 9,223,372,036,854,775,808 seconds")
@@ -65,10 +65,10 @@ test "Intl limits decompose both i64 millisecond endpoints" (sys: &System) {
         en := try locale.LookupMatcher(&a, &p, &req, "en")
         var opts := datetime.DateTimeOptions.Default()
         opts.time_zone = "UTC"
-        opts.hour_cycle = some(locale.HourCycle.H23)
-        opts.hour = datetime.FieldWidth.TwoDigit
-        opts.minute = datetime.FieldWidth.TwoDigit
-        opts.second = datetime.FieldWidth.TwoDigit
+        opts.hour_cycle = some(.H23)
+        opts.hour = .TwoDigit
+        opts.minute = .TwoDigit
+        opts.second = .TwoDigit
         opts.fractional_second_digits = 3
         fmt := try datetime.DateTimeFormat.New(&a, &p, &en, opts)
         Assert(try fmt.FormatEpochMs(&a, LowI64) == "16:47:04.192")

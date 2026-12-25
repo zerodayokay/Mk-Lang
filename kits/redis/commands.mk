@@ -100,9 +100,7 @@ export HScanPage.Done(&self): bool {
 // DurationSecs converts d to positive whole seconds (at least 1 when d > 0).
 DurationSecs(d: time.Duration): i64 {
     ns := d.Nanos()
-    if ns <= 0 {
-        return 0
-    }
+    if ns <= 0 { return 0 }
     s := ns / 1_000_000_000
     return if ns % 1_000_000_000 == 0 { s } else { s + 1 }
 }
@@ -110,9 +108,7 @@ DurationSecs(d: time.Duration): i64 {
 // DurationMillis converts d to positive whole milliseconds (at least 1 when d > 0).
 DurationMillis(d: time.Duration): i64 {
     ns := d.Nanos()
-    if ns <= 0 {
-        return 0
-    }
+    if ns <= 0 { return 0 }
     ms := ns / 1_000_000
     return if ns % 1_000_000 == 0 { ms } else { ms + 1 }
 }
@@ -125,26 +121,20 @@ EncodeSetInto(
     value: []u8,
     opts: &SetOpts,
 ): Error!void {
-    if opts.nx && opts.xx {
-        fail ProtocolError(detail: "SetOpts cannot combine nx and xx")
-    }
+    if opts.nx && opts.xx { fail ProtocolError(detail: "SetOpts cannot combine nx and xx") }
     var argc := 3
     var use_px := false
     var use_ex := false
     var ttl_val: i64 = 0
     if d := opts.px {
         ttl_val = DurationMillis(d)
-        if ttl_val <= 0 {
-            fail ProtocolError(detail: "SetOpts px duration must be positive")
-        }
+        if ttl_val <= 0 { fail ProtocolError(detail: "SetOpts px duration must be positive") }
         use_px = true
         argc += 2
     }
     if d := opts.ex {
         ex_secs := DurationSecs(d)
-        if ex_secs <= 0 {
-            fail ProtocolError(detail: "SetOpts ex duration must be positive")
-        }
+        if ex_secs <= 0 { fail ProtocolError(detail: "SetOpts ex duration must be positive") }
         if !use_px {
             ttl_val = ex_secs
             use_ex = true
@@ -160,10 +150,12 @@ EncodeSetInto(
     if opts.nx || opts.xx {
         argc += 1
     }
-    try AppendArrayHeader(alloc, dst, argc)
-    try AppendBulkStr(alloc, dst, "SET")
-    try AppendBulkStr(alloc, dst, key)
-    try AppendBulkBytes(alloc, dst, value)
+    try {
+        AppendArrayHeader(alloc, dst, argc)
+        AppendBulkStr(alloc, dst, "SET")
+        AppendBulkStr(alloc, dst, key)
+        AppendBulkBytes(alloc, dst, value)
+    }
     if use_px {
         try AppendBulkStr(alloc, dst, "PX")
         try AppendBulkI64(alloc, dst, ttl_val)
@@ -197,9 +189,11 @@ EncodeCmdKeyArgs(
     key: str,
     args: []str,
 ): OutOfMemory!void {
-    try AppendArrayHeader(alloc, dst, 2 + args.Len())
-    try AppendBulkStr(alloc, dst, cmd)
-    try AppendBulkStr(alloc, dst, key)
+    try {
+        AppendArrayHeader(alloc, dst, 2 + args.Len())
+        AppendBulkStr(alloc, dst, cmd)
+        AppendBulkStr(alloc, dst, key)
+    }
     for x in args {
         try AppendBulkStr(alloc, dst, x)
     }
@@ -268,9 +262,7 @@ DecodeFieldValues(a: &Arena, val: Value into a): Error![]FieldValue from a, val 
 
 /// Sends PING and verifies the PONG reply.
 export Client.Ping(mut self, io: Io): Error!void {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
     try AppendArrayHeader(alloc, mut self.tx, 1)
@@ -279,9 +271,7 @@ export Client.Ping(mut self, io: Io): Error!void {
     defer scratch.Free()
     val := try self.SendAndRead(&scratch, io)
     s := try val.AsStr()
-    if s != "PONG" {
-        fail UnexpectedReply(want: "PONG", got: "string")
-    }
+    if s != "PONG" { fail UnexpectedReply(want: "PONG", got: "string") }
 }
 
 /// Sends `PING msg` and returns the echoed payload in a.
@@ -300,9 +290,7 @@ export Client.Echo(mut self, a: &Arena, io: Io, msg: str): Error!str from a {
 
 /// Returns the number of keys in the currently selected database (DBSIZE).
 export Client.DbSize(mut self, io: Io): Error!i64 {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
     try AppendArrayHeader(alloc, mut self.tx, 1)
@@ -312,27 +300,27 @@ export Client.DbSize(mut self, io: Io): Error!i64 {
 
 /// Deletes every key in the currently selected database (FLUSHDB).
 export Client.FlushDb(mut self, io: Io): Error!void {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.tx, 1)
-    try AppendBulkStr(alloc, mut self.tx, "FLUSHDB")
-    try self.SendAndExpectOk(io)
+    try {
+        AppendArrayHeader(alloc, mut self.tx, 1)
+        AppendBulkStr(alloc, mut self.tx, "FLUSHDB")
+        self.SendAndExpectOk(io)
+    }
 }
 
 /// Switches the active logical database (`SELECT db`) and updates Client.Db().
 export Client.SelectDb(mut self, io: Io, db: int): Error!void {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.tx, 2)
-    try AppendBulkStr(alloc, mut self.tx, "SELECT")
-    try AppendBulkI64(alloc, mut self.tx, i64(db))
-    try self.SendAndExpectOk(io)
+    try {
+        AppendArrayHeader(alloc, mut self.tx, 2)
+        AppendBulkStr(alloc, mut self.tx, "SELECT")
+        AppendBulkI64(alloc, mut self.tx, i64(db))
+        self.SendAndExpectOk(io)
+    }
     self.db = db
 }
 
@@ -356,9 +344,7 @@ export Client.Info(mut self, a: &Arena, io: Io, section: str): Error!str from a 
 export Client.Get(mut self, a: &Arena, io: Io, key: str): Error!?str from a {
     args: [2]str = ["GET", key]
     val := try self.DoStr(a, io, &args)
-    if val.IsNull() {
-        return none
-    }
+    if val.IsNull() { return none }
     return some(try val.AsStr())
 }
 
@@ -366,9 +352,7 @@ export Client.Get(mut self, a: &Arena, io: Io, key: str): Error!?str from a {
 export Client.GetBytes(mut self, a: &Arena, io: Io, key: str): Error!?[]u8 from a {
     args: [2]str = ["GET", key]
     val := try self.DoStr(a, io, &args)
-    if val.IsNull() {
-        return none
-    }
+    if val.IsNull() { return none }
     return some(try val.AsBytes())
 }
 
@@ -381,20 +365,14 @@ export Client.Set(mut self, io: Io, key: str, value: str, opts: &SetOpts): Error
 /// Sets key to raw bytes with SetOpts; returns true if set, false if skipped
 /// due to NX or XX.
 export Client.SetBytes(mut self, io: Io, key: str, value: []u8, opts: &SetOpts): Error!bool {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     try EncodeSetInto(self.heap.Alloc(), mut self.tx, key, value, opts)
     var scratch := try Arena.New(self.heap)
     defer scratch.Free()
     val := try self.SendAndRead(&scratch, io)
-    if val.IsNull() {
-        return false
-    }
-    if val.IsOk() {
-        return true
-    }
+    if val.IsNull() { return false }
+    if val.IsOk() { return true }
     fail UnexpectedReply(want: "OK or null", got: KindNameOf(val.KindTag()))
 }
 
@@ -412,12 +390,8 @@ export Client.SetNx(mut self, io: Io, key: str, value: str): Error!bool {
 
 /// Fetches multiple keys in one round-trip (`MGET`), returning none for missing keys.
 export Client.MGet(mut self, a: &Arena, io: Io, keys: []str): Error![]?str from a {
-    if keys.Len() == 0 {
-        return List[?str].New(a).Done()[..]
-    }
-    if self.dirty {
-        fail DirtyConn
-    }
+    if keys.Len() == 0 { return List[?str].New(a).Done()[..] }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     try EncodeCmdKeys(self.heap.Alloc(), mut self.tx, "MGET", keys)
     val := try self.SendAndRead(a, io)
@@ -426,12 +400,8 @@ export Client.MGet(mut self, a: &Arena, io: Io, keys: []str): Error![]?str from 
 
 /// Fetches multiple keys as raw bytes (`MGET`), returning none for missing keys.
 export Client.MGetBytes(mut self, a: &Arena, io: Io, keys: []str): Error![]?[]u8 from a {
-    if keys.Len() == 0 {
-        return List[?[]u8].New(a).Done()[..]
-    }
-    if self.dirty {
-        fail DirtyConn
-    }
+    if keys.Len() == 0 { return List[?[]u8].New(a).Done()[..] }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     try EncodeCmdKeys(self.heap.Alloc(), mut self.tx, "MGET", keys)
     val := try self.SendAndRead(a, io)
@@ -449,12 +419,8 @@ export Client.MGetBytes(mut self, a: &Arena, io: Io, keys: []str): Error![]?[]u8
 
 /// Atomically sets all key-value pairs (`MSET`).
 export Client.MSet(mut self, io: Io, pairs: []KeyValue): Error!void {
-    if pairs.Len() == 0 {
-        return
-    }
-    if self.dirty {
-        fail DirtyConn
-    }
+    if pairs.Len() == 0 { return }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
     try AppendArrayHeader(alloc, mut self.tx, 1 + 2 * pairs.Len())
@@ -468,96 +434,96 @@ export Client.MSet(mut self, io: Io, pairs: []KeyValue): Error!void {
 
 /// Increments the integer stored at key by 1 (`INCR`) and returns the new value.
 export Client.Incr(mut self, io: Io, key: str): Error!i64 {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.tx, 2)
-    try AppendBulkStr(alloc, mut self.tx, "INCR")
-    try AppendBulkStr(alloc, mut self.tx, key)
+    try {
+        AppendArrayHeader(alloc, mut self.tx, 2)
+        AppendBulkStr(alloc, mut self.tx, "INCR")
+        AppendBulkStr(alloc, mut self.tx, key)
+    }
     return try self.SendAndExpectInt(io)
 }
 
 /// Increments the integer stored at key by delta (`INCRBY`).
 export Client.IncrBy(mut self, io: Io, key: str, delta: i64): Error!i64 {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.tx, 3)
-    try AppendBulkStr(alloc, mut self.tx, "INCRBY")
-    try AppendBulkStr(alloc, mut self.tx, key)
-    try AppendBulkI64(alloc, mut self.tx, delta)
+    try {
+        AppendArrayHeader(alloc, mut self.tx, 3)
+        AppendBulkStr(alloc, mut self.tx, "INCRBY")
+        AppendBulkStr(alloc, mut self.tx, key)
+        AppendBulkI64(alloc, mut self.tx, delta)
+    }
     return try self.SendAndExpectInt(io)
 }
 
 /// Increments the float stored at key by delta (`INCRBYFLOAT`).
 export Client.IncrByFloat(mut self, io: Io, key: str, delta: f64): Error!f64 {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.tx, 3)
-    try AppendBulkStr(alloc, mut self.tx, "INCRBYFLOAT")
-    try AppendBulkStr(alloc, mut self.tx, key)
-    try AppendBulkF64(alloc, mut self.tx, delta)
+    try {
+        AppendArrayHeader(alloc, mut self.tx, 3)
+        AppendBulkStr(alloc, mut self.tx, "INCRBYFLOAT")
+        AppendBulkStr(alloc, mut self.tx, key)
+        AppendBulkF64(alloc, mut self.tx, delta)
+    }
     return try self.SendAndExpectF64(io)
 }
 
 /// Decrements the integer stored at key by 1 (`DECR`).
 export Client.Decr(mut self, io: Io, key: str): Error!i64 {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.tx, 2)
-    try AppendBulkStr(alloc, mut self.tx, "DECR")
-    try AppendBulkStr(alloc, mut self.tx, key)
+    try {
+        AppendArrayHeader(alloc, mut self.tx, 2)
+        AppendBulkStr(alloc, mut self.tx, "DECR")
+        AppendBulkStr(alloc, mut self.tx, key)
+    }
     return try self.SendAndExpectInt(io)
 }
 
 /// Decrements the integer stored at key by delta (`DECRBY`).
 export Client.DecrBy(mut self, io: Io, key: str, delta: i64): Error!i64 {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.tx, 3)
-    try AppendBulkStr(alloc, mut self.tx, "DECRBY")
-    try AppendBulkStr(alloc, mut self.tx, key)
-    try AppendBulkI64(alloc, mut self.tx, delta)
+    try {
+        AppendArrayHeader(alloc, mut self.tx, 3)
+        AppendBulkStr(alloc, mut self.tx, "DECRBY")
+        AppendBulkStr(alloc, mut self.tx, key)
+        AppendBulkI64(alloc, mut self.tx, delta)
+    }
     return try self.SendAndExpectInt(io)
 }
 
 /// Appends value to the string stored at key (`APPEND`), returning the new length.
 export Client.Append(mut self, io: Io, key: str, value: str): Error!i64 {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.tx, 3)
-    try AppendBulkStr(alloc, mut self.tx, "APPEND")
-    try AppendBulkStr(alloc, mut self.tx, key)
-    try AppendBulkStr(alloc, mut self.tx, value)
+    try {
+        AppendArrayHeader(alloc, mut self.tx, 3)
+        AppendBulkStr(alloc, mut self.tx, "APPEND")
+        AppendBulkStr(alloc, mut self.tx, key)
+        AppendBulkStr(alloc, mut self.tx, value)
+    }
     return try self.SendAndExpectInt(io)
 }
 
 /// Returns the byte length of the string stored at key (`STRLEN`).
 export Client.StrLen(mut self, io: Io, key: str): Error!i64 {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.tx, 2)
-    try AppendBulkStr(alloc, mut self.tx, "STRLEN")
-    try AppendBulkStr(alloc, mut self.tx, key)
+    try {
+        AppendArrayHeader(alloc, mut self.tx, 2)
+        AppendBulkStr(alloc, mut self.tx, "STRLEN")
+        AppendBulkStr(alloc, mut self.tx, key)
+    }
     return try self.SendAndExpectInt(io)
 }
 
@@ -567,12 +533,8 @@ export Client.StrLen(mut self, io: Io, key: str): Error!i64 {
 
 /// Deletes keys synchronously (`DEL`) and returns the count removed.
 export Client.Del(mut self, io: Io, keys: []str): Error!i64 {
-    if keys.Len() == 0 {
-        return 0
-    }
-    if self.dirty {
-        fail DirtyConn
-    }
+    if keys.Len() == 0 { return 0 }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     try EncodeCmdKeys(self.heap.Alloc(), mut self.tx, "DEL", keys)
     return try self.SendAndExpectInt(io)
@@ -580,12 +542,8 @@ export Client.Del(mut self, io: Io, keys: []str): Error!i64 {
 
 /// Deletes keys asynchronously (`UNLINK`) and returns the count unlinked.
 export Client.Unlink(mut self, io: Io, keys: []str): Error!i64 {
-    if keys.Len() == 0 {
-        return 0
-    }
-    if self.dirty {
-        fail DirtyConn
-    }
+    if keys.Len() == 0 { return 0 }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     try EncodeCmdKeys(self.heap.Alloc(), mut self.tx, "UNLINK", keys)
     return try self.SendAndExpectInt(io)
@@ -593,12 +551,8 @@ export Client.Unlink(mut self, io: Io, keys: []str): Error!i64 {
 
 /// Returns how many of keys currently exist (`EXISTS`).
 export Client.Exists(mut self, io: Io, keys: []str): Error!i64 {
-    if keys.Len() == 0 {
-        return 0
-    }
-    if self.dirty {
-        fail DirtyConn
-    }
+    if keys.Len() == 0 { return 0 }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     try EncodeCmdKeys(self.heap.Alloc(), mut self.tx, "EXISTS", keys)
     return try self.SendAndExpectInt(io)
@@ -606,70 +560,62 @@ export Client.Exists(mut self, io: Io, keys: []str): Error!i64 {
 
 /// Sets a timeout on key in whole seconds (`EXPIRE`), returning true if applied.
 export Client.Expire(mut self, io: Io, key: str, ttl: time.Duration): Error!bool {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.tx, 3)
-    try AppendBulkStr(alloc, mut self.tx, "EXPIRE")
-    try AppendBulkStr(alloc, mut self.tx, key)
-    try AppendBulkI64(alloc, mut self.tx, DurationSecs(ttl))
+    try {
+        AppendArrayHeader(alloc, mut self.tx, 3)
+        AppendBulkStr(alloc, mut self.tx, "EXPIRE")
+        AppendBulkStr(alloc, mut self.tx, key)
+        AppendBulkI64(alloc, mut self.tx, DurationSecs(ttl))
+    }
     return try self.SendAndExpectBool(io)
 }
 
 /// Sets a timeout on key in milliseconds (`PEXPIRE`), returning true if applied.
 export Client.PExpire(mut self, io: Io, key: str, ttl: time.Duration): Error!bool {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.tx, 3)
-    try AppendBulkStr(alloc, mut self.tx, "PEXPIRE")
-    try AppendBulkStr(alloc, mut self.tx, key)
-    try AppendBulkI64(alloc, mut self.tx, DurationMillis(ttl))
+    try {
+        AppendArrayHeader(alloc, mut self.tx, 3)
+        AppendBulkStr(alloc, mut self.tx, "PEXPIRE")
+        AppendBulkStr(alloc, mut self.tx, key)
+        AppendBulkI64(alloc, mut self.tx, DurationMillis(ttl))
+    }
     return try self.SendAndExpectBool(io)
 }
 
 /// Returns the remaining time to live of key in seconds (`TTL`).
 export Client.Ttl(mut self, io: Io, key: str): Error!Ttl {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.tx, 2)
-    try AppendBulkStr(alloc, mut self.tx, "TTL")
-    try AppendBulkStr(alloc, mut self.tx, key)
+    try {
+        AppendArrayHeader(alloc, mut self.tx, 2)
+        AppendBulkStr(alloc, mut self.tx, "TTL")
+        AppendBulkStr(alloc, mut self.tx, key)
+    }
     n := try self.SendAndExpectInt(io)
-    if n == -2 {
-        return Ttl.Missing
-    }
-    if n == -1 {
-        return Ttl.NoExpire
-    }
-    return Ttl.Seconds(secs: n)
+    if n == -2 { return .Missing }
+    if n == -1 { return .NoExpire }
+    return .Seconds(secs: n)
 }
 
 /// Returns the remaining time to live of key in milliseconds (`PTTL`).
 export Client.PTtl(mut self, io: Io, key: str): Error!PTtl {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.tx, 2)
-    try AppendBulkStr(alloc, mut self.tx, "PTTL")
-    try AppendBulkStr(alloc, mut self.tx, key)
+    try {
+        AppendArrayHeader(alloc, mut self.tx, 2)
+        AppendBulkStr(alloc, mut self.tx, "PTTL")
+        AppendBulkStr(alloc, mut self.tx, key)
+    }
     n := try self.SendAndExpectInt(io)
-    if n == -2 {
-        return PTtl.Missing
-    }
-    if n == -1 {
-        return PTtl.NoExpire
-    }
-    return PTtl.Millis(ms: n)
+    if n == -2 { return .Missing }
+    if n == -1 { return .NoExpire }
+    return .Millis(ms: n)
 }
 
 /// Returns the Redis data type name of key (`TYPE`, e.g. "string", "hash", "none").
@@ -681,16 +627,16 @@ export Client.KeyType(mut self, a: &Arena, io: Io, key: str): Error!str from a {
 
 /// Renames old_key to new_key (`RENAME`).
 export Client.Rename(mut self, io: Io, old_key: str, new_key: str): Error!void {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.tx, 3)
-    try AppendBulkStr(alloc, mut self.tx, "RENAME")
-    try AppendBulkStr(alloc, mut self.tx, old_key)
-    try AppendBulkStr(alloc, mut self.tx, new_key)
-    try self.SendAndExpectOk(io)
+    try {
+        AppendArrayHeader(alloc, mut self.tx, 3)
+        AppendBulkStr(alloc, mut self.tx, "RENAME")
+        AppendBulkStr(alloc, mut self.tx, old_key)
+        AppendBulkStr(alloc, mut self.tx, new_key)
+        self.SendAndExpectOk(io)
+    }
 }
 
 /// Incrementally iterates the keyspace (`SCAN cursor [MATCH ...] [COUNT ...] [TYPE ...]`).
@@ -701,9 +647,7 @@ export Client.Scan(
     cursor: str,
     opts: &ScanOpts,
 ): Error!ScanPage from a {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
     pat := OptStrText(opts.pattern)
@@ -718,9 +662,11 @@ export Client.Scan(
     if ktype.Len() > 0 {
         argc += 2
     }
-    try AppendArrayHeader(alloc, mut self.tx, argc)
-    try AppendBulkStr(alloc, mut self.tx, "SCAN")
-    try AppendBulkStr(alloc, mut self.tx, if cursor.Len() > 0 { cursor } else { "0" })
+    try {
+        AppendArrayHeader(alloc, mut self.tx, argc)
+        AppendBulkStr(alloc, mut self.tx, "SCAN")
+        AppendBulkStr(alloc, mut self.tx, if cursor.Len() > 0 { cursor } else { "0" })
+    }
     if pat.Len() > 0 {
         try AppendBulkStr(alloc, mut self.tx, "MATCH")
         try AppendBulkStr(alloc, mut self.tx, pat)
@@ -735,9 +681,7 @@ export Client.Scan(
     }
     val := try self.SendAndRead(a, io)
     pair := try val.AsArray()
-    if pair.Len() != 2 {
-        fail UnexpectedReply(want: "2-element scan array", got: "array")
-    }
+    if pair.Len() != 2 { fail UnexpectedReply(want: "2-element scan array", got: "array") }
     next_cursor := try pair[0].AsStr()
     keys := try DecodeStrArray(a, pair[1])
     return ScanPage(cursor: next_cursor, keys)
@@ -751,9 +695,7 @@ export Client.Scan(
 export Client.HGet(mut self, a: &Arena, io: Io, key: str, field: str): Error!?str from a {
     args: [3]str = ["HGET", key, field]
     val := try self.DoStr(a, io, &args)
-    if val.IsNull() {
-        return none
-    }
+    if val.IsNull() { return none }
     return some(try val.AsStr())
 }
 
@@ -761,40 +703,36 @@ export Client.HGet(mut self, a: &Arena, io: Io, key: str, field: str): Error!?st
 export Client.HGetBytes(mut self, a: &Arena, io: Io, key: str, field: str): Error!?[]u8 from a {
     args: [3]str = ["HGET", key, field]
     val := try self.DoStr(a, io, &args)
-    if val.IsNull() {
-        return none
-    }
+    if val.IsNull() { return none }
     return some(try val.AsBytes())
 }
 
 /// Sets a single field in hash key (`HSET`), returning the number of newly added fields.
 export Client.HSet(mut self, io: Io, key: str, field: str, value: str): Error!i64 {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.tx, 4)
-    try AppendBulkStr(alloc, mut self.tx, "HSET")
-    try AppendBulkStr(alloc, mut self.tx, key)
-    try AppendBulkStr(alloc, mut self.tx, field)
-    try AppendBulkStr(alloc, mut self.tx, value)
+    try {
+        AppendArrayHeader(alloc, mut self.tx, 4)
+        AppendBulkStr(alloc, mut self.tx, "HSET")
+        AppendBulkStr(alloc, mut self.tx, key)
+        AppendBulkStr(alloc, mut self.tx, field)
+        AppendBulkStr(alloc, mut self.tx, value)
+    }
     return try self.SendAndExpectInt(io)
 }
 
 /// Sets multiple field-value pairs in hash key (`HSET`), returning newly added count.
 export Client.HSetPairs(mut self, io: Io, key: str, pairs: []FieldValue): Error!i64 {
-    if pairs.Len() == 0 {
-        return 0
-    }
-    if self.dirty {
-        fail DirtyConn
-    }
+    if pairs.Len() == 0 { return 0 }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.tx, 2 + 2 * pairs.Len())
-    try AppendBulkStr(alloc, mut self.tx, "HSET")
-    try AppendBulkStr(alloc, mut self.tx, key)
+    try {
+        AppendArrayHeader(alloc, mut self.tx, 2 + 2 * pairs.Len())
+        AppendBulkStr(alloc, mut self.tx, "HSET")
+        AppendBulkStr(alloc, mut self.tx, key)
+    }
     for p in pairs {
         try AppendBulkStr(alloc, mut self.tx, p.field)
         try AppendBulkStr(alloc, mut self.tx, p.value)
@@ -804,12 +742,8 @@ export Client.HSetPairs(mut self, io: Io, key: str, pairs: []FieldValue): Error!
 
 /// Removes fields from hash key (`HDEL`), returning the count removed.
 export Client.HDel(mut self, io: Io, key: str, names: []str): Error!i64 {
-    if names.Len() == 0 {
-        return 0
-    }
-    if self.dirty {
-        fail DirtyConn
-    }
+    if names.Len() == 0 { return 0 }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     try EncodeCmdKeyArgs(self.heap.Alloc(), mut self.tx, "HDEL", key, names)
     return try self.SendAndExpectInt(io)
@@ -824,12 +758,8 @@ export Client.HGetAll(mut self, a: &Arena, io: Io, key: str): Error![]FieldValue
 
 /// Fetches multiple fields from hash key (`HMGET`), returning none for missing fields.
 export Client.HMGet(mut self, a: &Arena, io: Io, key: str, names: []str): Error![]?str from a {
-    if names.Len() == 0 {
-        return List[?str].New(a).Done()[..]
-    }
-    if self.dirty {
-        fail DirtyConn
-    }
+    if names.Len() == 0 { return List[?str].New(a).Done()[..] }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     try EncodeCmdKeyArgs(self.heap.Alloc(), mut self.tx, "HMGET", key, names)
     val := try self.SendAndRead(a, io)
@@ -838,43 +768,43 @@ export Client.HMGet(mut self, a: &Arena, io: Io, key: str, names: []str): Error!
 
 /// Reports whether field exists in hash key (`HEXISTS`).
 export Client.HExists(mut self, io: Io, key: str, field: str): Error!bool {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.tx, 3)
-    try AppendBulkStr(alloc, mut self.tx, "HEXISTS")
-    try AppendBulkStr(alloc, mut self.tx, key)
-    try AppendBulkStr(alloc, mut self.tx, field)
+    try {
+        AppendArrayHeader(alloc, mut self.tx, 3)
+        AppendBulkStr(alloc, mut self.tx, "HEXISTS")
+        AppendBulkStr(alloc, mut self.tx, key)
+        AppendBulkStr(alloc, mut self.tx, field)
+    }
     return try self.SendAndExpectBool(io)
 }
 
 /// Increments the integer stored at hash field by delta (`HINCRBY`).
 export Client.HIncrBy(mut self, io: Io, key: str, field: str, delta: i64): Error!i64 {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.tx, 4)
-    try AppendBulkStr(alloc, mut self.tx, "HINCRBY")
-    try AppendBulkStr(alloc, mut self.tx, key)
-    try AppendBulkStr(alloc, mut self.tx, field)
-    try AppendBulkI64(alloc, mut self.tx, delta)
+    try {
+        AppendArrayHeader(alloc, mut self.tx, 4)
+        AppendBulkStr(alloc, mut self.tx, "HINCRBY")
+        AppendBulkStr(alloc, mut self.tx, key)
+        AppendBulkStr(alloc, mut self.tx, field)
+        AppendBulkI64(alloc, mut self.tx, delta)
+    }
     return try self.SendAndExpectInt(io)
 }
 
 /// Returns the number of fields in hash key (`HLEN`).
 export Client.HLen(mut self, io: Io, key: str): Error!i64 {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.tx, 2)
-    try AppendBulkStr(alloc, mut self.tx, "HLEN")
-    try AppendBulkStr(alloc, mut self.tx, key)
+    try {
+        AppendArrayHeader(alloc, mut self.tx, 2)
+        AppendBulkStr(alloc, mut self.tx, "HLEN")
+        AppendBulkStr(alloc, mut self.tx, key)
+    }
     return try self.SendAndExpectInt(io)
 }
 
@@ -887,9 +817,7 @@ export Client.HScan(
     cursor: str,
     opts: &ScanOpts,
 ): Error!HScanPage from a {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
     pat := OptStrText(opts.pattern)
@@ -900,10 +828,12 @@ export Client.HScan(
     if opts.count > 0 {
         argc += 2
     }
-    try AppendArrayHeader(alloc, mut self.tx, argc)
-    try AppendBulkStr(alloc, mut self.tx, "HSCAN")
-    try AppendBulkStr(alloc, mut self.tx, key)
-    try AppendBulkStr(alloc, mut self.tx, if cursor.Len() > 0 { cursor } else { "0" })
+    try {
+        AppendArrayHeader(alloc, mut self.tx, argc)
+        AppendBulkStr(alloc, mut self.tx, "HSCAN")
+        AppendBulkStr(alloc, mut self.tx, key)
+        AppendBulkStr(alloc, mut self.tx, if cursor.Len() > 0 { cursor } else { "0" })
+    }
     if pat.Len() > 0 {
         try AppendBulkStr(alloc, mut self.tx, "MATCH")
         try AppendBulkStr(alloc, mut self.tx, pat)
@@ -914,9 +844,7 @@ export Client.HScan(
     }
     val := try self.SendAndRead(a, io)
     pair := try val.AsArray()
-    if pair.Len() != 2 {
-        fail UnexpectedReply(want: "2-element hscan array", got: "array")
-    }
+    if pair.Len() != 2 { fail UnexpectedReply(want: "2-element hscan array", got: "array") }
     next_cursor := try pair[0].AsStr()
     entries := try DecodeFieldValues(a, pair[1])
     return HScanPage(cursor: next_cursor, entries)
@@ -928,12 +856,8 @@ export Client.HScan(
 
 /// Prepends values to list key (`LPUSH`), returning the new list length.
 export Client.LPush(mut self, io: Io, key: str, values: []str): Error!i64 {
-    if values.Len() == 0 {
-        return 0
-    }
-    if self.dirty {
-        fail DirtyConn
-    }
+    if values.Len() == 0 { return 0 }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     try EncodeCmdKeyArgs(self.heap.Alloc(), mut self.tx, "LPUSH", key, values)
     return try self.SendAndExpectInt(io)
@@ -941,12 +865,8 @@ export Client.LPush(mut self, io: Io, key: str, values: []str): Error!i64 {
 
 /// Appends values to list key (`RPUSH`), returning the new list length.
 export Client.RPush(mut self, io: Io, key: str, values: []str): Error!i64 {
-    if values.Len() == 0 {
-        return 0
-    }
-    if self.dirty {
-        fail DirtyConn
-    }
+    if values.Len() == 0 { return 0 }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     try EncodeCmdKeyArgs(self.heap.Alloc(), mut self.tx, "RPUSH", key, values)
     return try self.SendAndExpectInt(io)
@@ -956,9 +876,7 @@ export Client.RPush(mut self, io: Io, key: str, values: []str): Error!i64 {
 export Client.LPop(mut self, a: &Arena, io: Io, key: str): Error!?str from a {
     args: [2]str = ["LPOP", key]
     val := try self.DoStr(a, io, &args)
-    if val.IsNull() {
-        return none
-    }
+    if val.IsNull() { return none }
     return some(try val.AsStr())
 }
 
@@ -966,9 +884,7 @@ export Client.LPop(mut self, a: &Arena, io: Io, key: str): Error!?str from a {
 export Client.RPop(mut self, a: &Arena, io: Io, key: str): Error!?str from a {
     args: [2]str = ["RPOP", key]
     val := try self.DoStr(a, io, &args)
-    if val.IsNull() {
-        return none
-    }
+    if val.IsNull() { return none }
     return some(try val.AsStr())
 }
 
@@ -981,30 +897,30 @@ export Client.LRange(
     start: i64,
     stop: i64,
 ): Error![]str from a {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.tx, 4)
-    try AppendBulkStr(alloc, mut self.tx, "LRANGE")
-    try AppendBulkStr(alloc, mut self.tx, key)
-    try AppendBulkI64(alloc, mut self.tx, start)
-    try AppendBulkI64(alloc, mut self.tx, stop)
+    try {
+        AppendArrayHeader(alloc, mut self.tx, 4)
+        AppendBulkStr(alloc, mut self.tx, "LRANGE")
+        AppendBulkStr(alloc, mut self.tx, key)
+        AppendBulkI64(alloc, mut self.tx, start)
+        AppendBulkI64(alloc, mut self.tx, stop)
+    }
     val := try self.SendAndRead(a, io)
     return try DecodeStrArray(a, val)
 }
 
 /// Returns the length of list key (`LLEN`).
 export Client.LLen(mut self, io: Io, key: str): Error!i64 {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.tx, 2)
-    try AppendBulkStr(alloc, mut self.tx, "LLEN")
-    try AppendBulkStr(alloc, mut self.tx, key)
+    try {
+        AppendArrayHeader(alloc, mut self.tx, 2)
+        AppendBulkStr(alloc, mut self.tx, "LLEN")
+        AppendBulkStr(alloc, mut self.tx, key)
+    }
     return try self.SendAndExpectInt(io)
 }
 
@@ -1017,12 +933,8 @@ Client.BlockPop(
     keys: []str,
     timeout_secs: f64,
 ): Error!?KeyValue from a {
-    if keys.Len() == 0 {
-        fail ProtocolError(detail: "BLPOP/BRPOP requires at least one key")
-    }
-    if self.dirty {
-        fail DirtyConn
-    }
+    if keys.Len() == 0 { fail ProtocolError(detail: "BLPOP/BRPOP requires at least one key") }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
     try AppendArrayHeader(alloc, mut self.tx, 2 + keys.Len())
@@ -1032,13 +944,9 @@ Client.BlockPop(
     }
     try AppendBulkF64(alloc, mut self.tx, timeout_secs)
     val := try self.SendAndRead(a, io)
-    if val.IsNull() {
-        return none
-    }
+    if val.IsNull() { return none }
     pair := try val.AsArray()
-    if pair.Len() != 2 {
-        fail UnexpectedReply(want: "2-element pop array", got: "array")
-    }
+    if pair.Len() != 2 { fail UnexpectedReply(want: "2-element pop array", got: "array") }
     return some(KeyValue(key: try pair[0].AsStr(), value: try pair[1].AsStr()))
 }
 

@@ -23,7 +23,7 @@ test "Tx commits, rolls back and abandons, and shows what SQLite ended itself" (
     db := Open(sys.arena, sys.io, ":memory:").Must()
     defer db.Close()
     db.Exec(sys.io, "CREATE TABLE t(x INTEGER UNIQUE)").Must()
-    for kind in [TxKind.Deferred, TxKind.Immediate, TxKind.Exclusive] {
+    for kind in [TxKind.Deferred, .Immediate, .Exclusive] {
         before := Rows(sys.arena, sys.io, &db)
         {
             tx := db.BeginTx(sys.io, kind).Must()
@@ -45,7 +45,7 @@ test "Tx commits, rolls back and abandons, and shows what SQLite ended itself" (
         Assert(db.IsAutocommit())
     }
     // ON CONFLICT ROLLBACK ends the transaction inside a statement.
-    tx := db.BeginTx(sys.io, TxKind.Immediate).Must()
+    tx := db.BeginTx(sys.io, .Immediate).Must()
     onerr tx.Abandon()
     db.Exec(sys.io, "INSERT INTO t VALUES (1)").Must()
     db.Exec(sys.io, "INSERT OR ROLLBACK INTO t VALUES (1)") else {}
@@ -62,9 +62,9 @@ test "a second transaction on one connection is refused and the first goes on" (
     db := Open(sys.arena, sys.io, ":memory:").Must()
     defer db.Close()
     db.Exec(sys.io, "CREATE TABLE t(x)").Must()
-    tx := db.BeginTx(sys.io, TxKind.Immediate).Must()
+    tx := db.BeginTx(sys.io, .Immediate).Must()
     db.Exec(sys.io, "INSERT INTO t VALUES (1)").Must()
-    match db.BeginTx(sys.io, TxKind.Deferred) {
+    match db.BeginTx(sys.io, .Deferred) {
         ok(second) {
             second.Abandon()
             Assert(false)
@@ -88,10 +88,10 @@ test "a commit that fails leaves the transaction with its owner, who commits aga
     reader := Open(a, io, "tx.db").Must()
     defer reader.Close()
 
-    tx := db.BeginTx(io, TxKind.Immediate).Must()
+    tx := db.BeginTx(io, .Immediate).Must()
     db.Exec(io, "INSERT INTO t VALUES (2)").Must()
     // The reader's shared lock keeps the commit from writing the file.
-    held := reader.BeginTx(io, TxKind.Deferred).Must()
+    held := reader.BeginTx(io, .Deferred).Must()
     Assert(Rows(a, io, &reader) == 1)
     tx.Commit(io) else e {
         Assert(IsBusy(e) && tx.IsOpen())
@@ -108,7 +108,7 @@ test "a commit that fails leaves the transaction with its owner, who commits aga
 // CheckOrphan commits a row whose parent is missing until the commit was refused
 // once.
 CheckOrphan(a: &Arena, io: Io, db: &Db) {
-    tx := db.BeginTx(io, TxKind.Immediate).Must()
+    tx := db.BeginTx(io, .Immediate).Must()
     db.Exec(io, "INSERT INTO c VALUES (3)").Must()
     tx.Commit(io) else e {
         // SQLITE_CONSTRAINT_FOREIGNKEY
@@ -149,9 +149,9 @@ test "TryClose reports a disk too full for the write-ahead log and loses nothing
     a := sys.arena
     {
         db := Open(a, io, "wal.db").Must()
-        db.EnableWal(io, SyncMode.Full).Must()
+        db.EnableWal(io, .Full).Must()
         db.Exec(io, "CREATE TABLE t(x); INSERT INTO t VALUES (1), (2)").Must()
-        sm.FailNext(sim.Op.Write, sim.Fault.NoSpace)
+        sm.FailNext(.Write, .NoSpace)
         db.TryClose(io) else e {
             // SQLITE_FULL
             Assert(ErrorCode(e).Must() & 0xFF == 13)
@@ -173,7 +173,7 @@ test "Settings reads back every journal mode and flush level that is in force" (
     db := Open(sys.arena, io, "set.db").Must()
     defer db.Close()
     fresh := db.Settings(io).Must()
-    Assert(fresh.journal == JournalMode.Delete && fresh.sync == SyncLevel.Full && !fresh.foreign_keys)
+    Assert(fresh.journal == .Delete && fresh.sync == .Full && !fresh.foreign_keys)
     Assert(fresh.application_id == 0 && fresh.user_version == 0)
     db.Exec(
         io,
@@ -181,19 +181,19 @@ test "Settings reads back every journal mode and flush level that is in force" (
     ).Must()
     modes := [
         (name: "TRUNCATE", mode: JournalMode.Truncate),
-        (name: "PERSIST", mode: JournalMode.Persist),
-        (name: "MEMORY", mode: JournalMode.Memory),
-        (name: "OFF", mode: JournalMode.Off),
-        (name: "WAL", mode: JournalMode.Wal),
-        (name: "DELETE", mode: JournalMode.Delete),
+        (name: "PERSIST", mode: .Persist),
+        (name: "MEMORY", mode: .Memory),
+        (name: "OFF", mode: .Off),
+        (name: "WAL", mode: .Wal),
+        (name: "DELETE", mode: .Delete),
     ]
     for m in modes {
-        db.Exec(io, sys.arena.Fmt("PRAGMA journal_mode = {name}", (name: m.name)).Must()).Must()
+        db.Exec(io, sys.arena.Fmt("PRAGMA journal_mode = {m.name}").Must()).Must()
         Assert(db.Settings(io).Must().journal == m.mode)
     }
-    levels := [SyncLevel.Off, SyncLevel.Normal, SyncLevel.Full, SyncLevel.Extra]
+    levels := [SyncLevel.Off, .Normal, .Full, .Extra]
     for i, level in levels {
-        db.Exec(io, sys.arena.Fmt("PRAGMA synchronous = {i}", (i)).Must()).Must()
+        db.Exec(io, sys.arena.Fmt("PRAGMA synchronous = {i}").Must()).Must()
         got := db.Settings(io).Must()
         Assert(got.sync == level && got.foreign_keys)
         Assert(got.application_id == -2 && got.user_version == 2147483647)
@@ -202,5 +202,5 @@ test "Settings reads back every journal mode and flush level that is in force" (
     mem := Open(sys.arena, io, ":memory:").Must()
     defer mem.Close()
     mem.Exec(io, "PRAGMA journal_mode = WAL").Must()
-    Assert(mem.Settings(io).Must().journal == JournalMode.Memory)
+    Assert(mem.Settings(io).Must().journal == .Memory)
 }

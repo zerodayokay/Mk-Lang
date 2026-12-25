@@ -24,28 +24,24 @@ DialTarget(a: &Arena, io: Io, host: str, port: u16, timeout: time.Duration): Err
         if host.Has(".s.PGSQL.") {
             addr = host
         } else {
-            addr = try scratch.Fmt("{h}/.s.PGSQL.{p}", (h: host, p: port))
+            addr = try scratch.Fmt("{host}/.s.PGSQL.{port}")
         }
     } else if host.Has(":") && !host.StartsWith("[") {
-        addr = try scratch.Fmt("[{h}]:{p}", (h: host, p: port))
+        addr = try scratch.Fmt("[{host}]:{port}")
     } else {
-        addr = try scratch.Fmt("{h}:{p}", (h: host, p: port))
+        addr = try scratch.Fmt("{host}:{port}")
     }
     scope s := io.Scope() {
         s.CancelAfter(timeout)
         if is_unix {
             st := net.DialUnix(io, addr) else e {
-                if IsCanceledNet(&e) && s.Expired() {
-                    fail time.TimedOut
-                }
+                if IsCanceledNet(&e) && s.Expired() { fail time.TimedOut }
                 fail e
             }
             return st.Conn()
         }
         st := net.Dial(io, addr) else e {
-            if IsCanceledNet(&e) && s.Expired() {
-                fail time.TimedOut
-            }
+            if IsCanceledNet(&e) && s.Expired() { fail time.TimedOut }
             fail e
         }
         st.SetNoDelay(true) else {}
@@ -54,10 +50,7 @@ DialTarget(a: &Arena, io: Io, host: str, port: u16, timeout: time.Duration): Err
 }
 
 IsCanceledNet(e: &net.Error): bool {
-    return match e {
-        Canceled { true }
-        _ { false }
-    }
+    return e is Canceled
 }
 
 // SendSslRequest sends PostgreSQL's 8-byte SSLRequest and reads the reply ('S' or 'N').
@@ -68,9 +61,7 @@ SendSslRequest(io: Io, conn: &net.Conn): Error!u8 {
     try conn.WriteAll(io, &req)
     var resp: [1]u8 = [0; 1]
     n := try conn.Read(io, mut resp[..])
-    if n == 0 {
-        fail Closed
-    }
+    if n == 0 { fail Closed }
     return resp[0]
 }
 
@@ -83,7 +74,7 @@ BuildTlsConfig(
     pool_slot: mut ?x509.Pool,
 ): Error!tls.Config from a, pool_slot {
     var tc := tls.DefaultConfig
-    tc.min_version = tls.Version.Tls12
+    tc.min_version = .Tls12
     tc.handshake = timeout
     if pem := ca_pem {
         certs := try x509.ParsePem(a, pem)
@@ -148,7 +139,7 @@ export Conn.Connect(h: &Heap, a: &Arena, io: Io, cfg: &Config): Error!Conn from 
             }
             PgTransport.Tls(c: tconn)
         } else if reply == b'N' {
-            if cfg.ssl_mode == SslMode.Prefer {
+            if cfg.ssl_mode == .Prefer {
                 PgTransport.Plain(c: raw_conn)
             } else {
                 raw_conn.Abandon()
@@ -188,12 +179,10 @@ export Conn.ConnectTransport(
     conn: net.Conn,
     cfg: &Config,
 ): Error!Conn from h, conn {
-    if cfg.ssl_mode != SslMode.Disable {
+    if cfg.ssl_mode != .Disable {
         reply := try SendSslRequest(io, &conn)
         if reply == b'N' {
-            if cfg.ssl_mode != SslMode.Prefer {
-                fail SslRequired
-            }
+            if cfg.ssl_mode != .Prefer { fail SslRequired }
         } else if reply == b'S' {
             fail AuthFailed(reason: "TLS upgrade requires Connect or ConnectTls")
         } else {
@@ -244,7 +233,7 @@ export Conn.ConnectTransport(
     )
     return Conn(
         heap: h,
-        transport: PgTransport.Plain(c: conn),
+        transport: .Plain(c: conn),
         wire,
         stmt_cache,
         host: host_txt,
@@ -315,7 +304,7 @@ export Conn.ConnectTls(
     )
     return Conn(
         heap: h,
-        transport: PgTransport.Tls(c: conn),
+        transport: .Tls(c: conn),
         wire,
         stmt_cache,
         host: host_txt,
@@ -400,13 +389,9 @@ Conn.RunStartupHandshake(mut self, a: &Arena, io: Io, cfg: &Config): Error!void 
     limits := self.limits
     for {
         (tag, body) := try self.NextMsg(io)
-        if tag == b'E' {
-            fail ParseServerError(body)
-        }
+        if tag == b'E' { fail ParseServerError(body) }
         if tag == b'K' {
-            if body.Len() != 8 {
-                fail Protocol(detail: "invalid BackendKeyData length")
-            }
+            if body.Len() != 8 { fail Protocol(detail: "invalid BackendKeyData length") }
             p := GetBeI32(body, 0)
             sk := GetBeI32(body, 4)
             self.backend_pid = p
@@ -414,12 +399,8 @@ Conn.RunStartupHandshake(mut self, a: &Arena, io: Io, cfg: &Config): Error!void 
             continue
         }
         if tag == b'Z' {
-            if body.Len() != 1 {
-                fail Protocol(detail: "invalid ReadyForQuery length")
-            }
-            if auth.scram_started && !auth.scram_verified {
-                fail ScramFailed
-            }
+            if body.Len() != 1 { fail Protocol(detail: "invalid ReadyForQuery length") }
+            if auth.scram_started && !auth.scram_verified { fail ScramFailed }
             if !auth.auth_ok {
                 fail AuthFailed(reason: "ReadyForQuery received before AuthenticationOk")
             }
@@ -477,9 +458,7 @@ RunStartupBorrowed(
     var auth := AuthState(auth_ok: false, scram_started: false, scram_verified: false)
     for {
         (tag, body) := try ReadMsgBorrowed(alloc, io, plain, secure, wire)
-        if tag == b'N' {
-            continue
-        }
+        if tag == b'N' { continue }
         if tag == b'S' {
             var pos := 0
             k := try ReadCStr(body, mut pos)
@@ -488,9 +467,7 @@ RunStartupBorrowed(
             continue
         }
         if tag == b'A' {
-            if body.Len() < 4 {
-                fail Protocol(detail: "truncated NotificationResponse")
-            }
+            if body.Len() < 4 { fail Protocol(detail: "truncated NotificationResponse") }
             npid := GetBeI32(body, 0)
             var pos := 4
             ch := try ReadCStr(body, mut pos)
@@ -498,24 +475,16 @@ RunStartupBorrowed(
             try StoreNotification(notifs, alloc, limits.max_notifications, npid, ch, pl)
             continue
         }
-        if tag == b'E' {
-            fail ParseServerError(body)
-        }
+        if tag == b'E' { fail ParseServerError(body) }
         if tag == b'K' {
-            if body.Len() != 8 {
-                fail Protocol(detail: "invalid BackendKeyData length")
-            }
+            if body.Len() != 8 { fail Protocol(detail: "invalid BackendKeyData length") }
             *pid = GetBeI32(body, 0)
             *secret = GetBeI32(body, 4)
             continue
         }
         if tag == b'Z' {
-            if body.Len() != 1 {
-                fail Protocol(detail: "invalid ReadyForQuery length")
-            }
-            if auth.scram_started && !auth.scram_verified {
-                fail ScramFailed
-            }
+            if body.Len() != 1 { fail Protocol(detail: "invalid ReadyForQuery length") }
+            if auth.scram_started && !auth.scram_verified { fail ScramFailed }
             if !auth.auth_ok {
                 fail AuthFailed(reason: "ReadyForQuery received before AuthenticationOk")
             }
@@ -554,24 +523,16 @@ HandleAuthStep(
     scram_opt: mut ?ScramState,
     auth: mut AuthState,
 ): Error!void {
-    if body.Len() < 4 {
-        fail Protocol(detail: "truncated Authentication message")
-    }
+    if body.Len() < 4 { fail Protocol(detail: "truncated Authentication message") }
     auth_type := GetBeI32(body, 0)
     if auth_type == 0 {
-        if body.Len() != 4 {
-            fail Protocol(detail: "invalid AuthenticationOk length")
-        }
-        if auth.scram_started && !auth.scram_verified {
-            fail ScramFailed
-        }
+        if body.Len() != 4 { fail Protocol(detail: "invalid AuthenticationOk length") }
+        if auth.scram_started && !auth.scram_verified { fail ScramFailed }
         auth.auth_ok = true
         return
     }
     if auth_type == 3 {
-        if auth.scram_started {
-            fail ScramFailed
-        }
+        if auth.scram_started { fail ScramFailed }
         if auth.auth_ok {
             fail Protocol(detail: "unexpected authentication request after AuthenticationOk")
         }
@@ -579,37 +540,27 @@ HandleAuthStep(
         return
     }
     if auth_type == 5 {
-        if auth.scram_started {
-            fail ScramFailed
-        }
+        if auth.scram_started { fail ScramFailed }
         if auth.auth_ok {
             fail Protocol(detail: "unexpected authentication request after AuthenticationOk")
         }
-        if body.Len() != 8 {
-            fail Protocol(detail: "invalid MD5 salt length")
-        }
+        if body.Len() != 8 { fail Protocol(detail: "invalid MD5 salt length") }
         resp := try PgMd5Password(a, cfg.user, cfg.password, body[4..8])
         try wire.WritePassword(alloc, resp)
         return
     }
     if auth_type == 10 {
-        if auth.scram_started || auth.auth_ok {
-            fail ScramFailed
-        }
+        if auth.scram_started || auth.auth_ok { fail ScramFailed }
         var pos := 4
         var has_scram := false
         for pos < body.Len() {
             mech := try ReadCStr(body, mut pos)
-            if mech.Len() == 0 {
-                break
-            }
+            if mech.Len() == 0 { break }
             if mech == "SCRAM-SHA-256" {
                 has_scram = true
             }
         }
-        if !has_scram {
-            fail AuthFailed(reason: "server offered no supported SASL mechanism")
-        }
+        if !has_scram { fail AuthFailed(reason: "server offered no supported SASL mechanism") }
         (state: st, client_first: first_msg) := try ScramBegin(a, io, cfg.user)
         *scram_opt = some(st)
         auth.scram_started = true
@@ -617,15 +568,11 @@ HandleAuthStep(
         return
     }
     if auth_type == 11 {
-        if !auth.scram_started || auth.scram_verified || auth.auth_ok {
-            fail ScramFailed
-        }
+        if !auth.scram_started || auth.scram_verified || auth.auth_ok { fail ScramFailed }
         server_first := str.From(body[4..]) else fail ScramFailed
         client_final := match mut *scram_opt {
             some(st) {
-                if st.has_expected_sig {
-                    fail ScramFailed
-                }
+                if st.has_expected_sig { fail ScramFailed }
                 try ScramProcessServerFirst(
                     a,
                     st,
@@ -643,9 +590,7 @@ HandleAuthStep(
         return
     }
     if auth_type == 12 {
-        if !auth.scram_started || auth.scram_verified || auth.auth_ok {
-            fail ScramFailed
-        }
+        if !auth.scram_started || auth.scram_verified || auth.auth_ok { fail ScramFailed }
         server_final := str.From(body[4..]) else fail ScramFailed
         match mut *scram_opt {
             some(st) {
@@ -662,9 +607,7 @@ HandleAuthStep(
 }
 
 FlushBorrowed(io: Io, plain: ?&net.Conn, secure: ?&tls.Conn, w: mut Wire): Error!void {
-    if w.tx_buf.Len() == 0 {
-        return
-    }
+    if w.tx_buf.Len() == 0 { return }
     defer w.tx_buf.Clear()
     if c := plain {
         try c.WriteAll(io, w.tx_buf.Items())
@@ -678,12 +621,8 @@ FlushBorrowed(io: Io, plain: ?&net.Conn, secure: ?&tls.Conn, w: mut Wire): Error
 }
 
 ReadSomeBorrowed(io: Io, plain: ?&net.Conn, secure: ?&tls.Conn, buf: mut []u8): Error!int {
-    if c := plain {
-        return try c.Read(io, buf)
-    }
-    if c := secure {
-        return try c.Read(io, buf)
-    }
+    if c := plain { return try c.Read(io, buf) }
+    if c := secure { return try c.Read(io, buf) }
     fail Closed
 }
 
@@ -695,9 +634,7 @@ EnsureRxBorrowed(
     w: mut Wire,
     need: int,
 ): Error!void {
-    if w.rx_end - w.rx_pos >= need {
-        return
-    }
+    if w.rx_end - w.rx_pos >= need { return }
     avail := w.rx_end - w.rx_pos
     if w.rx_pos > 0 {
         if avail > 0 {
@@ -733,9 +670,7 @@ EnsureRxBorrowed(
     for w.rx_end - w.rx_pos < need {
         buf := w.rx_buf.ItemsMut()
         n := try ReadSomeBorrowed(io, plain, secure, mut buf[w.rx_end..])
-        if n == 0 {
-            fail Closed
-        }
+        if n == 0 { fail Closed }
         w.rx_end += n
     }
 }
@@ -751,9 +686,7 @@ ReadMsgBorrowed(
     hdr := w.rx_buf.Items()[w.rx_pos..w.rx_pos + 5]
     tag := hdr[0]
     raw_len := GetBeI32(hdr, 1)
-    if raw_len < 4 {
-        fail Protocol(detail: "wire message length below 4")
-    }
+    if raw_len < 4 { fail Protocol(detail: "wire message length below 4") }
     body_len := int(raw_len) - 4
     if body_len > w.max_message_bytes {
         fail Protocol(detail: "wire message exceeds max_message_bytes")

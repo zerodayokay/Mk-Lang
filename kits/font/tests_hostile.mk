@@ -17,7 +17,7 @@ Exercise(a: &Arena, data: []u8): Error!int {
     n := try Faces(data)
     for i in 0..math.Min(n, 3) {
         f := try Face.Open(data, i)
-        for v in [Feature.Color, Feature.MarkPositions, Feature.Variations] {
+        for v in [Feature.Color, .MarkPositions, .Variations] {
             _ = f.LeavesOut(v)
         }
         for c in ['x', 'A', '\u{c0}', '\u{f041}', '\u{ffff}', '\u{10ffff}'] {
@@ -25,7 +25,7 @@ Exercise(a: &Arena, data: []u8): Error!int {
                 Assert(g > 0 && g < f.Count())
             }
         }
-        for script in [text.Script.Latin, text.Script.Greek] {
+        for script in [text.Script.Latin, .Greek] {
             k := f.Kerning(a, script) else continue
             for l in 0..12 {
                 for r in 0..12 {
@@ -57,7 +57,7 @@ Exercise(a: &Arena, data: []u8): Error!int {
             }
         }
         faces := [f]
-        _ = SetLine(a, &faces, "xA o\u{c0}\u{5d0}x\u{300}", 13.0, text.Direction.Auto) else continue
+        _ = SetLine(a, &faces, "xA o\u{c0}\u{5d0}x\u{300}", 13.0, .Auto) else continue
     }
     return drawn
 }
@@ -230,7 +230,7 @@ test "lookups that share bytes are counted" (sys: &System) {
         w.Push(0).Must()
     }
     f := FaceWith(a, "".AsBytes(), Words(a, w[..]).Must()).Must()
-    _ = f.Kerning(a, text.Script.Latin) else e {
+    _ = f.Kerning(a, .Latin) else e {
         Assert(Fault(e) == "large")
         return
     }

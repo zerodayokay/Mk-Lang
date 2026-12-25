@@ -38,7 +38,7 @@ test "HTTP Kit all legal weights and malformed quality values" (sys: &System) {
         d := i / 100
         e := (i / 10) % 10
         f := i % 10
-        line := try scratch.Fmt("gzip;q=0.{d}{e}{f}", (d, e, f))
+        line := try scratch.Fmt("gzip;q=0.{d}{e}{f}")
         hs := [http.Header(name: "Accept-Encoding", value: line)]
         Assert(try EncodingQuality(hs[..], "GZip") == i)
     }

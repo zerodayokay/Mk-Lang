@@ -26,29 +26,29 @@ ZipLocal(a: &Arena, input: mut Input, index: mut Index): Error!Record {
     extra := int(Short(&h, 24))
     if r.version > 20 || r.flags & 0xf7f1 != 0 || (r.method != 0 && r.method != 8) ||
         r.size > MaxZip || r.compressed > MaxZip || (r.method == 0 && r.flags & 6 != 0) {
-        fail Invalid(problem: Problem.Unsupported)
+        fail Invalid(problem: .Unsupported)
     }
     deferred := r.flags & HasDescriptor != 0
     if deferred && (r.size != 0 || r.crc != 0 || r.compressed != 0) {
-        fail Invalid(problem: Problem.Header)
+        fail Invalid(problem: .Header)
     }
-    if r.method == 0 && r.compressed != r.size { fail Invalid(problem: Problem.Size) }
-    if length > index.budget.limits.name + 1 { fail Invalid(problem: Problem.Limits) }
+    if r.method == 0 && r.compressed != r.size { fail Invalid(problem: .Size) }
+    if length > index.budget.limits.name + 1 { fail Invalid(problem: .Limits) }
     bytes := try a.Slice[u8](length)
     try input.Exact(bytes)
     if r.flags & UtfName == 0 {
         for c in bytes[..] {
-            if c >= 128 { fail Invalid(problem: Problem.Unsupported) }
+            if c >= 128 { fail Invalid(problem: .Unsupported) }
         }
     }
-    path := str.From(bytes[..]) else fail Invalid(problem: Problem.Path)
+    path := str.From(bytes[..]) else fail Invalid(problem: .Path)
     r.modified = try ReadExtra(a, input, extra)
     var modified := try DosDate(r.stamp)
     if stamp := r.modified { modified = some(stamp) }
     dir := path.EndsWith("/")
     name := if dir { path[..path.Len() - 1] } else { path }
     size: ?int = if deferred && !dir { none } else { some(r.size) }
-    kind := if dir { Kind.Directory } else { Kind.File }
+    kind := if dir { Kind.Directory } else { .File }
     try index.Register(Entry(name, kind, size, modified, permissions: none))
     return r
 }
@@ -61,23 +61,23 @@ Lookup(records: []Record, offset: int): Invalid!int {
         if records[m].offset < offset { lo = m + 1 } else { hi = m }
     }
     if lo >= records.Len() || records[lo].offset != offset || records[lo].checked {
-        fail Invalid(problem: Problem.Directory)
+        fail Invalid(problem: .Directory)
     }
     return lo
 }
 
 Permissions(host: u8, attr: u32, kind: Kind): Invalid!?u16 {
-    dir := kind == Kind.Directory
-    if attr & 0x10 != 0 && !dir { fail Invalid(problem: Problem.Directory) }
+    dir := kind == .Directory
+    if attr & 0x10 != 0 && !dir { fail Invalid(problem: .Directory) }
     // A volume label or reparse point never represents a normal file.
-    if attr & 0x408 != 0 { fail Invalid(problem: Problem.Unsupported) }
+    if attr & 0x408 != 0 { fail Invalid(problem: .Unsupported) }
     if host == 3 || host == 19 {
         mode := Trunc[u16](attr >> 16)
         match mode & 0xf000 {
             0 {}
-            0x4000 { if !dir { fail Invalid(problem: Problem.Directory) } }
-            0x8000 { if dir { fail Invalid(problem: Problem.Directory) } }
-            _ { fail Invalid(problem: Problem.Unsupported) }
+            0x4000 { if !dir { fail Invalid(problem: .Directory) } }
+            0x8000 { if dir { fail Invalid(problem: .Directory) } }
+            _ { fail Invalid(problem: .Unsupported) }
         }
         return some(mode & 0o777)
     }
@@ -97,23 +97,21 @@ VerifyCentral(
         Word(&h, 8) != r.stamp || Word(&h, 12) != r.crc ||
         int(Word(&h, 16)) != r.compressed || int(Word(&h, 20)) != r.size ||
         Short(&h, 24) != NameSize(entry) || Short(&h, 30) != 0 {
-        fail Invalid(problem: Problem.Directory)
+        fail Invalid(problem: .Directory)
     }
     permissions := try Permissions(h[1], Word(&h, 34), entry.kind)
     name := try a.Slice[u8](int(Short(&h, 24)))
     try input.Exact(name)
     for j, c in entry.name.AsBytes() {
-        if name[j] != c { fail Invalid(problem: Problem.Directory) }
+        if name[j] != c { fail Invalid(problem: .Directory) }
     }
-    if entry.kind == Kind.Directory && name[name.Len() - 1] != b'/' {
-        fail Invalid(problem: Problem.Directory)
+    if entry.kind == .Directory && name[name.Len() - 1] != b'/' {
+        fail Invalid(problem: .Directory)
     }
     ext := try ReadExtra(a, input, int(Short(&h, 26)))
     try input.Skip(int(Short(&h, 28)))
     if stamp := ext {
-        if value := r.modified {
-            if stamp != value { fail Invalid(problem: Problem.Directory) }
-        }
+        if value := r.modified, stamp != value { fail Invalid(problem: .Directory) }
         index.entries.ItemsMut()[i].modified = some(stamp)
     }
     index.entries.ItemsMut()[i].permissions = permissions
@@ -128,20 +126,20 @@ ZipDirectory(
     var count := 0
     for sig == Central {
         try Checkpoint(io)
-        if count >= records.Len() { fail Invalid(problem: Problem.Directory) }
+        if count >= records.Len() { fail Invalid(problem: .Directory) }
         var scratch := try a.Sub()
         defer scratch.Free()
         try VerifyCentral(&scratch, input, index, records)
         count += 1
         sig = try ReadSignature(input)
     }
-    if sig != EndZip || count != records.Len() { fail Invalid(problem: Problem.Directory) }
+    if sig != EndZip || count != records.Len() { fail Invalid(problem: .Directory) }
     size := input.pos - 4 - offset
     var h: [18]u8 = Zero()
     try input.Exact(mut h)
     if Word(&h, 0) != 0 || int(Short(&h, 4)) != count || int(Short(&h, 6)) != count ||
         int(Word(&h, 8)) != size || int(Word(&h, 12)) != offset {
-        fail Invalid(problem: Problem.Directory)
+        fail Invalid(problem: .Directory)
     }
     try input.Skip(int(Short(&h, 16)))
     try input.End()

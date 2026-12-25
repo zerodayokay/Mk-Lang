@@ -98,12 +98,8 @@ Conn.StartStream(
     payload: []u8,
     max_token_bytes: int,
 ): Error!RowStream from self, a {
-    if self.closed || self.broken {
-        fail Closed
-    }
-    if max_token_bytes <= 0 {
-        fail Protocol(detail: "stream token budget must be positive")
-    }
+    if self.closed || self.broken { fail Closed }
+    if max_token_bytes <= 0 { fail Protocol(detail: "stream token budget must be positive") }
     size := self.limits.max_packet_bytes
     buf := try a.BytesUninit(if size > 2048 { 2048 } else { size })
     packets := PacketWindow(
@@ -169,9 +165,7 @@ export Tx.Stream(
     params: []Param,
     max_token_bytes: int,
 ): Error!RowStream from self, a {
-    if !self.active {
-        fail BadTxState
-    }
+    if !self.active { fail BadTxState }
     return try self.conn.Stream(a, io, sql, params, max_token_bytes)
 }
 
@@ -187,17 +181,11 @@ RowStream.Step(mut self, a: &Arena, io: Io): Error!?ResultItem from a {
         self.complete = true
         self.conn.last_used_at = time.Now(io)
         self.conn.broken = false
-        if err := self.first_error {
-            fail err
-        }
-        if self.saw_attention {
-            fail CanceledByAttn
-        }
+        if err := self.first_error { fail err }
+        if self.saw_attention { fail CanceledByAttn }
         return none
     }
-    if self.final_done {
-        fail Protocol(detail: "tokens after final TDS result")
-    }
+    if self.final_done { fail Protocol(detail: "tokens after final TDS result") }
     self.packets.token.Clear()
     var r := TokReader(
         data: b"",
@@ -213,21 +201,17 @@ RowStream.Step(mut self, a: &Arena, io: Io): Error!?ResultItem from a {
     lim := self.conn.limits
     match token {
         TokColMetadata {
-            if self.in_set {
-                fail Protocol(detail: "missing DONE between result sets")
-            }
+            if self.in_set { fail Protocol(detail: "missing DONE between result sets") }
             cols := try ReadColumns(mut r, a, lim) else return none
             try self.schema.Set(cols)
             self.in_set = true
-            return some(ResultItem.Begin(cols))
+            return some(.Begin(cols))
         }
         TokRow | TokNbcRow {
-            if !self.in_set {
-                fail Protocol(detail: "TDS row without column metadata")
-            }
+            if !self.in_set { fail Protocol(detail: "TDS row without column metadata") }
             cols := try self.schema.Copy(a)
             row := try ReadRow(mut r, a, cols, token == TokNbcRow, lim)
-            return some(ResultItem.Data(row))
+            return some(.Data(row))
         }
         TokDone | TokDoneProc | TokDoneInProc {
             (status, rows) := try ReadDone(mut r, mut self.rows_affected)
@@ -236,20 +220,18 @@ RowStream.Step(mut self, a: &Arena, io: Io): Error!?ResultItem from a {
             self.final_done = token != TokDoneInProc && (status & DoneMore) == 0
             if self.in_set {
                 self.in_set = false
-                return some(ResultItem.End(rows_affected: rows))
+                return some(.End(rows_affected: rows))
             }
-            if (status & DoneCount) != 0 {
-                return some(ResultItem.Count(rows_affected: rows))
-            }
+            if (status & DoneCount) != 0 { return some(.Count(rows_affected: rows)) }
         }
         TokReturnValue {
-            return some(ResultItem.Output(param: try ReadOutput(mut r, a, lim)))
+            return some(.Output(param: try ReadOutput(mut r, a, lim)))
         }
         TokReturnStatus {
-            return some(ResultItem.Status(code: Trunc[i32](try r.ReadU32LE())))
+            return some(.Status(code: Trunc[i32](try r.ReadU32LE())))
         }
         TokInfo {
-            return some(ResultItem.Info(info: try ReadNotice(mut r, a)))
+            return some(.Info(info: try ReadNotice(mut r, a)))
         }
         TokError {
             err := try ReadFailure(mut r, a)
@@ -280,28 +262,19 @@ RowStream.Step(mut self, a: &Arena, io: Io): Error!?ResultItem from a {
 /// or reset row arena to bound retained storage. The event borrows a.
 /// Copy a row to keep it across arena resets. An error ends iteration.
 export RowStream.Next(mut self, a: &Arena, io: Io): Error!?ResultItem from a {
-    if self.failed {
-        fail Closed
-    }
+    if self.failed { fail Closed }
     onerr { self.failed = true }
     for !self.complete {
         item := self.Step(a, io) else e {
-            match e {
-                Canceled {
-                    if !self.packets.partial {
-                        if self.conn.SendAttentionAndDrain(a, io, self.max_token) {
-                            self.conn.broken = false
-                            fail CanceledByAttn
-                        }
-                    }
+            if e is Canceled && !self.packets.partial {
+                if self.conn.SendAttentionAndDrain(a, io, self.max_token) {
+                    self.conn.broken = false
+                    fail CanceledByAttn
                 }
-                _ {}
             }
             fail e
         }
-        if item.IsSome() {
-            return item
-        }
+        if item.IsSome() { return item }
     }
     return none
 }
@@ -315,12 +288,8 @@ export RowStream.RowsAffected(&self): i64 {
 /// Read and discard the remaining events, reporting late errors. Takes
 /// time linear in unread data and resets scratch storage after each event.
 export RowStream.Finish(mut self, io: Io): Error!void {
-    if self.failed {
-        fail Closed
-    }
-    if self.complete {
-        return
-    }
+    if self.failed { fail Closed }
+    if self.complete { return }
     var sc := try self.storage.Sub()
     defer sc.Free()
     for !self.complete {
@@ -339,21 +308,21 @@ export RowStream.Close(self) {
 // explicit so a new value kind must choose its own retention policy.
 CopyField(a: &Arena, value: Value): OutOfMemory!Value from a {
     return match value {
-        .Null { Value.Null }
-        .Bool(v) { Value.Bool(v) }
-        .U8(v) { Value.U8(v) }
-        .I16(v) { Value.I16(v) }
-        .I32(v) { Value.I32(v) }
-        .I64(v) { Value.I64(v) }
-        .F32(v) { Value.F32(v) }
-        .F64(v) { Value.F64(v) }
-        .Uuid(v) { Value.Uuid(v) }
-        .Date(v) { Value.Date(v) }
-        .Time(v) { Value.Time(v) }
-        .DateTime2(v) { Value.DateTime2(v) }
-        .DateTimeOffset(v) { Value.DateTimeOffset(v) }
-        .Decimal(v) { Value.Decimal(v: try a.Dup(v)) }
-        .Str(v) { Value.Str(v: try a.Dup(v)) }
+        .Null { .Null }
+        .Bool(v) { .Bool(v) }
+        .U8(v) { .U8(v) }
+        .I16(v) { .I16(v) }
+        .I32(v) { .I32(v) }
+        .I64(v) { .I64(v) }
+        .F32(v) { .F32(v) }
+        .F64(v) { .F64(v) }
+        .Uuid(v) { .Uuid(v) }
+        .Date(v) { .Date(v) }
+        .Time(v) { .Time(v) }
+        .DateTime2(v) { .DateTime2(v) }
+        .DateTimeOffset(v) { .DateTimeOffset(v) }
+        .Decimal(v) { .Decimal(v: try a.Dup(v)) }
+        .Str(v) { .Str(v: try a.Dup(v)) }
         .Bytes(v) {
             b := try a.BytesUninit(v.Len())
             b.CopyFrom(v)

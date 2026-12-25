@@ -70,7 +70,7 @@ Wide(a: &Arena, s: str): OutOfMemory![]u16 from a {
 
 // SystemLibrary opens a DLL of System32.
 SystemLibrary(io: Io, name: str): record.Failed!dl.Library {
-    return dl.Open(io, name, dl.Search.System) else {
+    return dl.Open(io, name, .System) else {
         fail record.Failed(code: ErrorModNotFound, op: "LoadLibraryExW")
     }
 }

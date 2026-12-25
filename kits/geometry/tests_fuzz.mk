@@ -9,7 +9,6 @@ import std.testing
 import raster
 
 GeometryInputs(sys: &System, input: []u8) {
-    _ = sys
     var bytes: [24]u8 = [0; 24]
     for i in 0..24 {
         if i < input.Len() {

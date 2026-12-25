@@ -31,7 +31,7 @@ test "SQL history verifies every prefix and rejects all digest edits" {
             match h.Accept(edited) {
                 ok(_) { Assert(false) }
                 err(e) { match e {
-                    Conflict(reason, index) { Assert(reason == Drift.Digest && index == i) }
+                    Conflict(reason, index) { Assert(reason == .Digest && index == i) }
                 } }
             }
         }
@@ -40,7 +40,7 @@ test "SQL history verifies every prefix and rejects all digest edits" {
     }
     Assert(h.Remaining().Len() == 0)
     h.Accept(applied[0]) else e {
-        match e { Conflict(reason, index) { Assert(reason == Drift.Extra && index == 24) } }
+        match e { Conflict(reason, index) { Assert(reason == .Extra && index == 24) } }
         return
     }
     Assert(false)
@@ -61,29 +61,29 @@ test "SQL history checks the entire plan and statement boundaries" {
     y := Migration(version: 3, name: "y", statements: &right)
     steps := [x, y]
     var s := x.Stamp()
-    ExpectConflict(&steps, &[y.Stamp()], Drift.Version, 0)
-    ExpectConflict(&steps, &[s, s], Drift.Version, 1)
+    ExpectConflict(&steps, &[y.Stamp()], .Version, 0)
+    ExpectConflict(&steps, &[s, s], .Version, 1)
     s.name = "z"
-    ExpectConflict(&steps, &[s], Drift.Name, 0)
+    ExpectConflict(&steps, &[s], .Name, 0)
     s.name = "x"
     s.digest = y.Stamp().digest
-    ExpectConflict(&steps, &[s], Drift.Digest, 0)
+    ExpectConflict(&steps, &[s], .Digest, 0)
     empty: [0]Stamp = []
-    ExpectConflict(&[x, x], &empty, Drift.PlanOrder, 1)
-    ExpectConflict(&[y, x], &empty, Drift.PlanOrder, 1)
+    ExpectConflict(&[x, x], &empty, .PlanOrder, 1)
+    ExpectConflict(&[y, x], &empty, .PlanOrder, 1)
     var invalid := y
     invalid.version = 0
-    ExpectConflict(&[invalid], &empty, Drift.PlanOrder, 0)
+    ExpectConflict(&[invalid], &empty, .PlanOrder, 0)
     invalid = y
     invalid.name = "  "
-    ExpectConflict(&[x, invalid], &empty, Drift.EmptyName, 1)
+    ExpectConflict(&[x, invalid], &empty, .EmptyName, 1)
     invalid = y
     invalid.statements = y.statements[..0]
-    ExpectConflict(&[x, invalid], &empty, Drift.EmptyChange, 1)
+    ExpectConflict(&[x, invalid], &empty, .EmptyChange, 1)
     for text in ["", "  \r\n", "SELECT\x00 1"] {
         item := [text]
         invalid2 := Migration(version: 3, name: "y", statements: &item)
-        ExpectConflict(&[x, invalid2], &empty, Drift.InvalidStatement, 1)
+        ExpectConflict(&[x, invalid2], &empty, .InvalidStatement, 1)
     }
     Assert((Pending(steps[..0], &empty).Must()).Len() == 0)
 }
@@ -91,10 +91,10 @@ test "SQL history checks the entire plan and statement boundaries" {
 test "SQL fixtures check rows without coercion or unchecked offsets" {
     columns := ["key", "id", "flag", "ratio", "payload", "note"]
     cells := [
-        Cell.Text(v: "x"), Cell.Int(v: 42), Cell.Bool(v: true),
-        Cell.Float(v: 1.25), Cell.Bytes(v: "one".AsBytes()), Cell.Null,
-        Cell.Text(v: "y"), Cell.Int(v: 43), Cell.Bool(v: false),
-        Cell.Float(v: 2.0), Cell.Bytes(v: "two".AsBytes()), Cell.Text(v: ""),
+        Cell.Text(v: "x"), .Int(v: 42), .Bool(v: true),
+        .Float(v: 1.25), .Bytes(v: "one".AsBytes()), .Null,
+        .Text(v: "y"), .Int(v: 43), .Bool(v: false),
+        .Float(v: 2.0), .Bytes(v: "two".AsBytes()), .Text(v: ""),
     ]
     for i in 0..13 {
         match Fixture.New(&columns, cells[..i]) {
@@ -120,7 +120,7 @@ test "SQL fixtures check rows without coercion or unchecked offsets" {
             err(e) {
                 match e { Mismatch(problem, column) {
                     Assert(column == i)
-                    Assert(problem == (if i == 5 { Problem.Type } else { Problem.Value }))
+                    Assert(problem == (if i == 5 { .Type } else { .Value }))
                 } }
             }
         }

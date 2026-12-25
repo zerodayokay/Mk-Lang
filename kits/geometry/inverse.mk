@@ -125,9 +125,7 @@ export nosuspend noalloc Affine.Det(&self): f64 {
 /// ratio falls. O(1), no allocation.
 export nosuspend noalloc Affine.Inverse(&self): ?Affine {
     adjugate := self.Adjugate()
-    if !adjugate.IsRegular() {
-        return none
-    }
+    if !adjugate.IsRegular() { return none }
     var out := Affine.Identity()
     for i in 0..3 {
         for j in 0..3 {
@@ -149,9 +147,7 @@ export nosuspend noalloc Affine.Inverse(&self): ?Affine {
 /// allocation.
 export nosuspend noalloc Affine.Normal(&self, n: Vec3): ?Vec3 {
     adjugate := self.Adjugate()
-    if !adjugate.IsRegular() {
-        return none
-    }
+    if !adjugate.IsRegular() { return none }
     // The inverse transpose is the cofactor matrix over the determinant. Only
     // the sign of the determinant affects the direction.
     side := math.CopySign(1.0, adjugate.det.part)

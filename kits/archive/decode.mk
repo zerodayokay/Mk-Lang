@@ -29,7 +29,7 @@ export Decoder.New(
 ): Error!Decoder from a, src {
     try limits.Check(format)
     index := try Index.New(a, io, limits)
-    n := if format == Format.Zip { Block } else { 0 }
+    n := if format == .Zip { Block } else { 0 }
     tail := try a.Slice[u8](n)
     input := Input(src, tail, start: n, limit: limits.wire, ..zero)
     return Decoder(a, io, format, input, index, records: List[Record].New(a), ..zero)
@@ -40,13 +40,13 @@ export Decoder.New(
 /// entry gives State and is still available. Only none confirms the end
 /// of the archive, including its final directory, checksums and EOF.
 export Decoder.Next(mut self): Error!?Entry from self {
-    if self.pending || self.failed { fail Invalid(problem: Problem.State) }
+    if self.pending || self.failed { fail Invalid(problem: .State) }
     if self.done { return none }
     self.failed = true
     try Checkpoint(self.io)
     var scratch := try self.a.Sub()
     defer scratch.Free()
-    if self.format == Format.Tar {
+    if self.format == .Tar {
         if entry := try TarNext(&scratch, self.io, mut self.input) {
             try self.index.Register(entry)
         } else {
@@ -80,19 +80,19 @@ export Decoder.Next(mut self): Error!?Entry from self {
 /// retracted. The caller flushes w. Work is proportional to bytes read
 /// and decoded. A missing body gives State without moving the source.
 export Decoder.Copy(mut self, w: mut Writer): Error!int {
-    if !self.pending || self.failed { fail Invalid(problem: Problem.State) }
+    if !self.pending || self.failed { fail Invalid(problem: .State) }
     self.failed = true
     try Checkpoint(self.io)
     i := self.index.entries.Len() - 1
     declared := self.index.entries.Items()[i].size
     var body := Body(
         declared,
-        checksum: self.format == Format.Zip,
+        checksum: self.format == .Zip,
         crc: hash.Crc32State.New(),
         ..zero
     )
-    if self.format == Format.Tar {
-        size := declared else fail Invalid(problem: Problem.Size)
+    if self.format == .Tar {
+        size := declared else fail Invalid(problem: .Size)
         try body.Stored(self.io, mut self.index.budget, mut self.input, w, size)
         try ReadPad(mut self.input, size)
     } else {
@@ -120,7 +120,7 @@ export Decoder.Skip(mut self): Error!int {
 /// returned none. An out-of-range index gives none. A call before full
 /// validation gives State. O(name length), borrowing from this decoder.
 export Decoder.At(&self, i: int): Invalid!?Entry from self {
-    if !self.done { fail Invalid(problem: Problem.State) }
+    if !self.done { fail Invalid(problem: .State) }
     if i < 0 || i >= self.index.entries.Len() { return none }
     return some(self.index.At(i))
 }

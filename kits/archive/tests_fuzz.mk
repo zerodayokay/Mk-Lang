@@ -28,7 +28,7 @@ ArchiveModel(a: &Arena, io: Io, format: Format, src: mut Reader): Error!u32 {
         total -= size
         var record: [5]u8 = Zero()
         SetWord(mut record, 0, Cast[u32](size))
-        if e.kind == Kind.Directory { record[4] = 1 }
+        if e.kind == .Directory { record[4] = 1 }
         fingerprint.Bytes(e.name.AsBytes())
         fingerprint.Bytes(&record)
     }
@@ -39,7 +39,7 @@ ArchiveModel(a: &Arena, io: Io, format: Format, src: mut Reader): Error!u32 {
 ModelResult(a: &Arena, io: Io, format: Format, r: mut Reader): i64 {
     result := ArchiveModel(a, io, format, r) else e {
         match e {
-            Invalid(problem) { Assert(problem != Problem.State) }
+            Invalid(problem) { Assert(problem != .State) }
             _ { Assert(false) }
         }
         return -1
@@ -49,7 +49,7 @@ ModelResult(a: &Arena, io: Io, format: Format, r: mut Reader): i64 {
 
 ArchiveHistory(sys: &System, bytes: []u8) {
     if bytes.Len() > 32768 { return }
-    format := if bytes.Len() >= 2 && bytes[0] == 80 && bytes[1] == 75 { Format.Zip } else { Format.Tar }
+    format := if bytes.Len() >= 2 && bytes[0] == 80 && bytes[1] == 75 { Format.Zip } else { .Tar }
     var direct := Reader.Of(bytes)
     reference := ModelResult(sys.arena, sys.io, format, mut direct)
     var pieces := Pieces(bytes, size: 1 + bytes.Len() % 113, pos: 0)

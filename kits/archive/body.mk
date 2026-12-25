@@ -15,9 +15,7 @@ struct Body {
 }
 
 Body.Send(mut self, budget: mut Budget, w: mut Writer, data: []u8): Error!void {
-    if size := self.declared {
-        if data.Len() > size - self.count { fail Invalid(problem: Problem.Size) }
-    }
+    if size := self.declared, data.Len() > size - self.count { fail Invalid(problem: .Size) }
     try budget.Charge(self.count, data.Len())
     self.count += data.Len()
     if self.checksum { self.crc.Bytes(data) }
@@ -53,8 +51,8 @@ Body.Inflate(
             match e {
                 ReadError { fail ReadError }
                 OutOfMemory { fail OutOfMemory }
-                compress.Truncated { fail Invalid(problem: Problem.Truncated) }
-                _ { fail Invalid(problem: Problem.Header) }
+                compress.Truncated { fail Invalid(problem: .Truncated) }
+                _ { fail Invalid(problem: .Header) }
             }
         }
         if n == 0 { break }
@@ -69,10 +67,10 @@ Body.Deflated(
     var empty: [1]u8 = [0]
     var r := (&Source).Reader(io, input, mut empty[..0])
     self.Inflate(io, budget, mut r, w, mut z) else e {
-        if input.limited { fail Invalid(problem: Problem.Limits) }
+        if input.limited { fail Invalid(problem: .Limits) }
         fail e
     }
-    rest := z.Unused() else fail Invalid(problem: Problem.Truncated)
+    rest := z.Unused() else fail Invalid(problem: .Truncated)
     try input.Unread(rest)
 }
 
@@ -99,11 +97,8 @@ Body.StreamStored(
     for {
         try Checkpoint(io)
         got := input.Some(mut buf[keep..]) else e {
-            match e {
-                Invalid(problem) {
-                    if bad_crc && problem == Problem.Truncated { fail Invalid(problem: Problem.Checksum) }
-                }
-                _ {}
+            if e is Invalid(problem), bad_crc && problem == .Truncated {
+                fail Invalid(problem: .Checksum)
             }
             fail e
         }
@@ -141,13 +136,15 @@ ReadDescriptor(input: mut Input, crc: u32, compressed: int, size: int): Error!vo
         if crc == Descriptor && int(Word(
             &d,
             4,
-        )) == compressed && int(Word(&d, 8)) == size { return }
+        )) == compressed && int(Word(&d, 8)) == size {
+            return
+        }
         try input.Exact(mut d[12..])
         k = 4
     }
-    if Word(&d, k) != crc { fail Invalid(problem: Problem.Checksum) }
+    if Word(&d, k) != crc { fail Invalid(problem: .Checksum) }
     if int(Word(&d, k + 4)) != compressed || int(Word(&d, k + 8)) != size {
-        fail Invalid(problem: Problem.Size)
+        fail Invalid(problem: .Size)
     }
 }
 
@@ -170,8 +167,8 @@ CopyZip(
             try ReadDescriptor(input, body.crc.Sum(), consumed, body.count)
             r.compressed = consumed
         } else {
-            if body.count != r.size || consumed != r.compressed { fail Invalid(problem: Problem.Size) }
-            if body.crc.Sum() != r.crc { fail Invalid(problem: Problem.Checksum) }
+            if body.count != r.size || consumed != r.compressed { fail Invalid(problem: .Size) }
+            if body.crc.Sum() != r.crc { fail Invalid(problem: .Checksum) }
         }
     }
     r.size = body.count

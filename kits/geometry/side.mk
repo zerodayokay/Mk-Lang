@@ -28,9 +28,7 @@ const HeightShare: f64 = f64.FromBits(0x3CD0000000000000) // 2^-50
 /// where an estimate decides, else four products. Scratch memory in `a` is given
 /// back.
 export Plane.Side(&self, a: &Arena, p: &Point): OutOfMemory!Sign {
-    if sign := self.Estimate(p.near) {
-        return sign
-    }
+    if sign := self.Estimate(p.near) { return sign }
     var scratch := try a.Sub()
     defer scratch.Free()
     height := try self.Height(&scratch, p, math.Min(self.exp, p.exp))

@@ -21,7 +21,7 @@ LivePoolWorker(h: &Heap, io: Io, pool: &Pool, wid: int, n_iters: int, ok_count: 
         a.Reset()
         var pc := pool.Acquire(&a, io) else return
         defer pc.Release(io)
-        var ps: [2]Param = [Param.I32(v: Trunc[i32](wid)), Param.I32(v: Trunc[i32](i))]
+        var ps: [2]Param = [.I32(v: Trunc[i32](wid)), .I32(v: Trunc[i32](i))]
         row := pc.Conn().QueryOne(&a, io, "SELECT $1::int4 + $2::int4", &ps) else return
         got := row.I32(0) else return
         if got == Trunc[i32](wid + i) {
@@ -64,26 +64,26 @@ test "PG-Live end-to-end integration and throughput benchmark (requires MK_PG_UR
     d_days: i32 = 8825               // 2024-02-29
 
     var ins_params: [20]Param = [
-        Param.I32(v: 1),
-        Param.Bool(v: true),
-        Param.I16(v: -32000),
-        Param.I32(v: 123_456_789),
-        Param.I64(v: 9_000_000_000_000),
-        Param.F32(v: 3.5),
-        Param.F64(v: 2.718281828459045),
-        Param.Str(v: "hello postgres 🚀"),
-        Param.Bytes(v: &raw_bytes),
-        Param.Uuid(v: u_val.Bytes()),
-        Param.Json(v: "{\"ok\":true}"),
-        Param.Jsonb(v: "{\"k\":42}"),
-        Param.Date(days: d_days),
-        Param.TimestampUs(us: ts_us),
-        Param.TimestamptzUs(us: ts_us),
-        Param.Numeric(text: "-123456789012.3450"),
-        Param.I32Array(v: &arr4),
-        Param.I64Array(v: &arr8),
-        Param.StrArray(v: &arrs),
-        Param.Null,
+        .I32(v: 1),
+        .Bool(v: true),
+        .I16(v: -32000),
+        .I32(v: 123_456_789),
+        .I64(v: 9_000_000_000_000),
+        .F32(v: 3.5),
+        .F64(v: 2.718281828459045),
+        .Str(v: "hello postgres 🚀"),
+        .Bytes(v: &raw_bytes),
+        .Uuid(v: u_val.Bytes()),
+        .Json(v: "{\"ok\":true}"),
+        .Jsonb(v: "{\"k\":42}"),
+        .Date(days: d_days),
+        .TimestampUs(us: ts_us),
+        .TimestamptzUs(us: ts_us),
+        .Numeric(text: "-123456789012.3450"),
+        .I32Array(v: &arr4),
+        .I64Array(v: &arr8),
+        .StrArray(v: &arrs),
+        .Null,
     ]
     ins_tag := conn.Exec(
         a,
@@ -95,7 +95,7 @@ test "PG-Live end-to-end integration and throughput benchmark (requires MK_PG_UR
 
     // Query twice: pass 0 = cache miss (text decode), pass 1 = cache hit (binary decode!)
     sel_sql := "SELECT id, b, s2, i4, i8, f4, f8, txt, raw, u, j, jb, d, ts, tstz, num, a4, a8, atxt, opt_null FROM mk_all_types WHERE id = $1"
-    var q_param: [1]Param = [Param.I32(v: 1)]
+    var q_param: [1]Param = [.I32(v: 1)]
     for pass in 0..2 {
         row := conn.QueryOne(a, io, sel_sql, &q_param).Must()
         if pass == 1 {
@@ -145,9 +145,9 @@ test "PG-Live end-to-end integration and throughput benchmark (requires MK_PG_UR
     // 4. Transactions + Savepoints + RollbackTo + Commit
     _ = conn.ExecSimple(a, io, "CREATE TEMP TABLE mk_tx (id int4 PRIMARY KEY)").Must()
     {
-        var tx := conn.BeginOpts(a, io, TxOptions(isolation: Isolation.Serializable, ..zero)).Must()
-        var p10: [1]Param = [Param.I32(v: 10)]
-        var p20: [1]Param = [Param.I32(v: 20)]
+        var tx := conn.BeginOpts(a, io, TxOptions(isolation: .Serializable, ..zero)).Must()
+        var p10: [1]Param = [.I32(v: 10)]
+        var p20: [1]Param = [.I32(v: 20)]
         _ = tx.Exec(a, io, "INSERT INTO mk_tx VALUES ($1)", &p10).Must()
         tx.Savepoint(a, io, "sp_inner").Must()
         _ = tx.Exec(a, io, "INSERT INTO mk_tx VALUES ($1)", &p20).Must()
@@ -161,7 +161,7 @@ test "PG-Live end-to-end integration and throughput benchmark (requires MK_PG_UR
     // 5. Explicit Prepare / QueryPrepared / Deallocate
     var prep_oids: [1]u32 = [OidInt4]
     ps := conn.Prepare(a, io, "SELECT $1::int4 * 3", &prep_oids).Must()
-    var p9: [1]Param = [Param.I32(v: 9)]
+    var p9: [1]Param = [.I32(v: 9)]
     Assert(conn.QueryPrepared(a, io, &ps, &p9).Must().Row(0).I32(0).Must() == 27)
     conn.Deallocate(io, &ps).Must()
 
@@ -174,7 +174,7 @@ test "PG-Live end-to-end integration and throughput benchmark (requires MK_PG_UR
         defer chunk_a.Free()
         var batch := Text.New(&chunk_a)
         for i in 0..10_000 {
-            line := chunk_a.Fmt("{i},row_{i}\n", (i)).Must()
+            line := chunk_a.Fmt("{i},row_{i}\n").Must()
             batch.Push(line).Must()
             if (i + 1) % 500 == 0 {
                 cin.WriteChunk(io, batch.Str().AsBytes()).Must()
@@ -249,7 +249,7 @@ test "PG-Live end-to-end integration and throughput benchmark (requires MK_PG_UR
     defer bench_a.Free()
     for i in 0..1000 {
         bench_a.Reset()
-        var p: [1]Param = [Param.I32(v: Trunc[i32](i))]
+        var p: [1]Param = [.I32(v: Trunc[i32](i))]
         r := conn.QueryOne(&bench_a, io, "SELECT $1::int4 * 2", &p).Must()
         Assert(r.I32(0).Must() == Trunc[i32](i * 2))
     }
@@ -261,7 +261,7 @@ test "PG-Live end-to-end integration and throughput benchmark (requires MK_PG_UR
         bench_a.Reset()
         var pipe := conn.Pipeline()
         for i in 0..1000 {
-            var p: [1]Param = [Param.I32(v: Trunc[i32](i))]
+            var p: [1]Param = [.I32(v: Trunc[i32](i))]
             pipe.PushQuery(&bench_a, "SELECT $1::int4 * 2", &p).Must()
         }
         pres := pipe.Sync(&bench_a, io).Must()
@@ -302,7 +302,6 @@ test "PG-Live end-to-end integration and throughput benchmark (requires MK_PG_UR
     pool_qps: i64 = if pool_us > 0 { 400_000_000 / pool_us } else { 0 }
     sys.Print(
         "PG-Live ({ver}): seq1k={seq_us}us ({seq_qps} q/s) | pipe1k={pipe_us}us ({pipe_qps} q/s) | copy10k={copy_us}us ({copy_rps} rows/s) | pool8x50={pool_us}us ({pool_qps} q/s)\n",
-        (ver, seq_us, seq_qps, pipe_us, pipe_qps, copy_us, copy_rps, pool_us, pool_qps),
     ) else {}
 }
 
@@ -328,9 +327,7 @@ test "PG-Live-Rows bounded reports, exact amounts and statement eviction" (sys: 
         var count := 0
         for {
             rows := stream.NextBatch(&batch, io, 40, 2048).Must()
-            if rows.Len() == 0 {
-                break
-            }
+            if rows.Len() == 0 { break }
             Assert(rows.Bytes() <= 2048 && rows.Len() <= 40)
             for i in 0..rows.Len() {
                 r := rows.Row(i)
@@ -355,10 +352,7 @@ test "PG-Live-Rows bounded reports, exact amounts and statement eviction" (sys: 
     match c.QueryOne(a, io, sql, &params) {
         ok(_) { Assert(false) }
         err(e) {
-            match e {
-                TooManyRows {}
-                _ { Assert(false) }
-            }
+            if !(e is TooManyRows) { Assert(false) }
         }
     }
     for q in ["SELECT DATE '4714-11-24 BC'", "SELECT DATE '5874897-12-31'"] {
@@ -371,5 +365,5 @@ test "PG-Live-Rows bounded reports, exact amounts and statement eviction" (sys: 
     statements := c.QueryOne(a, io, "SELECT count(*) FROM pg_prepared_statements", &NoParams).Must()
     Assert(statements.I64(0).Must() == 1)
     c.Ping(io).Must()
-    sys.Print("PostgreSQL {ver}, 8192 report rows checked, cache closes confirmed\n", (ver)).Must()
+    sys.Print("PostgreSQL {ver}, 8192 report rows checked, cache closes confirmed\n").Must()
 }

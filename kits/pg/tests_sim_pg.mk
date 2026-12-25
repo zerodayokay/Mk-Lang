@@ -35,7 +35,7 @@ test "PG-Sim-Auth SSLRequest fallback/rejection, SCRAM-SHA-256 (valid + tampered
                 user: "alice",
                 password: "scram-secret-password",
                 database: "testdb",
-                ssl_mode: SslMode.Prefer,
+                ssl_mode: .Prefer,
                 ..zero
             )
             var conn := Connect(sys.heap, sys.arena, io, &cfg_pref).Must()
@@ -52,7 +52,7 @@ test "PG-Sim-Auth SSLRequest fallback/rejection, SCRAM-SHA-256 (valid + tampered
                 user: "alice",
                 password: "scram-secret-password",
                 database: "testdb",
-                ssl_mode: SslMode.Require,
+                ssl_mode: .Require,
                 ..zero
             )
             var got_ssl_req := false
@@ -62,10 +62,7 @@ test "PG-Sim-Auth SSLRequest fallback/rejection, SCRAM-SHA-256 (valid + tampered
                     Assert(false)
                 }
                 err(e) {
-                    got_ssl_req = match e {
-                        SslRequired { true }
-                        _ { false }
-                    }
+                    got_ssl_req = e is SslRequired
                 }
             }
             Assert(got_ssl_req)
@@ -84,7 +81,7 @@ test "PG-Sim-Auth SSLRequest fallback/rejection, SCRAM-SHA-256 (valid + tampered
         mc := MockCounters.New()
         mcfg := mc.Config(mode, "pw", 2, false)
         port := Trunc[u16](15500 + mode)
-        addr := sys.arena.Fmt("127.0.0.1:{p}", (p: port)).Must()
+        addr := sys.arena.Fmt("127.0.0.1:{port}").Must()
         scope sc := io.Scope() {
             sc.go MockServerLoop(sys.heap, io, addr, mcfg)
             WaitReady(io, &mc.ready)
@@ -94,7 +91,7 @@ test "PG-Sim-Auth SSLRequest fallback/rejection, SCRAM-SHA-256 (valid + tampered
                 user: "u",
                 password: "pw",
                 database: "d",
-                ssl_mode: SslMode.Disable,
+                ssl_mode: .Disable,
                 ..zero
             )
             // Path A: RunStartupHandshake (via Connect)
@@ -152,7 +149,7 @@ test "PG-Sim-Auth SSLRequest fallback/rejection, SCRAM-SHA-256 (valid + tampered
                 user: "bob",
                 password: "legacy_pw",
                 database: "d",
-                ssl_mode: SslMode.Disable,
+                ssl_mode: .Disable,
                 ..zero
             )
             var conn := Connect(sys.heap, sys.arena, io, &cfg).Must()
@@ -172,7 +169,7 @@ test "PG-Sim-Auth SSLRequest fallback/rejection, SCRAM-SHA-256 (valid + tampered
             user: "u",
             password: "pw",
             database: "d",
-            ssl_mode: SslMode.Disable,
+            ssl_mode: .Disable,
             ..zero
         )
         var rej_host := false
@@ -182,10 +179,7 @@ test "PG-Sim-Auth SSLRequest fallback/rejection, SCRAM-SHA-256 (valid + tampered
                 Assert(false)
             }
             err(e) {
-                rej_host = match e {
-                    Protocol(..) { true }
-                    _ { false }
-                }
+                rej_host = e is Protocol(..)
             }
         }
         Assert(rej_host)
@@ -210,7 +204,7 @@ test "PG-Sim-Extended LRU statement cache, binary hits, eviction, Prepare, Pipel
             user: "u",
             password: "pw",
             database: "d",
-            ssl_mode: SslMode.Disable,
+            ssl_mode: .Disable,
             limits: lim,
             ..zero
         )
@@ -219,7 +213,7 @@ test "PG-Sim-Extended LRU statement cache, binary hits, eviction, Prepare, Pipel
 
         // Run identical query 5 times: 1st parses (text), 2..5 hit cache (binary!)
         for k in 1..6 {
-            var ps: [1]Param = [Param.I32(v: Trunc[i32](k))]
+            var ps: [1]Param = [.I32(v: Trunc[i32](k))]
             row := conn.QueryOne(sys.arena, io, "SELECT $1 * 2", &ps).Must()
             Assert(row.I32(0).Must() == Trunc[i32](k * 2))
             Assert(row.Str(1).Must() == "ok")
@@ -233,7 +227,7 @@ test "PG-Sim-Extended LRU statement cache, binary hits, eviction, Prepare, Pipel
         Assert(stats.hits == 4 && stats.misses == 1 && stats.evictions == 0)
 
         // Trigger LRU eviction (capacity = 2) with 2 more distinct SQL queries
-        var p1: [1]Param = [Param.I32(v: 10)]
+        var p1: [1]Param = [.I32(v: 10)]
         _ = conn.QueryOne(sys.arena, io, "SELECT $1 * 2 AS q2", &p1).Must()
         _ = conn.QueryOne(sys.arena, io, "SELECT $1 * 2 AS q3", &p1).Must()
         Assert(conn.StmtCacheStats().evictions == 1)
@@ -242,7 +236,7 @@ test "PG-Sim-Extended LRU statement cache, binary hits, eviction, Prepare, Pipel
         // Explicit Prepare / QueryPrepared / Deallocate
         var oids: [1]u32 = [OidInt4]
         stmt := conn.Prepare(sys.arena, io, "SELECT $1 * 2 AS prep", &oids).Must()
-        var p7: [1]Param = [Param.I32(v: 7)]
+        var p7: [1]Param = [.I32(v: 7)]
         pr := conn.QueryPrepared(sys.arena, io, &stmt, &p7).Must()
         Assert(pr.Len() == 1 && pr.Row(0).I32(0).Must() == 14)
         conn.Deallocate(io, &stmt).Must()
@@ -250,7 +244,7 @@ test "PG-Sim-Extended LRU statement cache, binary hits, eviction, Prepare, Pipel
         // Pipeline 25 mixed Exec + Query ops in ONE Sync round-trip
         var pipe := conn.Pipeline()
         for k in 1..26 {
-            var pk: [1]Param = [Param.I32(v: Trunc[i32](k))]
+            var pk: [1]Param = [.I32(v: Trunc[i32](k))]
             if k % 5 == 0 {
                 pipe.PushExec(sys.arena, "SELECT $1 * 2 AS pipe_q", &pk).Must()
             } else {
@@ -275,13 +269,13 @@ test "PG-Sim-Extended LRU statement cache, binary hits, eviction, Prepare, Pipel
         // Regression test (Critical #3): pipeline > max_prepared (=2) distinct queries
         // with differing column shapes (ONE_COL vs 2-col), including a pre-cached query
         // evicted mid-pipeline, so SwapRemove can NEVER corrupt cached column metadata!
-        var ppre: [1]Param = [Param.I32(v: 50)]
+        var ppre: [1]Param = [.I32(v: 50)]
         pre_row := conn.QueryOne(sys.arena, io, "SELECT $1 AS ONE_COL_pre", &ppre).Must()
         Assert(pre_row.Len() == 1 && pre_row.I32(0).Must() == 100)
 
         var pipe2 := conn.Pipeline()
         // Op 0: pre-cached 1-col hit (will be evicted by later ops in the same pipeline!)
-        var q0p: [1]Param = [Param.I32(v: 11)]
+        var q0p: [1]Param = [.I32(v: 11)]
         pipe2.PushQuery(sys.arena, "SELECT $1 AS ONE_COL_pre", &q0p).Must()
         // Op 1..6: 6 distinct queries (> max_prepared = 2) alternating 1-col and 2-col shapes!
         batch_sqls: [6]str = [
@@ -293,11 +287,11 @@ test "PG-Sim-Extended LRU statement cache, binary hits, eviction, Prepare, Pipel
             "SELECT $1 AS ONE_COL_b6",
         ]
         for idx, bsql in batch_sqls {
-            var bp: [1]Param = [Param.I32(v: Trunc[i32](20 + idx))]
+            var bp: [1]Param = [.I32(v: Trunc[i32](20 + idx))]
             pipe2.PushQuery(sys.arena, bsql, &bp).Must()
         }
         // Repeat Op 1's SQL? No, also repeat last query (undescribed hit in same pipeline)
-        var brep: [1]Param = [Param.I32(v: 33)]
+        var brep: [1]Param = [.I32(v: 33)]
         pipe2.PushQuery(sys.arena, "SELECT $1 AS ONE_COL_b6", &brep).Must()
 
         res2 := pipe2.Sync(sys.arena, io).Must()
@@ -319,7 +313,7 @@ test "PG-Sim-Extended LRU statement cache, binary hits, eviction, Prepare, Pipel
             }
         }
         // Surviving cached entries (TWO_COL_b5 and ONE_COL_b6) MUST retain exact column counts!
-        var pchk: [1]Param = [Param.I32(v: 7)]
+        var pchk: [1]Param = [.I32(v: 7)]
         r5 := conn.QueryOne(sys.arena, io, "SELECT $1 AS TWO_COL_b5", &pchk).Must()
         Assert(r5.Len() == 2 && r5.I32(0).Must() == 14 && r5.Str(1).Must() == "ok" && r5.Cols()[0].format == 1)
         r6 := conn.QueryOne(sys.arena, io, "SELECT $1 AS ONE_COL_b6", &pchk).Must()
@@ -330,19 +324,13 @@ test "PG-Sim-Extended LRU statement cache, binary hits, eviction, Prepare, Pipel
         Assert(!conn.IsTainted())
         var bad_failed := false
         _ = conn.ExecSimple(sys.arena, io, "BAD_FRAME") else e {
-            bad_failed = match e {
-                Protocol(..) { true }
-                _ { false }
-            }
+            bad_failed = e is Protocol(..)
             ExecTag(tag: "", rows_affected: 0)
         }
         Assert(bad_failed && conn.IsTainted())
         var closed_after := false
         conn.Ping(io) else e {
-            closed_after = match e {
-                Closed { true }
-                _ { false }
-            }
+            closed_after = e is Closed
         }
         Assert(closed_after)
     }
@@ -371,7 +359,7 @@ test "PG-Sim-Tx-Copy-Listen-Cancel transactions, savepoints, COPY IN/OUT, LISTEN
             user: "u",
             password: "",
             database: "d",
-            ssl_mode: SslMode.Disable,
+            ssl_mode: .Disable,
             ..zero
         )
         var conn := Connect(sys.heap, sys.arena, io, &cfg).Must()
@@ -382,7 +370,7 @@ test "PG-Sim-Tx-Copy-Listen-Cancel transactions, savepoints, COPY IN/OUT, LISTEN
             var tx := conn.BeginOpts(
                 sys.arena,
                 io,
-                TxOptions(isolation: Isolation.Serializable, ..zero),
+                TxOptions(isolation: .Serializable, ..zero),
             ).Must()
             tx.Savepoint(sys.arena, io, "sp1").Must()
             tx.RollbackTo(sys.arena, io, "sp1").Must()
@@ -450,7 +438,7 @@ PoolWorkerTask(h: &Heap, io: Io, pool: &Pool, worker_id: int, ok_count: &atomic.
     for iter in 0..5 {
         var pc := pool.Acquire(&a, io) else return
         defer pc.Release(io)
-        var p: [1]Param = [Param.I32(v: Trunc[i32](worker_id * 10 + iter))]
+        var p: [1]Param = [.I32(v: Trunc[i32](worker_id * 10 + iter))]
         row := pc.Conn().QueryOne(&a, io, "SELECT $1 * 2", &p) else return
         got := row.I32(0) else return
         if got == Trunc[i32]((worker_id * 10 + iter) * 2) {
@@ -475,7 +463,7 @@ test "PG-Sim-Pool concurrent multi-task Pool with semaphore bounding, TryAcquire
             user: "u",
             password: "pw",
             database: "d",
-            ssl_mode: SslMode.Disable,
+            ssl_mode: .Disable,
             ..zero
         )
         pool_cfg := PoolConfig(conn: conn_cfg, max_conns: 2, min_idle: 1, ..zero)
@@ -499,10 +487,7 @@ test "PG-Sim-Pool concurrent multi-task Pool with semaphore bounding, TryAcquire
                     Assert(false)
                 }
                 err(e) {
-                    exhausted = match e {
-                        PoolExhausted { true }
-                        _ { false }
-                    }
+                    exhausted = e is PoolExhausted
                 }
             }
             Assert(exhausted)

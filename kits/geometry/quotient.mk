@@ -30,9 +30,7 @@ export Quotient(
     if d.Sign() == 0 {
         Panic("geometry.Quotient: division by zero")
     }
-    if n.Sign() == 0 {
-        return 0.0
-    }
+    if n.Sign() == 0 { return 0.0 }
     var scratch := try a.Sub()
     defer scratch.Free()
     // |n| / |d| * 2^shift lies between 2^62 and 2^64.
@@ -50,9 +48,7 @@ export Quotient(
 RoundScaled(bits: u64, has_rest: bool, exp: int): f64 {
     length := QuotientBits - math.LeadingZeros64(bits)
     top := exp + length - 1
-    if top > MostExp {
-        return math.Inf
-    }
+    if top > MostExp { return math.Inf }
     // The exponent of the last place of the result.
     last := math.Max(top - FractionBits, LeastExp)
     drop := last - exp

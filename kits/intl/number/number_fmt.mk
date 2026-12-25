@@ -49,12 +49,12 @@ EmitAffix(
         // UTF-8 currency placeholder '¤' is 0xC2 0xA4.
         if c == 0xC2 && i + 1 < b.Len() && b[i + 1] == 0xA4 {
             if lit.Len() > 0 {
-                try parts.Push(NumberPart(kind: PartKind.Literal, value: lit.Done(), source: src))
+                try parts.Push(NumberPart(kind: .Literal, value: lit.Done(), source: src))
                 lit = Text.New(a)
             }
             if curr_str.Len() > 0 {
                 try parts.Push(NumberPart(
-                    kind: PartKind.Currency,
+                    kind: .Currency,
                     value: try a.Dup(curr_str),
                     source: src,
                 ))
@@ -64,11 +64,11 @@ EmitAffix(
         }
         if c == b'%' {
             if lit.Len() > 0 {
-                try parts.Push(NumberPart(kind: PartKind.Literal, value: lit.Done(), source: src))
+                try parts.Push(NumberPart(kind: .Literal, value: lit.Done(), source: src))
                 lit = Text.New(a)
             }
             try parts.Push(NumberPart(
-                kind: PartKind.PercentSign,
+                kind: .PercentSign,
                 value: try a.Dup(pct_str),
                 source: src,
             ))
@@ -77,11 +77,11 @@ EmitAffix(
         }
         if c == b'-' {
             if lit.Len() > 0 {
-                try parts.Push(NumberPart(kind: PartKind.Literal, value: lit.Done(), source: src))
+                try parts.Push(NumberPart(kind: .Literal, value: lit.Done(), source: src))
                 lit = Text.New(a)
             }
             try parts.Push(NumberPart(
-                kind: PartKind.MinusSign,
+                kind: .MinusSign,
                 value: try a.Dup(minus_str),
                 source: src,
             ))
@@ -93,7 +93,7 @@ EmitAffix(
         i += w
     }
     if lit.Len() > 0 {
-        try parts.Push(NumberPart(kind: PartKind.Literal, value: lit.Done(), source: src))
+        try parts.Push(NumberPart(kind: .Literal, value: lit.Done(), source: src))
     }
 }
 
@@ -118,35 +118,35 @@ NumberFormat.FormatCoreParts(
 ): OutOfMemory!(cat: plural.PluralCategory, compact_pat: str, is_neg: bool) from a {
     var val := val_in
     // Handle NaN and Infinity immediately.
-    if val.kind == DecKind.NaN {
-        try parts.Push(NumberPart(kind: PartKind.Nan, value: try a.Dup(self.syms.nan), source: src))
-        return (cat: plural.PluralCategory.Other, compact_pat: "", is_neg: false)
+    if val.kind == .NaN {
+        try parts.Push(NumberPart(kind: .Nan, value: try a.Dup(self.syms.nan), source: src))
+        return (cat: .Other, compact_pat: "", is_neg: false)
     }
-    if val.kind == DecKind.Infinity {
+    if val.kind == .Infinity {
         sgn := DecideSign(self.opts.sign_display, val.neg, false)
         if sgn < 0 {
             try parts.Push(NumberPart(
-                kind: PartKind.MinusSign,
+                kind: .MinusSign,
                 value: try a.Dup(self.syms.minus),
                 source: src,
             ))
         } else if sgn > 0 {
             try parts.Push(NumberPart(
-                kind: PartKind.PlusSign,
+                kind: .PlusSign,
                 value: try a.Dup(self.syms.plus),
                 source: src,
             ))
         }
         try parts.Push(NumberPart(
-            kind: PartKind.Infinity,
+            kind: .Infinity,
             value: try a.Dup(self.syms.inf),
             source: src,
         ))
-        return (cat: plural.PluralCategory.Other, compact_pat: "", is_neg: val.neg)
+        return (cat: .Other, compact_pat: "", is_neg: val.neg)
     }
 
     // Percent multiplies by 100 before rounding.
-    if self.opts.style == NumberStyle.Percent {
+    if self.opts.style == .Percent {
         val.ScalePow10(2)
     }
 
@@ -155,11 +155,11 @@ NumberFormat.FormatCoreParts(
     var compact_pat := ""
     var compact_pow := 0
 
-    if self.opts.notation == Notation.Scientific || self.opts.notation == Notation.Engineering {
+    if self.opts.notation == .Scientific || self.opts.notation == .Engineering {
         has_exp = true
         if !val.IsZero() {
             raw_exp := val.dec_pos - 1
-            if self.opts.notation == Notation.Engineering {
+            if self.opts.notation == .Engineering {
                 var rem := raw_exp % 3
                 if rem < 0 {
                     rem += 3
@@ -170,10 +170,10 @@ NumberFormat.FormatCoreParts(
             }
             val.ScalePow10(-sci_exp)
         }
-    } else if self.opts.notation == Notation.Compact && !val.IsZero() {
+    } else if self.opts.notation == .Compact && !val.IsZero() {
         mag_exp := val.dec_pos - 1
         if mag_exp >= 3 {
-            is_long := self.opts.compact_display == CompactDisplay.Long
+            is_long := self.opts.compact_display == .Long
             var try_pow := if mag_exp > 15 { 15 } else { mag_exp }
             var found_c := false
             var c_zeros := 1
@@ -205,10 +205,10 @@ NumberFormat.FormatCoreParts(
     // Handle scientific carry (e.g. 9.999 -> 10.0 -> 1.0E1).
     var final_val := rounded
     if has_exp && !final_val.IsZero() {
-        if self.opts.notation == Notation.Scientific && final_val.dec_pos > 1 {
+        if self.opts.notation == .Scientific && final_val.dec_pos > 1 {
             sci_exp += final_val.dec_pos - 1
             final_val.ScalePow10(-(final_val.dec_pos - 1))
-        } else if self.opts.notation == Notation.Engineering && final_val.dec_pos > 3 {
+        } else if self.opts.notation == .Engineering && final_val.dec_pos > 3 {
             sci_exp += 3
             final_val.ScalePow10(-3)
         }
@@ -216,10 +216,10 @@ NumberFormat.FormatCoreParts(
 
     // Re-select plural-sensitive compact pattern after rounding.
     raw_dec := try final_val.RawDecimalStr(a, self.opts.min_int_digits)
-    pr := plural.PluralRules.New(self.prov, self.lang, plural.PluralType.Cardinal)
+    pr := plural.PluralRules.New(self.prov, self.lang, .Cardinal)
     cat := pr.SelectDecimal(raw_dec)
     if compact_pow >= 3 {
-        is_long := self.opts.compact_display == CompactDisplay.Long
+        is_long := self.opts.compact_display == .Long
         if ce := LookupCompact(self.prov, self.locale_idx, is_long, compact_pow, cat.Code()) {
             compact_pat = ce.pat
         }
@@ -227,11 +227,11 @@ NumberFormat.FormatCoreParts(
 
     is_zero := final_val.IsZero()
     sgn := DecideSign(self.opts.sign_display, final_val.neg, is_zero)
-    use_acct_neg := self.opts.style == NumberStyle.Currency && self.opts.currency_sign == CurrencySign.Accounting && sgn < 0
+    use_acct_neg := self.opts.style == .Currency && self.opts.currency_sign == .Accounting && sgn < 0
 
     // Currency / Percent prefix.
     var curr_str := ""
-    if self.opts.style == NumberStyle.Currency {
+    if self.opts.style == .Currency {
         curr_str = LookupCurrencyDisplay(
             self.prov,
             self.locale_idx,
@@ -241,21 +241,21 @@ NumberFormat.FormatCoreParts(
         )
     }
 
-    if self.opts.style == NumberStyle.Currency && self.opts.currency_display != CurrencyDisplay.Name {
-        cpat := if self.opts.currency_sign == CurrencySign.Accounting { self.curr_acct } else { self.curr_std }
+    if self.opts.style == .Currency && self.opts.currency_display != .Name {
+        cpat := if self.opts.currency_sign == .Accounting { self.curr_acct } else { self.curr_std }
         sp := SplitSubpattern(cpat, sgn < 0)
         if use_acct_neg && sp.has_neg_sub {
             try EmitAffix(a, parts, sp.prefix, curr_str, self.syms.percent, self.syms.minus, src)
         } else {
             if sgn < 0 {
                 try parts.Push(NumberPart(
-                    kind: PartKind.MinusSign,
+                    kind: .MinusSign,
                     value: try a.Dup(self.syms.minus),
                     source: src,
                 ))
             } else if sgn > 0 {
                 try parts.Push(NumberPart(
-                    kind: PartKind.PlusSign,
+                    kind: .PlusSign,
                     value: try a.Dup(self.syms.plus),
                     source: src,
                 ))
@@ -265,18 +265,18 @@ NumberFormat.FormatCoreParts(
     } else {
         if sgn < 0 {
             try parts.Push(NumberPart(
-                kind: PartKind.MinusSign,
+                kind: .MinusSign,
                 value: try a.Dup(self.syms.minus),
                 source: src,
             ))
         } else if sgn > 0 {
             try parts.Push(NumberPart(
-                kind: PartKind.PlusSign,
+                kind: .PlusSign,
                 value: try a.Dup(self.syms.plus),
                 source: src,
             ))
         }
-        if self.opts.style == NumberStyle.Percent {
+        if self.opts.style == .Percent {
             sp := SplitSubpattern(self.pct_pat, false)
             if sp.prefix.Len() > 0 {
                 try EmitAffix(a, parts, sp.prefix, "", self.syms.percent, self.syms.minus, src)
@@ -302,7 +302,7 @@ NumberFormat.FormatCoreParts(
         .Always { int_ascii.Len() > self.primary_group }
         .Min2 { int_ascii.Len() >= self.primary_group + 2 }
         .Auto {
-            if self.opts.notation == Notation.Compact {
+            if self.opts.notation == .Compact {
                 int_ascii.Len() >= self.primary_group + 2
             } else {
                 int_ascii.Len() >= self.primary_group + self.min_grouping
@@ -312,7 +312,7 @@ NumberFormat.FormatCoreParts(
 
     if !do_group {
         int_tr := try TransliterateDigits(a, self.prov, self.ns, int_ascii)
-        try parts.Push(NumberPart(kind: PartKind.Integer, value: int_tr, source: src))
+        try parts.Push(NumberPart(kind: .Integer, value: int_tr, source: src))
     } else {
         // The last separator precedes the primary group. Earlier groups
         // are all secondary width except the leading, possibly short one.
@@ -322,9 +322,9 @@ NumberFormat.FormatCoreParts(
         var prev := 0
         for pos <= last {
             seg := try TransliterateDigits(a, self.prov, self.ns, int_ascii[prev..pos])
-            try parts.Push(NumberPart(kind: PartKind.Integer, value: seg, source: src))
+            try parts.Push(NumberPart(kind: .Integer, value: seg, source: src))
             try parts.Push(NumberPart(
-                kind: PartKind.Group,
+                kind: .Group,
                 value: try a.Dup(self.syms.group),
                 source: src,
             ))
@@ -332,30 +332,30 @@ NumberFormat.FormatCoreParts(
             pos += self.secondary_group
         }
         tail := try TransliterateDigits(a, self.prov, self.ns, int_ascii[prev..n_int])
-        try parts.Push(NumberPart(kind: PartKind.Integer, value: tail, source: src))
+        try parts.Push(NumberPart(kind: .Integer, value: tail, source: src))
     }
 
     if frac_ascii.Len() > 0 {
         try parts.Push(NumberPart(
-            kind: PartKind.Decimal,
+            kind: .Decimal,
             value: try a.Dup(self.syms.decimal),
             source: src,
         ))
         frac_tr := try TransliterateDigits(a, self.prov, self.ns, frac_ascii)
-        try parts.Push(NumberPart(kind: PartKind.Fraction, value: frac_tr, source: src))
+        try parts.Push(NumberPart(kind: .Fraction, value: frac_tr, source: src))
     }
 
     // Scientific / Engineering exponent.
     if has_exp {
         try parts.Push(NumberPart(
-            kind: PartKind.ExponentSeparator,
+            kind: .ExponentSeparator,
             value: try a.Dup(self.syms.exp),
             source: src,
         ))
         var abs_e := sci_exp
         if sci_exp < 0 {
             try parts.Push(NumberPart(
-                kind: PartKind.ExponentMinusSign,
+                kind: .ExponentMinusSign,
                 value: try a.Dup(self.syms.minus),
                 source: src,
             ))
@@ -364,7 +364,7 @@ NumberFormat.FormatCoreParts(
         edec := DecVal.FromI64(i64(abs_e))
         estr := try edec.RawDecimalStr(a, 1)
         etr := try TransliterateDigits(a, self.prov, self.ns, estr)
-        try parts.Push(NumberPart(kind: PartKind.ExponentInteger, value: etr, source: src))
+        try parts.Push(NumberPart(kind: .ExponentInteger, value: etr, source: src))
     }
 
     // Compact suffix (or prefix handled via compact_pat text outside 0s).
@@ -394,7 +394,7 @@ NumberFormat.FormatCoreParts(
             }
             if ws_end > 0 {
                 try parts.Push(NumberPart(
-                    kind: PartKind.Literal,
+                    kind: .Literal,
                     value: try a.Dup(suf[0..ws_end]),
                     source: src,
                 ))
@@ -412,7 +412,7 @@ NumberFormat.FormatCoreParts(
                 }
                 if ct.Len() > 0 {
                     try parts.Push(NumberPart(
-                        kind: PartKind.Compact,
+                        kind: .Compact,
                         value: ct.Done(),
                         source: src,
                     ))
@@ -422,16 +422,16 @@ NumberFormat.FormatCoreParts(
     }
 
     // Currency / Percent suffix.
-    if self.opts.style == NumberStyle.Currency {
-        if self.opts.currency_display == CurrencyDisplay.Name {
-            try parts.Push(NumberPart(kind: PartKind.Literal, value: " ", source: src))
+    if self.opts.style == .Currency {
+        if self.opts.currency_display == .Name {
+            try parts.Push(NumberPart(kind: .Literal, value: " ", source: src))
             try parts.Push(NumberPart(
-                kind: PartKind.Currency,
+                kind: .Currency,
                 value: try a.Dup(curr_str),
                 source: src,
             ))
         } else {
-            cpat := if self.opts.currency_sign == CurrencySign.Accounting { self.curr_acct } else { self.curr_std }
+            cpat := if self.opts.currency_sign == .Accounting { self.curr_acct } else { self.curr_std }
             sp := SplitSubpattern(cpat, use_acct_neg)
             if sp.suffix.Len() > 0 {
                 try EmitAffix(
@@ -445,7 +445,7 @@ NumberFormat.FormatCoreParts(
                 )
             }
         }
-    } else if self.opts.style == NumberStyle.Percent {
+    } else if self.opts.style == .Percent {
         sp := SplitSubpattern(self.pct_pat, false)
         if sp.suffix.Len() > 0 {
             try EmitAffix(a, parts, sp.suffix, "", self.syms.percent, self.syms.minus, src)
@@ -531,8 +531,8 @@ NumberFormat.WrapUnitParts(
         for p in core {
             try out.Push(p)
         }
-        try out.Push(NumberPart(kind: PartKind.Literal, value: " ", source: src))
-        try out.Push(NumberPart(kind: PartKind.Unit, value: try a.Dup(unit), source: src))
+        try out.Push(NumberPart(kind: .Literal, value: " ", source: src))
+        try out.Push(NumberPart(kind: .Unit, value: try a.Dup(unit), source: src))
         return out.Done()[..]
     }
 
@@ -608,14 +608,14 @@ PushUnitAffix(
         }
     }
     if lead > 0 {
-        try out.Push(NumberPart(kind: PartKind.Literal, value: try a.Dup(s[0..lead]), source: src))
+        try out.Push(NumberPart(kind: .Literal, value: try a.Dup(s[0..lead]), source: src))
     }
     if tail > lead {
-        try out.Push(NumberPart(kind: PartKind.Unit, value: try a.Dup(s[lead..tail]), source: src))
+        try out.Push(NumberPart(kind: .Unit, value: try a.Dup(s[lead..tail]), source: src))
     }
     if tail < b.Len() {
         try out.Push(NumberPart(
-            kind: PartKind.Literal,
+            kind: .Literal,
             value: try a.Dup(s[tail..b.Len()]),
             source: src,
         ))
@@ -630,22 +630,18 @@ EdgeCategory(s: str, last: bool): text.Category {
     var edge := text.Category.Unassigned
     for c in s.Scalars() {
         edge = text.CategoryOf(c)
-        if !last {
-            break
-        }
+        if !last { break }
     }
     return edge
 }
 
 NeedsCurrencySpace(currency: str, adjacent: str, prefix: bool): bool {
-    if currency.Len() == 0 || EdgeCategory(adjacent, !prefix) != text.Category.DecimalNumber {
-        return false
-    }
+    if currency.Len() == 0 || EdgeCategory(adjacent, !prefix) != .DecimalNumber { return false }
     cat := EdgeCategory(currency, prefix)
-    return cat != text.Category.MathSymbol && cat != text.Category.CurrencySymbol &&
-        cat != text.Category.ModifierSymbol && cat != text.Category.OtherSymbol &&
-        cat != text.Category.SpaceSeparator && cat != text.Category.LineSeparator &&
-        cat != text.Category.ParagraphSeparator
+    return cat != .MathSymbol && cat != .CurrencySymbol &&
+        cat != .ModifierSymbol && cat != .OtherSymbol &&
+        cat != .SpaceSeparator && cat != .LineSeparator &&
+        cat != .ParagraphSeparator
 }
 
 // The pattern has one currency field. Copy parts only when inserting a
@@ -657,16 +653,18 @@ SpaceCurrency(
     for i in 1..parts.Len() {
         left := parts[i - 1]
         right := parts[i]
-        if (left.kind == PartKind.Currency && NeedsCurrencySpace(left.value, right.value, true)) ||
-            (right.kind == PartKind.Currency && NeedsCurrencySpace(
+        if (left.kind == .Currency && NeedsCurrencySpace(left.value, right.value, true)) ||
+            (right.kind == .Currency && NeedsCurrencySpace(
                 right.value,
                 left.value,
                 false,
             )) {
             var out := try List[NumberPart].WithCapacity(a, parts.Len() + 1)
-            try out.Extend(parts[0..i])
-            try out.Push(NumberPart(kind: PartKind.Literal, value: "\u{a0}", source: left.source))
-            try out.Extend(parts[i..])
+            try {
+                out.Extend(parts[0..i])
+                out.Push(NumberPart(kind: .Literal, value: "\u{a0}", source: left.source))
+                out.Extend(parts[i..])
+            }
             return out.Done()[..]
         }
     }
@@ -679,7 +677,7 @@ export NumberFormat.FormatToParts(
     a: &Arena into a,
     val: DecVal,
 ): OutOfMemory![]NumberPart from a {
-    return try self.FormatPartsWithSource(a, val, PartSource.Shared)
+    return try self.FormatPartsWithSource(a, val, .Shared)
 }
 
 NumberFormat.FormatPartsWithSource(
@@ -691,10 +689,10 @@ NumberFormat.FormatPartsWithSource(
     var core := List[NumberPart].New(a)
     meta := try self.FormatCoreParts(a, mut core, val, src)
     core_slice := core.Done()[..]
-    if self.opts.style == NumberStyle.Unit && self.opts.unit.Len() > 0 && val.kind == DecKind.Finite {
+    if self.opts.style == .Unit && self.opts.unit.Len() > 0 && val.kind == .Finite {
         return try self.WrapUnitParts(a, core_slice, meta.cat, src)
     }
-    if self.opts.style == NumberStyle.Currency && self.opts.currency_display != CurrencyDisplay.Name {
+    if self.opts.style == .Currency && self.opts.currency_display != .Name {
         return try SpaceCurrency(a, core_slice)
     }
     return core_slice
@@ -749,20 +747,20 @@ export NumberFormat.FormatRangeToParts(
     start: DecVal,
     end: DecVal,
 ): OutOfMemory![]NumberPart from a {
-    p1 := try self.FormatPartsWithSource(a, start, PartSource.StartRange)
-    p2 := try self.FormatPartsWithSource(a, end, PartSource.EndRange)
+    p1 := try self.FormatPartsWithSource(a, start, .StartRange)
+    p2 := try self.FormatPartsWithSource(a, end, .EndRange)
     s1 := try JoinParts(a, p1)
     s2 := try JoinParts(a, p2)
     if s1 == s2 {
         // Collapse to approximatelySign + shared parts per ECMA-402 FormatNumericRangeToParts.
         var out := List[NumberPart].New(a)
         try out.Push(NumberPart(
-            kind: PartKind.ApproximatelySign,
+            kind: .ApproximatelySign,
             value: try a.Dup(self.syms.approx),
-            source: PartSource.Shared,
+            source: .Shared,
         ))
         for p in p1 {
-            try out.Push(NumberPart(kind: p.kind, value: p.value, source: PartSource.Shared))
+            try out.Push(NumberPart(kind: p.kind, value: p.value, source: .Shared))
         }
         return out.Done()[..]
     }
@@ -793,9 +791,9 @@ export NumberFormat.FormatRangeToParts(
             i += 1
         }
         try out.Push(NumberPart(
-            kind: PartKind.Literal,
+            kind: .Literal,
             value: try a.Dup(rpat[lit_start..i]),
-            source: PartSource.Shared,
+            source: .Shared,
         ))
     }
     return out.Done()[..]

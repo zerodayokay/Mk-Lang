@@ -122,7 +122,7 @@ ExecMockHashAndList(
         }
         cur := if found >= 0 { db.hashes.Items()[found].v.Str().ParseInt() else { 0 } } else { 0 }
         next := cur + delta
-        s := try a.Fmt("{next}", (next))
+        s := try a.Fmt("{next}")
         if found >= 0 {
             db.hashes.ItemsMut()[found].v = MockStr.From(s)
         } else {
@@ -171,9 +171,11 @@ ExecMockHashAndList(
                 cnt += 1
             }
         }
-        try WriteFrameHdr(alloc, out, b'*', 2)
-        try AppendBulkStr(alloc, out, "0")
-        try WriteFrameHdr(alloc, out, b'*', cnt * 2)
+        try {
+            WriteFrameHdr(alloc, out, b'*', 2)
+            AppendBulkStr(alloc, out, "0")
+            WriteFrameHdr(alloc, out, b'*', cnt * 2)
+        }
         for e in db.hashes.Items() {
             if e.k.EqStr(key) {
                 try AppendBulkStr(alloc, out, e.f.Str())
@@ -210,9 +212,7 @@ ExecMockHashAndList(
         for i, e in db.lists.Items() {
             if e.k.EqStr(key) {
                 found = i
-                if is_left {
-                    break
-                }
+                if is_left { break }
             }
         }
         if found < 0 {
@@ -257,9 +257,7 @@ ExecMockHashAndList(
         for i, e in db.lists.Items() {
             if e.k.EqStr(key) {
                 found = i
-                if is_left {
-                    break
-                }
+                if is_left { break }
             }
         }
         if found < 0 {
@@ -267,9 +265,11 @@ ExecMockHashAndList(
             return true
         }
         popped := db.lists.Remove(found)
-        try WriteFrameHdr(alloc, out, b'*', 2)
-        try AppendBulkStr(alloc, out, key)
-        try AppendBulkStr(alloc, out, popped.v.Str())
+        try {
+            WriteFrameHdr(alloc, out, b'*', 2)
+            AppendBulkStr(alloc, out, key)
+            AppendBulkStr(alloc, out, popped.v.Str())
+        }
         return true
     }
     return false
@@ -370,9 +370,11 @@ ExecMockCmdMore(
                 cnt += 1
             }
         }
-        try WriteFrameHdr(alloc, out, b'*', 2)
-        try AppendBulkStr(alloc, out, "0")
-        try WriteFrameHdr(alloc, out, b'*', cnt)
+        try {
+            WriteFrameHdr(alloc, out, b'*', 2)
+            AppendBulkStr(alloc, out, "0")
+            WriteFrameHdr(alloc, out, b'*', cnt)
+        }
         for e in db.sets.Items() {
             if e.k.EqStr(key) {
                 try AppendBulkStr(alloc, out, e.m.Str())
@@ -447,9 +449,11 @@ ExecMockCmdMore(
             try WriteFrameHdr(alloc, out, b'*', cnt)
             for e in db.zsets.Items() {
                 if e.k.EqStr(key) {
-                    try WriteFrameHdr(alloc, out, b'*', 2)
-                    try AppendBulkStr(alloc, out, e.m.Str())
-                    try WriteDouble(alloc, out, e.score, true)
+                    try {
+                        WriteFrameHdr(alloc, out, b'*', 2)
+                        AppendBulkStr(alloc, out, e.m.Str())
+                        WriteDouble(alloc, out, e.score, true)
+                    }
                 }
             }
         } else if with_scores {
@@ -532,9 +536,11 @@ ExecMockCmdMore(
                 cnt += 1
             }
         }
-        try WriteFrameHdr(alloc, out, b'*', 2)
-        try AppendBulkStr(alloc, out, "0")
-        try WriteFrameHdr(alloc, out, b'*', cnt * 2)
+        try {
+            WriteFrameHdr(alloc, out, b'*', 2)
+            AppendBulkStr(alloc, out, "0")
+            WriteFrameHdr(alloc, out, b'*', cnt * 2)
+        }
         for e in db.zsets.Items() {
             if e.k.EqStr(key) {
                 try AppendBulkStr(alloc, out, e.m.Str())
@@ -547,7 +553,7 @@ ExecMockCmdMore(
         stream := args[1].AsStr() else { "" }
         db.stream_seq += 1
         seq := db.stream_seq
-        id := try a.Fmt("1700000000000-{seq}", (seq))
+        id := try a.Fmt("1700000000000-{seq}")
         var i := 2
         for i < args.Len() {
             tok := args[i].AsStr() else { "" }
@@ -598,11 +604,13 @@ ExecMockCmdMore(
         try WriteFrameHdr(alloc, out, b'*', cnt)
         for e in db.streams.Items() {
             if e.s.EqStr(stream) {
-                try WriteFrameHdr(alloc, out, b'*', 2)
-                try AppendBulkStr(alloc, out, e.id.Str())
-                try WriteFrameHdr(alloc, out, b'*', 2)
-                try AppendBulkStr(alloc, out, e.f.Str())
-                try AppendBulkStr(alloc, out, e.v.Str())
+                try {
+                    WriteFrameHdr(alloc, out, b'*', 2)
+                    AppendBulkStr(alloc, out, e.id.Str())
+                    WriteFrameHdr(alloc, out, b'*', 2)
+                    AppendBulkStr(alloc, out, e.f.Str())
+                    AppendBulkStr(alloc, out, e.v.Str())
+                }
             }
         }
         return true
@@ -642,18 +650,22 @@ ExecMockCmdMore(
             try WriteFrameHdr(alloc, out, b'%', 1)
             try AppendBulkStr(alloc, out, stream)
         } else {
-            try WriteFrameHdr(alloc, out, b'*', 1)
-            try WriteFrameHdr(alloc, out, b'*', 2)
-            try AppendBulkStr(alloc, out, stream)
+            try {
+                WriteFrameHdr(alloc, out, b'*', 1)
+                WriteFrameHdr(alloc, out, b'*', 2)
+                AppendBulkStr(alloc, out, stream)
+            }
         }
         try WriteFrameHdr(alloc, out, b'*', cnt)
         for e in db.streams.Items() {
             if e.s.EqStr(stream) {
-                try WriteFrameHdr(alloc, out, b'*', 2)
-                try AppendBulkStr(alloc, out, e.id.Str())
-                try WriteFrameHdr(alloc, out, b'*', 2)
-                try AppendBulkStr(alloc, out, e.f.Str())
-                try AppendBulkStr(alloc, out, e.v.Str())
+                try {
+                    WriteFrameHdr(alloc, out, b'*', 2)
+                    AppendBulkStr(alloc, out, e.id.Str())
+                    WriteFrameHdr(alloc, out, b'*', 2)
+                    AppendBulkStr(alloc, out, e.f.Str())
+                    AppendBulkStr(alloc, out, e.v.Str())
+                }
             }
         }
         return true

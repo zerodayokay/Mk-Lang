@@ -10,9 +10,11 @@ import std.testing
 // Repeat just the offset first frame. The input belongs to the caller.
 RepeatWebp(a: &Arena, n: int): OutOfMemory![]u8 from a {
     var b := List[u8].New(a)
-    try b.Extend(WebpSequence[..4])
-    try MbLe32(mut b, 36 + n * 50)
-    try b.Extend(WebpSequence[8..44])
+    try {
+        b.Extend(WebpSequence[..4])
+        MbLe32(mut b, 36 + n * 50)
+        b.Extend(WebpSequence[8..44])
+    }
     for _ in 0..n {
         try b.Extend(WebpSequence[44..94])
     }
@@ -50,10 +52,7 @@ test "Frames budget peak stays flat across 4096 displays" (sys: &System) {
                 baseline = count.Peak()
             }
             Assert(count.Peak() == baseline && baseline > 0)
-            try sys.Print(
-                "frames gif={gif} count={n} peak={peak} live=0\n",
-                (gif, n, peak: count.Peak()),
-            )
+            try sys.Print("frames gif={gif} count={n} peak={peak} live=0\n", (peak: count.Peak()))
         }
     }
 }

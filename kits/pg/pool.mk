@@ -291,16 +291,12 @@ Pool.ClaimSlot(&self): int {
     // Pass 1 (LIFO scan from top): prefer warm slots with an established Conn.
     var i := n - 1
     for i >= 0 {
-        if items[i].has_conn.Load() && !items[i].claimed.Swap(true) {
-            return i
-        }
+        if items[i].has_conn.Load() && !items[i].claimed.Swap(true) { return i }
         i -= 1
     }
     // Pass 2: claim any free slot.
     for j in 0..n {
-        if !items[j].claimed.Swap(true) {
-            return j
-        }
+        if !items[j].claimed.Swap(true) { return j }
     }
     Panic("pg.Pool: semaphore permit held with no free slot")
     return 0
@@ -308,21 +304,15 @@ Pool.ClaimSlot(&self): int {
 
 /// Waits for an available slot (bounded by max_conns) and returns a healthy PooledConn.
 export Pool.Acquire(&self, a: &Arena, io: Io): Error!PooledConn from self *self into self {
-    if self.closed.Load() {
-        fail PoolClosed
-    }
+    if self.closed.Load() { fail PoolClosed }
     try self.sem.Acquire(io, 1)
     return try self.AcquireWithPermit(a, io)
 }
 
 /// Immediately acquires a PooledConn if capacity is available, else fails with PoolExhausted.
 export Pool.TryAcquire(&self, a: &Arena, io: Io): Error!PooledConn from self *self into self {
-    if self.closed.Load() {
-        fail PoolClosed
-    }
-    if !self.sem.TryAcquire(1) {
-        fail PoolExhausted
-    }
+    if self.closed.Load() { fail PoolClosed }
+    if !self.sem.TryAcquire(1) { fail PoolExhausted }
     return try self.AcquireWithPermit(a, io)
 }
 
@@ -465,7 +455,6 @@ export PooledConn.Discard(self) {
 
 /// Returns current pool counts and lifetime counters.
 export Pool.Stats(&self, io: Io): PoolStats {
-    _ = io
     items := self.slots.Items()
     var idle_n := 0
     for i in 0..items.Len() {

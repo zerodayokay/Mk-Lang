@@ -95,13 +95,9 @@ HashStmtKey(sql: str, param_oids: []u32): u64 {
 }
 
 OidsEqual(a: []u32, b: []u32): bool {
-    if a.Len() != b.Len() {
-        return false
-    }
+    if a.Len() != b.Len() { return false }
     for i in 0..a.Len() {
-        if a[i] != b[i] {
-            return false
-        }
+        if a[i] != b[i] { return false }
     }
     return true
 }
@@ -181,22 +177,16 @@ CachedStmt.Matches(&self, h: u64, sql: str, param_oids: []u32): bool {
 StmtCache.Find(&self, h: u64, sql: str, param_oids: []u32): ?int {
     items := self.entries.Items()
     slot := int(self.hints[Trunc[int](h & 15)])
-    if slot < items.Len() && items[slot].Matches(h, sql, param_oids) {
-        return some(slot)
-    }
+    if slot < items.Len() && items[slot].Matches(h, sql, param_oids) { return some(slot) }
     for i in 0..items.Len() {
-        if i != slot && items[i].Matches(h, sql, param_oids) {
-            return some(i)
-        }
+        if i != slot && items[i].Matches(h, sql, param_oids) { return some(i) }
     }
     return none
 }
 
 // Lookup searches for (sql, param_oids). On hit, update the hint and LRU.
 StmtCache.Lookup(mut self, sql: str, param_oids: []u32): ?int {
-    if self.max_entries <= 0 {
-        return none
-    }
+    if self.max_entries <= 0 { return none }
     h := HashStmtKey(sql, param_oids)
     if i := self.Find(h, sql, param_oids) {
         self.clock += 1
@@ -219,14 +209,12 @@ StmtCache.NextName(mut self, a: &Alloc): OutOfMemory!HeapText {
 // PeekNextName formats the next server-side statement name (`_mk_N`) into ar
 // without mutating StmtCache.
 StmtCache.PeekNextName(&self, ar: &Arena): OutOfMemory!str from ar {
-    return try ar.Fmt("_mk_{id}", (id: self.next_id))
+    return try ar.Fmt("_mk_{self.next_id}")
 }
 
 // PeekLruVictimName returns the name of the entry that Insert would evict if full.
 StmtCache.PeekLruVictimName(&self): ?str from self {
-    if self.max_entries <= 0 || self.entries.Len() < self.max_entries {
-        return none
-    }
+    if self.max_entries <= 0 || self.entries.Len() < self.max_entries { return none }
     var victim := 0
     var min_used := self.entries.Items()[0].last_used
     for i in 1..self.entries.Len() {
@@ -260,9 +248,7 @@ StmtCache.CommitInsert(
     param_oids: []u32,
     queue_evicted_close: bool,
 ): OutOfMemory!int {
-    if self.max_entries <= 0 {
-        return -1
-    }
+    if self.max_entries <= 0 { return -1 }
     var name := try self.NextName(a)
     var sql_copy := HeapText.New(a)
     sql_copy.Push(a, sql) else {
@@ -351,9 +337,7 @@ StmtCache.InsertRetainingEvicted(
     sql: str,
     param_oids: []u32,
 ): OutOfMemory!(idx: int, evicted: ?CachedStmt) {
-    if self.max_entries <= 0 {
-        return (idx: -1, evicted: none)
-    }
+    if self.max_entries <= 0 { return (idx: -1, evicted: none) }
     var name := try self.NextName(a)
     var sql_copy := HeapText.New(a)
     sql_copy.Push(a, sql) else {
@@ -429,9 +413,7 @@ StmtCache.InsertRetainingEvicted(
 
 // SetCols records the described columns and computed binary/text result format codes.
 StmtCache.SetCols(mut self, a: &Alloc, idx: int, cols: []ColDesc): OutOfMemory!void {
-    if idx < 0 || idx >= self.entries.Len() {
-        return
-    }
+    if idx < 0 || idx >= self.entries.Len() { return }
     entry := mut self.entries.ItemsMut()[idx]
     for entry.cols.Len() > 0 {
         if old := entry.cols.Pop() {
@@ -454,9 +436,7 @@ StmtCache.SetCols(mut self, a: &Alloc, idx: int, cols: []ColDesc): OutOfMemory!v
 StmtCache.FindByName(&self, name: str): ?int {
     items := self.entries.Items()
     for i in 0..items.Len() {
-        if items[i].name.Str() == name {
-            return some(i)
-        }
+        if items[i].name.Str() == name { return some(i) }
     }
     return none
 }

@@ -7,7 +7,7 @@
 test "Sandbox native job query agrees with the portable preview" (sys: &System) {
     a := sys.arena
     limits := DefaultWorkerJobLimits()
-    if !Current.Supports(Facility.Job) {
+    if !Current.Supports(.Job) {
         match CreateJob(a, sys.io, "", limits) {
             ok(job) {
                 _ = job.Close(sys.io)
@@ -33,7 +33,7 @@ test "Sandbox native Landlock reports the kernel result separately" (sys: &Syste
     a := sys.arena
     var r := NewLandlockRuleset(a, LandlockFsReadFile, 0)
     try r.AllowPath("/", LandlockFsReadFile)
-    if !Current.Supports(Facility.Landlock) {
+    if !Current.Supports(.Landlock) {
         match ApplyLandlockExact(a, &r) {
             ok(_) { Assert(false) }
             err(e) { Assert(IsUnsupportedTargetErr(e)) }
@@ -43,7 +43,7 @@ test "Sandbox native Landlock reports the kernel result separately" (sys: &Syste
     abi := LandlockAbi() else e {
         match e {
             OsFailed(code, ..) {
-                try sys.Print("ABI query unavailable, errno {code}\n", (code))
+                try sys.Print("ABI query unavailable, errno {code}\n")
                 return
             }
             _ { fail e }
@@ -55,7 +55,7 @@ test "Sandbox native Landlock reports the kernel result separately" (sys: &Syste
             ok(_) { Assert(false) }
             err(e) { Assert(IsInvalidRuleErr(e)) }
         }
-        try sys.Print("ABI {abi}, multi-threaded process refused\n", (abi))
+        try sys.Print("ABI {abi}, multi-threaded process refused\n")
         return
     }
     var extra := NewLandlockRuleset(a, LandlockFsReadFile | (u64(1) << 63), 0)
@@ -65,5 +65,5 @@ test "Sandbox native Landlock reports the kernel result separately" (sys: &Syste
         err(e) { Assert(IsInvalidRuleErr(e)) }
     }
     try ApplyLandlockExact(a, &r)
-    try sys.Print("ABI {abi}, applied the exact ruleset\n", (abi))
+    try sys.Print("ABI {abi}, applied the exact ruleset\n")
 }

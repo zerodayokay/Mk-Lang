@@ -28,7 +28,7 @@ test "x86_64 filters kill x32 system call numbers before any rule" (sys: &System
     var deny := NewSeccompFilter(a, AuditArchX8664, SeccompRetAllow)
     deny.Kill(59).Must()         // execve
     deny.DenyErrno(41, 1).Must() // socket
-    deny.AddArgRule(1, 0, ArgCmpOp.Eq, 2, 0, SeccompRetTrap).Must()
+    deny.AddArgRule(1, 0, .Eq, 2, 0, SeccompRetTrap).Must()
     deny_insns := deny.Build(a).Must()
     // An allowlist over a denying default.
     var allow := NewSeccompFilter(a, AuditArchX8664, RetErrno(1))
@@ -401,7 +401,7 @@ test "AddSelfArgRule binds the process id wherever it stands among the rules" (s
         var f := NewSeccompFilter(a, arch, RetErrno(13))
         f.AddSelfArgRule(kill, 0, SeccompRetAllow).Must()
         f.Allow(write).Must()
-        f.AddArgRule(read, 0, ArgCmpOp.Eq, 5, 0, SeccompRetAllow).Must()
+        f.AddArgRule(read, 0, .Eq, 5, 0, SeccompRetAllow).Must()
         var fd5 := NoArgs()
         fd5[0] = 5
         pids: [2]u32 = [0, 900]
@@ -444,7 +444,7 @@ test "AddSelfArgRule binds the process id wherever it stands among the rules" (s
 
 test "InstallSeccomp is Linux only, and getpid reports no process elsewhere" (sys: &System) {
     a := sys.arena
-    if Target.os == Os.Linux {
+    if Target.os == .Linux {
         Assert(plat.LinuxGetpid() > 0)
         return
     }
@@ -467,9 +467,7 @@ IsOsFailedCode(err: Error, want: i64): bool {
 test "a Job Object handle closed once leaves the handle that reuses its slot alone" (sys: &System) {
     a := sys.arena
     io := sys.io
-    if Target.os != Os.Windows {
-        return
-    }
+    if Target.os != .Windows { return }
     lim := DefaultWorkerJobLimits()
     j1 := CreateJob(a, io, "", lim).Must()
     Assert(j1.Close(io)) // consumes j1: a second Close is E0401, a missing one E0402
@@ -482,9 +480,7 @@ test "a Job Object handle closed once leaves the handle that reuses its slot alo
 test "a restricted token closed once leaves the handle that reuses its slot alone" (sys: &System) {
     a := sys.arena
     io := sys.io
-    if Target.os != Os.Windows {
-        return
-    }
+    if Target.os != .Windows { return }
     t1 := CreateRestrictedToken(io, TokenDisableMaxPrivilege | TokenLua, IntegrityLow, false).Must()
     Assert(t1.integrity_rid == IntegrityLow && !t1.is_restricted)
     Assert(t1.Close(io))
@@ -515,9 +511,7 @@ test "Close of a handle-less WinJob or WinRestrictedToken consumes it and report
 test "Win32 failures report the failing call's own error code" (sys: &System) {
     a := sys.arena
     io := sys.io
-    if Target.os != Os.Windows {
-        return
-    }
+    if Target.os != .Windows { return }
     // A handle value that names no object: every call fails with ERROR_INVALID_HANDLE (6).
     bogus := WinJob(handle: 0x7FFF_FFF0)
     var assign_code := false
@@ -562,7 +556,7 @@ test "ParseStatThreads reads field 20 after the last parenthesis" (sys: &System)
 
 test "the thread count and Landlock are Linux only" (sys: &System) {
     a := sys.arena
-    if Target.os == Os.Linux {
+    if Target.os == .Linux {
         // The test runner itself runs several carriers.
         Assert(ProcessThreadCount().Must() >= 1)
         return

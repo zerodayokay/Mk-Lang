@@ -41,18 +41,18 @@ test "HTTP Kit multipart charges every limit including skipped data" (sys: &Syst
         var sink := text.Capped.New(mut dest)
         var w := sink.Writer()
         match Write(sys.io, mut w, "friend", Parts, cap) {
-            err(Invalid(problem)) { Assert(problem == Problem.Limit) }
+            err(Invalid(problem)) { Assert(problem == .Limit) }
             _ { Assert(false) }
         }
         Assert(sink.Bytes().Len() == 0 && sink.Dropped() == 0)
         match Drain(sys.arena, sys.io, wire[..n], cap) {
-            err(Invalid(problem)) { Assert(problem == Problem.Limit) }
+            err(Invalid(problem)) { Assert(problem == .Limit) }
             _ { Assert(false) }
         }
     }
     limits.wire = -1
     match Size(sys.io, "friend", Parts, limits) {
-        err(Invalid(problem)) { Assert(problem == Problem.Limit) }
+        err(Invalid(problem)) { Assert(problem == .Limit) }
         _ { Assert(false) }
     }
 }
@@ -72,7 +72,7 @@ test "HTTP Kit multipart keeps no reusable state after copy failure" (sys: &Syst
     var r := Reader.Of(wire[..n])
     var d := try Decoder.New(sys.arena, sys.io, mut r, "friend", Limits.Default())
     match d.Skip() {
-        err(Invalid(problem)) { Assert(problem == Problem.State) }
+        err(Invalid(problem)) { Assert(problem == .State) }
         _ { Assert(false) }
     }
     _ = try d.Next()
@@ -84,7 +84,7 @@ test "HTTP Kit multipart keeps no reusable state after copy failure" (sys: &Syst
         _ { Assert(false) }
     }
     match d.Next() {
-        err(Invalid(problem)) { Assert(problem == Problem.State) }
+        err(Invalid(problem)) { Assert(problem == .State) }
         _ { Assert(false) }
     }
     for stop in [0, 3, 97, n - 1] {
@@ -102,7 +102,7 @@ test "HTTP Kit multipart detects delimiter collisions and cancellation" (sys: &S
     for data in ["--friend", "line\r\n--friend\r\n", "line\r\n--friend--", "line\r\n--friendX"] {
         bad := [Part(header: Parts[0].header, data: data.AsBytes())]
         match Size(sys.io, "friend", bad[..], Limits.Default()) {
-            err(Invalid(problem)) { Assert(problem == Problem.Boundary) }
+            err(Invalid(problem)) { Assert(problem == .Boundary) }
             _ { Assert(false) }
         }
     }
@@ -123,7 +123,7 @@ test "HTTP Kit multipart detects delimiter collisions and cancellation" (sys: &S
         }
     }
     match d.Next() {
-        err(Invalid(problem)) { Assert(problem == Problem.State) }
+        err(Invalid(problem)) { Assert(problem == .State) }
         _ { Assert(false) }
     }
 }

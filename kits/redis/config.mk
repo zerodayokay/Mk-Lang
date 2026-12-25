@@ -116,7 +116,7 @@ export DefaultConfig(): Config {
         password: none,
         db: 0,
         client_name: none,
-        protocol: Protocol.Auto,
+        protocol: .Auto,
         tls: false,
         tls_server_name: none,
         tls_ca_pem: none,
@@ -212,9 +212,7 @@ NormalizePoolConfig(cfg: &PoolConfig): PoolConfig from cfg {
 
 // DecodeUrlComponent percent-decodes s into a and verifies valid UTF-8.
 DecodeUrlComponent(a: &Arena, s: str): Error!str from a {
-    if s.Len() == 0 {
-        return ""
-    }
+    if s.Len() == 0 { return "" }
     raw := try encoding.PercentDecode(a, s)
     text := str.From(raw) else fail InvalidUrl(detail: "invalid UTF-8 in percent-encoded URL component")
     return text
@@ -232,18 +230,16 @@ ParseBoolParam(v: str): Error!bool {
 // ParseDbNumber validates a non-negative Redis database index.
 ParseDbNumber(s: str): Error!int {
     n := s.ParseInt() else fail InvalidUrl(detail: "invalid database number")
-    if n < 0 || n > 1_000_000 {
-        fail InvalidUrl(detail: "database number out of range")
-    }
+    if n < 0 || n > 1_000_000 { fail InvalidUrl(detail: "database number out of range") }
     return int(n)
 }
 
 // ParseProtocolParam parses protocol=2|3|auto query parameters.
 ParseProtocolParam(v: str): Error!Protocol {
     return match v {
-        "2" | "resp2" { Protocol.Resp2 }
-        "3" | "resp3" { Protocol.Resp3 }
-        "auto" { Protocol.Auto }
+        "2" | "resp2" { .Resp2 }
+        "3" | "resp3" { .Resp3 }
+        "auto" { .Auto }
         _ { fail InvalidUrl(detail: "unsupported protocol query parameter") }
     }
 }
@@ -264,25 +260,19 @@ ParseUnixUrl(a: &Arena, scratch: &Arena, rest: str): Error!Config from a {
         path_and_auth = parts.before
         query = parts.after
     }
-    if path_and_auth.Len() == 0 {
-        fail InvalidUrl(detail: "unix:// URL missing socket path")
-    }
+    if path_and_auth.Len() == 0 { fail InvalidUrl(detail: "unix:// URL missing socket path") }
     var raw_path := path_and_auth
-    if !path_and_auth.StartsWith("/") {
-        if parts := path_and_auth.SplitOnce("@") {
-            auth := parts.before
-            raw_path = parts.after
-            if cred := auth.SplitOnce(":") {
-                cfg.username = OptStrNonEmpty(try DecodeUrlComponent(a, cred.before))
-                cfg.password = OptStrNonEmpty(try DecodeUrlComponent(a, cred.after))
-            } else {
-                cfg.username = OptStrNonEmpty(try DecodeUrlComponent(a, auth))
-            }
+    if !path_and_auth.StartsWith("/"), parts := path_and_auth.SplitOnce("@") {
+        auth := parts.before
+        raw_path = parts.after
+        if cred := auth.SplitOnce(":") {
+            cfg.username = OptStrNonEmpty(try DecodeUrlComponent(a, cred.before))
+            cfg.password = OptStrNonEmpty(try DecodeUrlComponent(a, cred.after))
+        } else {
+            cfg.username = OptStrNonEmpty(try DecodeUrlComponent(a, auth))
         }
     }
-    if raw_path.Len() == 0 {
-        fail InvalidUrl(detail: "unix:// URL missing socket path")
-    }
+    if raw_path.Len() == 0 { fail InvalidUrl(detail: "unix:// URL missing socket path") }
     cfg.unix_path = some(try DecodeUrlComponent(a, raw_path))
     if query.Len() > 0 {
         try ApplyUrlQuery(a, scratch, query, mut cfg)
@@ -303,9 +293,7 @@ ApplyUrlQuery(a: &Arena into cfg, scratch: &Arena, q: str, cfg: mut Config): Err
             seg = rem
             rem = ""
         }
-        if seg.Len() == 0 {
-            continue
-        }
+        if seg.Len() == 0 { continue }
         var raw_k := seg
         var raw_v := ""
         if kv := seg.SplitOnce("=") {
@@ -332,9 +320,7 @@ ApplyUrlQuery(a: &Arena into cfg, scratch: &Arena, q: str, cfg: mut Config): Err
             }
             "connect_timeout" {
                 d := time.ParseDuration(value) else fail InvalidUrl(detail: "invalid connect_timeout duration")
-                if d.Nanos() <= 0 {
-                    fail InvalidUrl(detail: "connect_timeout must be positive")
-                }
+                if d.Nanos() <= 0 { fail InvalidUrl(detail: "connect_timeout must be positive") }
                 cfg.connect_timeout = d
             }
             _ {
@@ -354,14 +340,10 @@ ApplyUrlQuery(a: &Arena into cfg, scratch: &Arena, q: str, cfg: mut Config): Err
 /// Supported query parameters: `db`, `protocol` (`2`, `3`, `auto`),
 /// `client_name`, `tls_skip_verify`, `tls_server_name`, `connect_timeout`.
 export ParseUrl(a: &Arena, url_str: str): Error!Config from a {
-    if url_str.Len() == 0 {
-        fail InvalidUrl(detail: "empty Redis URL")
-    }
+    if url_str.Len() == 0 { fail InvalidUrl(detail: "empty Redis URL") }
     var scratch := try a.Sub()
     defer scratch.Free()
-    if url_str.StartsWith("unix://") {
-        return try ParseUnixUrl(a, &scratch, url_str[7..])
-    }
+    if url_str.StartsWith("unix://") { return try ParseUnixUrl(a, &scratch, url_str[7..]) }
     u := url.Parse(&scratch, url_str, none) else e {
         match e {
             OutOfMemory { fail OutOfMemory }
@@ -390,14 +372,10 @@ export ParseUrl(a: &Arena, url_str: str): Error!Config from a {
     }
 
     hn := u.Hostname()
-    if hn.Len() == 0 {
-        fail InvalidUrl(detail: "missing host in Redis URL")
-    }
+    if hn.Len() == 0 { fail InvalidUrl(detail: "missing host in Redis URL") }
     cfg.host = try a.Dup(hn)
     if p := u.Port() {
-        if p == 0 {
-            fail InvalidUrl(detail: "port 0 is invalid in Redis URL")
-        }
+        if p == 0 { fail InvalidUrl(detail: "port 0 is invalid in Redis URL") }
         cfg.port = int(p)
     } else {
         cfg.port = DefaultPort

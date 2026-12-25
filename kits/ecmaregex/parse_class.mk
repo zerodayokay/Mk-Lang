@@ -8,8 +8,6 @@
 // How: recursive descent over ClassSet expressions producing CharPred and StrPred
 // tree indices inside Ast alongside MayContainStrings static validation.
 
-import std.text
-
 // ClassAtom represents one character/range operand or class-escape predicate inside [...].
 struct ClassAtom {
     is_char: bool
@@ -30,7 +28,7 @@ Parser.ParseCharClass(mut self, ast: mut Ast, cur_i: bool): Error!int {
     }
     if self.flags.unicode_sets {
         cs := try self.ParseVClassBody(ast, negated, cur_i, start_pos)
-        var nd := MakeNode(NodeKind.StringClass)
+        var nd := MakeNode(.StringClass)
         nd.a = cs.pred_id
         nd.b = cs.str_id
         nd.flag = cs.has_strings
@@ -38,7 +36,7 @@ Parser.ParseCharClass(mut self, ast: mut Ast, cur_i: bool): Error!int {
         return try ast.AddNode(nd)
     }
     pred_id := try self.ParseLegacyOrUClassBody(ast, negated, cur_i, start_pos)
-    var nd := MakeNode(NodeKind.CharClass)
+    var nd := MakeNode(.CharClass)
     nd.a = pred_id
     return try ast.AddNode(nd)
 }
@@ -87,9 +85,11 @@ Parser.ParseLegacyOrUClassBody(
             if self.flags.IsUnicode() {
                 fail InvalidPattern(reason: "invalid character class range", at: dash_pos)
             }
-            try FlushClassAtom(mut ranges, mut preds, pend_is_char, pend_cp, pend_pred)
-            try ranges.Push(Range(lo: u32(b'-'), hi: u32(b'-')))
-            try FlushClassAtom(mut ranges, mut preds, right.is_char, right.cp, right.pred_id)
+            try {
+                FlushClassAtom(mut ranges, mut preds, pend_is_char, pend_cp, pend_pred)
+                ranges.Push(Range(lo: u32(b'-'), hi: u32(b'-')))
+                FlushClassAtom(mut ranges, mut preds, right.is_char, right.cp, right.pred_id)
+            }
             has_pending = false
             continue
         }
@@ -110,18 +110,18 @@ Parser.ParseLegacyOrUClassBody(
     if ranges.Len() == 0 && preds.Len() > 0 {
         acc = preds[0]
         for k in 1..preds.Len() {
-            acc = try ast.AddPred(MakePred(PredKind.Union, acc, preds[k], false))
+            acc = try ast.AddPred(MakePred(.Union, acc, preds[k], false))
         }
     } else {
         for k in 0..preds.Len() {
-            acc = try ast.AddPred(MakePred(PredKind.Union, acc, preds[k], false))
+            acc = try ast.AddPred(MakePred(.Union, acc, preds[k], false))
         }
     }
     if cur_i {
-        acc = try ast.AddPred(MakePred(PredKind.Fold, acc, 0, self.flags.IsUnicode()))
+        acc = try ast.AddPred(MakePred(.Fold, acc, 0, self.flags.IsUnicode()))
     }
     if negated {
-        acc = try ast.AddPred(MakePred(PredKind.Not, acc, 0, false))
+        acc = try ast.AddPred(MakePred(.Not, acc, 0, false))
     }
     return acc
 }
@@ -165,8 +165,8 @@ Parser.ParseVClassExpr(
     start_pos: int,
 ): Error!ClassAtom {
     var mode := 0 // 0=unset, 1=union, 2=inter (&&), 3=diff (--)
-    var pred_acc := try ast.AddPred(MakePred(PredKind.Empty, 0, 0, false))
-    var str_acc := try ast.AddStrPred(MakeStrPred(StrKind.Empty, 0, 0, false))
+    var pred_acc := try ast.AddPred(MakePred(.Empty, 0, 0, false))
+    var str_acc := try ast.AddStrPred(MakeStrPred(.Empty, 0, 0, false))
     var has_strings := false
     var may_contain_strings := false
     var first := true
@@ -189,8 +189,8 @@ Parser.ParseVClassExpr(
             }
             mode = 2
             rhs := try self.ReadVTerm(ast, cur_i)
-            pred_acc = try ast.AddPred(MakePred(PredKind.Inter, pred_acc, rhs.pred_id, false))
-            str_acc = try ast.AddStrPred(MakeStrPred(StrKind.Inter, str_acc, rhs.str_id, false))
+            pred_acc = try ast.AddPred(MakePred(.Inter, pred_acc, rhs.pred_id, false))
+            str_acc = try ast.AddStrPred(MakeStrPred(.Inter, str_acc, rhs.str_id, false))
             has_strings = has_strings && rhs.has_strings
             may_contain_strings = may_contain_strings && rhs.may_contain_strings
             continue
@@ -204,8 +204,8 @@ Parser.ParseVClassExpr(
             }
             mode = 3
             rhs := try self.ReadVTerm(ast, cur_i)
-            pred_acc = try ast.AddPred(MakePred(PredKind.Diff, pred_acc, rhs.pred_id, false))
-            str_acc = try ast.AddStrPred(MakeStrPred(StrKind.Diff, str_acc, rhs.str_id, false))
+            pred_acc = try ast.AddPred(MakePred(.Diff, pred_acc, rhs.pred_id, false))
+            str_acc = try ast.AddStrPred(MakeStrPred(.Diff, str_acc, rhs.str_id, false))
             continue
         }
         if !first && self.MatchDouble(u16(b'&')) {
@@ -237,9 +237,9 @@ Parser.ParseVClassExpr(
             may_contain_strings = op.may_contain_strings
             first = false
         } else {
-            pred_acc = try ast.AddPred(MakePred(PredKind.Union, pred_acc, op.pred_id, false))
+            pred_acc = try ast.AddPred(MakePred(.Union, pred_acc, op.pred_id, false))
             if op.has_strings {
-                str_acc = try ast.AddStrPred(MakeStrPred(StrKind.Union, str_acc, op.str_id, false))
+                str_acc = try ast.AddStrPred(MakeStrPred(.Union, str_acc, op.str_id, false))
                 has_strings = true
             }
             may_contain_strings = may_contain_strings || op.may_contain_strings
@@ -253,7 +253,7 @@ Parser.ParseVClassExpr(
                 at: start_pos,
             )
         }
-        pred_acc = try ast.AddPred(MakePred(PredKind.Not, pred_acc, 0, false))
+        pred_acc = try ast.AddPred(MakePred(.Not, pred_acc, 0, false))
         has_strings = false
         may_contain_strings = false
     }
@@ -332,14 +332,12 @@ Parser.ReadVUnionItem(mut self, ast: mut Ast, cur_i: bool): Error!ClassAtom {
         var rs: [1]Range = [Range(lo: left.cp, hi: right.cp)]
         var p := try ast.AddSortedRanges(mut rs)
         if cur_i {
-            p = try ast.AddPred(MakePred(PredKind.Fold, p, 0, true))
+            p = try ast.AddPred(MakePred(.Fold, p, 0, true))
         }
-        empty_str := try ast.AddStrPred(MakeStrPred(StrKind.Empty, 0, 0, false))
+        empty_str := try ast.AddStrPred(MakeStrPred(.Empty, 0, 0, false))
         return ClassAtom(pred_id: p, str_id: empty_str, ..zero)
     }
-    if left.is_char {
-        return try self.WrapVScalar(ast, left.cp, cur_i)
-    }
+    if left.is_char { return try self.WrapVScalar(ast, left.cp, cur_i) }
     return left
 }
 
@@ -347,21 +345,17 @@ Parser.WrapVScalar(mut self, ast: mut Ast, cp: u32, cur_i: bool): Error!ClassAto
     var rs: [1]Range = [Range(lo: cp, hi: cp)]
     var p := try ast.AddSortedRanges(mut rs)
     if cur_i {
-        p = try ast.AddPred(MakePred(PredKind.Fold, p, 0, true))
+        p = try ast.AddPred(MakePred(.Fold, p, 0, true))
     }
-    empty_str := try ast.AddStrPred(MakeStrPred(StrKind.Empty, 0, 0, false))
+    empty_str := try ast.AddStrPred(MakeStrPred(.Empty, 0, 0, false))
     return ClassAtom(pred_id: p, str_id: empty_str, ..zero)
 }
 
 Parser.IsReservedDoublePunct(&self, i: int): bool {
-    if i + 1 >= self.units.Len() {
-        return false
-    }
+    if i + 1 >= self.units.Len() { return false }
     a := self.units[i]
     b := self.units[i + 1]
-    if a != b {
-        return false
-    }
+    if a != b { return false }
     return a == u16(b'&') || a == u16(b'!') || a == u16(b'#') || a == u16(b'$') ||
         a == u16(b'%') || a == u16(b'*') || a == u16(b'+') || a == u16(b',') ||
         a == u16(b'.') || a == u16(b':') || a == u16(b';') || a == u16(b'<') ||
@@ -401,9 +395,7 @@ Parser.ParseStringDisjunction(mut self, ast: mut Ast, cur_i: bool): Error!ClassA
             cur_units.Clear()
             cur_scalars = 0
             self.pos += 1
-            if u == u16(b'}') {
-                break
-            }
+            if u == u16(b'}') { break }
             continue
         }
         if IsVSyntaxChar(u) && u != u16(b'\\') {
@@ -416,12 +408,12 @@ Parser.ParseStringDisjunction(mut self, ast: mut Ast, cur_i: bool): Error!ClassA
 
     var pred_id := try ast.AddSortedRanges(single_ranges.ItemsMut())
     if cur_i && single_ranges.Len() > 0 {
-        pred_id = try ast.AddPred(MakePred(PredKind.Fold, pred_id, 0, true))
+        pred_id = try ast.AddPred(MakePred(.Fold, pred_id, 0, true))
     }
     span_cnt := ast.str_spans.Len() - span_start
-    var str_id := try ast.AddStrPred(MakeStrPred(StrKind.Empty, 0, 0, false))
+    var str_id := try ast.AddStrPred(MakeStrPred(.Empty, 0, 0, false))
     if span_cnt > 0 {
-        str_id = try ast.AddStrPred(MakeStrPred(StrKind.Literals, span_start, span_cnt, false))
+        str_id = try ast.AddStrPred(MakeStrPred(.Literals, span_start, span_cnt, false))
     }
     return ClassAtom(
         pred_id,
@@ -469,7 +461,7 @@ Parser.ReadClassItem(mut self, ast: mut Ast, v_mode: bool, cur_i: bool): Error!C
     if esc == u16(b'd') || esc == u16(b'D') || esc == u16(b'w') || esc == u16(b'W') || esc == u16(b's') || esc == u16(b'S') {
         self.pos += 2
         p := try BuildBuiltinClassPred(ast, esc, cur_i, self.flags.IsUnicode())
-        estr := try ast.AddStrPred(MakeStrPred(StrKind.Empty, 0, 0, false))
+        estr := try ast.AddStrPred(MakeStrPred(.Empty, 0, 0, false))
         return ClassAtom(pred_id: p, str_id: estr, ..zero)
     }
     if (esc == u16(b'p') || esc == u16(b'P')) && self.flags.IsUnicode() {
@@ -482,23 +474,23 @@ Parser.ReadClassItem(mut self, ast: mut Ast, v_mode: bool, cur_i: bool): Error!C
 BuildBuiltinClassPred(ast: mut Ast, esc: u16, cur_i: bool, unicode_mode: bool): Error!int {
     var p: int = -1
     if esc == u16(b'd') || esc == u16(b'D') {
-        p = try ast.AddPred(MakePred(PredKind.Digit, 0, 0, false))
+        p = try ast.AddPred(MakePred(.Digit, 0, 0, false))
         if esc == u16(b'D') {
-            p = try ast.AddPred(MakePred(PredKind.Not, p, 0, false))
+            p = try ast.AddPred(MakePred(.Not, p, 0, false))
         }
         return p
     }
     if esc == u16(b's') || esc == u16(b'S') {
-        p = try ast.AddPred(MakePred(PredKind.Space, 0, 0, false))
+        p = try ast.AddPred(MakePred(.Space, 0, 0, false))
         if esc == u16(b'S') {
-            p = try ast.AddPred(MakePred(PredKind.Not, p, 0, false))
+            p = try ast.AddPred(MakePred(.Not, p, 0, false))
         }
         return p
     }
     extra_i := cur_i && unicode_mode
-    p = try ast.AddPred(MakePred(PredKind.Word, 0, 0, extra_i))
+    p = try ast.AddPred(MakePred(.Word, 0, 0, extra_i))
     if esc == u16(b'W') {
-        p = try ast.AddPred(MakePred(PredKind.Not, p, 0, false))
+        p = try ast.AddPred(MakePred(.Not, p, 0, false))
     }
     return p
 }
@@ -531,26 +523,24 @@ Parser.ParsePropEscapeAtom(
     self.pos += 1
     name_str := try Utf16AsciiStr(ast.arena, name_units.Items())
     parsed := ParseUnicodeProp(name_str, v_mode && !negate)
-    if !parsed.ok {
-        fail InvalidPattern(reason: "unknown Unicode property name", at: ppos)
-    }
-    if parsed.prop.kind == PropKind.StringProp {
+    if !parsed.ok { fail InvalidPattern(reason: "unknown Unicode property name", at: ppos) }
+    if parsed.prop.kind == .StringProp {
         if negate {
             fail InvalidPattern(
                 reason: "Unicode property of strings cannot be negated with \\P",
                 at: ppos,
             )
         }
-        var sp := MakeStrPred(StrKind.Prop, 0, 0, false)
+        var sp := MakeStrPred(.Prop, 0, 0, false)
         sp.str_prop = parsed.prop.str_kind
         str_id := try ast.AddStrPred(sp)
-        var pred_id := try ast.AddPred(MakePred(PredKind.Empty, 0, 0, false))
-        if parsed.prop.str_kind == StrPropKind.BasicEmoji || parsed.prop.str_kind == StrPropKind.RgiEmoji {
-            var cp := MakePred(PredKind.Prop, 0, 0, false)
+        var pred_id := try ast.AddPred(MakePred(.Empty, 0, 0, false))
+        if parsed.prop.str_kind == .BasicEmoji || parsed.prop.str_kind == .RgiEmoji {
+            var cp := MakePred(.Prop, 0, 0, false)
             cp.prop = UnicodeProp(
-                kind: PropKind.Binary,
-                bin: text.Property.EmojiPresentation,
-                script: text.Script.Unknown,
+                kind: .Binary,
+                bin: .EmojiPresentation,
+                script: .Unknown,
                 ..zero
             )
             pred_id = try ast.AddPred(cp)
@@ -563,20 +553,20 @@ Parser.ParsePropEscapeAtom(
             ..zero
         )
     }
-    var cp := MakePred(PredKind.Prop, 0, 0, false)
+    var cp := MakePred(.Prop, 0, 0, false)
     cp.prop = parsed.prop
     var pred_id := try ast.AddPred(cp)
     if v_mode {
         if cur_i {
-            pred_id = try ast.AddPred(MakePred(PredKind.Fold, pred_id, 0, true))
+            pred_id = try ast.AddPred(MakePred(.Fold, pred_id, 0, true))
         }
         if negate {
-            pred_id = try ast.AddPred(MakePred(PredKind.Not, pred_id, 0, false))
+            pred_id = try ast.AddPred(MakePred(.Not, pred_id, 0, false))
         }
     } else if negate {
-        pred_id = try ast.AddPred(MakePred(PredKind.Not, pred_id, 0, false))
+        pred_id = try ast.AddPred(MakePred(.Not, pred_id, 0, false))
     }
-    empty_str := try ast.AddStrPred(MakeStrPred(StrKind.Empty, 0, 0, false))
+    empty_str := try ast.AddStrPred(MakeStrPred(.Empty, 0, 0, false))
     return ClassAtom(pred_id, str_id: empty_str, ..zero)
 }
 
@@ -603,27 +593,13 @@ Parser.ReadClassEscapeOrUnit(mut self, v_mode: bool): Error!u32 {
     self.pos += 1
     e := self.units[self.pos]
     self.pos += 1
-    if e == u16(b'b') {
-        return 0x08
-    }
-    if e == u16(b'f') {
-        return 0x0C
-    }
-    if e == u16(b'n') {
-        return 0x0A
-    }
-    if e == u16(b'r') {
-        return 0x0D
-    }
-    if e == u16(b't') {
-        return 0x09
-    }
-    if e == u16(b'v') {
-        return 0x0B
-    }
-    if e == u16(b'-') {
-        return u32(b'-')
-    }
+    if e == u16(b'b') { return 0x08 }
+    if e == u16(b'f') { return 0x0C }
+    if e == u16(b'n') { return 0x0A }
+    if e == u16(b'r') { return 0x0D }
+    if e == u16(b't') { return 0x09 }
+    if e == u16(b'v') { return 0x0B }
+    if e == u16(b'-') { return u32(b'-') }
     if e == u16(b'c') {
         if self.pos < self.units.Len() {
             cc := self.units[self.pos]
@@ -642,17 +618,13 @@ Parser.ReadClassEscapeOrUnit(mut self, v_mode: bool): Error!u32 {
         return u32(b'c')
     }
     if e == u16(b'x') {
-        if hx := self.TryHexFixed(2) {
-            return hx
-        }
+        if hx := self.TryHexFixed(2) { return hx }
         if self.flags.IsUnicode() {
             fail InvalidPattern(reason: "invalid \\x hex escape", at: esc_pos)
         }
         return u32(b'x')
     }
-    if e == u16(b'u') {
-        return try self.ReadUnicodeEscape(esc_pos)
-    }
+    if e == u16(b'u') { return try self.ReadUnicodeEscape(esc_pos) }
     if e >= u16(b'0') && e <= u16(b'9') {
         if e == u16(b'0') && (self.pos >= self.units.Len() || self.units[self.pos] < u16(b'0') || self.units[self.pos] > u16(b'9')) {
             return 0
@@ -668,9 +640,7 @@ Parser.ReadClassEscapeOrUnit(mut self, v_mode: bool): Error!u32 {
             for _ in 0..2 {
                 if self.pos < self.units.Len() && self.units[self.pos] >= u16(b'0') && self.units[self.pos] <= u16(b'7') {
                     next_val := val * 8 + u32(self.units[self.pos] - u16(b'0'))
-                    if next_val > 255 {
-                        break
-                    }
+                    if next_val > 255 { break }
                     val = next_val
                     self.pos += 1
                 } else {
@@ -689,15 +659,11 @@ Parser.ReadClassEscapeOrUnit(mut self, v_mode: bool): Error!u32 {
         }
     }
     if v_mode {
-        if IsVSyntaxChar(e) || IsClassSetPunctuator(e) {
-            return u32(e)
-        }
+        if IsVSyntaxChar(e) || IsClassSetPunctuator(e) { return u32(e) }
         fail InvalidPattern(reason: "invalid escape in v-mode character class", at: esc_pos)
     }
     if self.flags.IsUnicode() {
-        if IsSyntaxEscape(e) || e == u16(b'/') {
-            return u32(e)
-        }
+        if IsSyntaxEscape(e) || e == u16(b'/') { return u32(e) }
         fail InvalidPattern(reason: "invalid identity escape in u mode", at: esc_pos)
     }
     return u32(e)
@@ -721,17 +687,13 @@ IsSyntaxEscape(e: u16): bool {
 // ReadUnicodeEscape parses \uHHHH (with surrogate-pair coalescing under u/v) or \u{H...}.
 Parser.ReadUnicodeEscape(mut self, esc_pos: int): Error!u32 {
     if self.pos < self.units.Len() && self.units[self.pos] == u16(b'{') {
-        if !self.flags.IsUnicode() {
-            return u32(b'u')
-        }
+        if !self.flags.IsUnicode() { return u32(b'u') }
         self.pos += 1
         var val: u32 = 0
         var digits := 0
         for self.pos < self.units.Len() && self.units[self.pos] != u16(b'}') {
             d := HexDigit(self.units[self.pos])
-            if d < 0 {
-                fail InvalidPattern(reason: "invalid \\u{...} hex digit", at: self.pos)
-            }
+            if d < 0 { fail InvalidPattern(reason: "invalid \\u{...} hex digit", at: self.pos) }
             val = (val << 4) | Trunc[u32](d)
             if val > 0x10FFFF {
                 fail InvalidPattern(reason: "Unicode code point out of range", at: esc_pos)
@@ -750,32 +712,24 @@ Parser.ReadUnicodeEscape(mut self, esc_pos: int): Error!u32 {
             if self.pos + 5 < self.units.Len() && self.units[self.pos] == u16(b'\\') && self.units[self.pos + 1] == u16(b'u') && self.units[self.pos + 2] != u16(b'{') {
                 saved := self.pos
                 self.pos += 2
-                if lo := self.TryHexFixed(4) {
-                    if lo >= 0xDC00 && lo <= 0xDFFF {
-                        return 0x10000 + ((hx - 0xD800) << 10) + (lo - 0xDC00)
-                    }
+                if lo := self.TryHexFixed(4), lo >= 0xDC00 && lo <= 0xDFFF {
+                    return 0x10000 + ((hx - 0xD800) << 10) + (lo - 0xDC00)
                 }
                 self.pos = saved
             }
         }
         return hx
     }
-    if self.flags.IsUnicode() {
-        fail InvalidPattern(reason: "invalid \\u escape", at: esc_pos)
-    }
+    if self.flags.IsUnicode() { fail InvalidPattern(reason: "invalid \\u escape", at: esc_pos) }
     return u32(b'u')
 }
 
 Parser.TryHexFixed(mut self, count: int): ?u32 {
-    if self.pos + count > self.units.Len() {
-        return none
-    }
+    if self.pos + count > self.units.Len() { return none }
     var val: u32 = 0
     for i in 0..count {
         d := HexDigit(self.units[self.pos + i])
-        if d < 0 {
-            return none
-        }
+        if d < 0 { return none }
         val = (val << 4) | Trunc[u32](d)
     }
     self.pos += count
@@ -783,14 +737,8 @@ Parser.TryHexFixed(mut self, count: int): ?u32 {
 }
 
 HexDigit(u: u16): i32 {
-    if u >= u16(b'0') && u <= u16(b'9') {
-        return i32(u - u16(b'0'))
-    }
-    if u >= u16(b'a') && u <= u16(b'f') {
-        return i32(u - u16(b'a') + 10)
-    }
-    if u >= u16(b'A') && u <= u16(b'F') {
-        return i32(u - u16(b'A') + 10)
-    }
+    if u >= u16(b'0') && u <= u16(b'9') { return i32(u - u16(b'0')) }
+    if u >= u16(b'a') && u <= u16(b'f') { return i32(u - u16(b'a') + 10) }
+    if u >= u16(b'A') && u <= u16(b'F') { return i32(u - u16(b'A') + 10) }
     return -1
 }

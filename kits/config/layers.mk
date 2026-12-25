@@ -75,22 +75,22 @@ export struct Bind {
 /// Supply text from an environment variable or an option. An empty string
 /// is present. Numeric and boolean settings convert the entire string.
 export Bind.Text(name: str, value: ?str): Bind from name, value {
-    return Bind(name, value: if text := value { Input.Raw(text) } else { Input.Absent })
+    return Bind(name, value: if text := value { .Raw(text) } else { .Absent })
 }
 
 /// Supply an integer already parsed by the command line interface.
 export Bind.Int(name: str, value: ?int): Bind from name {
-    return Bind(name, value: if n := value { Input.Integer(n) } else { Input.Absent })
+    return Bind(name, value: if n := value { .Integer(n) } else { .Absent })
 }
 
 /// Supply a boolean. Use none for a switch the user did not set.
 export Bind.Bool(name: str, value: ?bool): Bind from name {
-    return Bind(name, value: if flag := value { Input.Boolean(flag) } else { Input.Absent })
+    return Bind(name, value: if flag := value { .Boolean(flag) } else { .Absent })
 }
 
 /// Supply a floating-point value.
 export Bind.Float(name: str, value: ?f64): Bind from name {
-    return Bind(name, value: if x := value { Input.Float(x) } else { Input.Absent })
+    return Bind(name, value: if x := value { .Float(x) } else { .Absent })
 }
 
 Bind.Present(&self): bool {
@@ -117,7 +117,7 @@ export Layers.Empty(): Layers {
         file: none,
         environment: &NoBindings,
         arguments: &NoBindings,
-        unknown: Unknown.Reject,
+        unknown: .Reject,
     )
 }
 
@@ -147,11 +147,11 @@ CheckBindings(names: []str, items: []Bind, source: Source, strict: bool): Invali
         if !item.Present() { continue }
         field := IndexOf(names, item.name)
         if strict && field < 0 {
-            fail Invalid(problem: Problem.UnknownKey, source, field, index: i, ..zero)
+            fail Invalid(problem: .UnknownKey, source, field, index: i, ..zero)
         }
         for j in 0..i {
             if items[j].name == item.name && items[j].Present() {
-                fail Invalid(problem: Problem.Duplicate, source, field, index: i, ..zero)
+                fail Invalid(problem: .Duplicate, source, field, index: i, ..zero)
             }
         }
     }
@@ -160,11 +160,11 @@ CheckBindings(names: []str, items: []Bind, source: Source, strict: bool): Invali
 /// Check the table and overrides before reading fields. Overrides are small
 /// application-provided lists. Validation compares O(bindings squared) keys.
 export Layers.Check(&self, names: []str): Invalid!void {
-    strict := self.unknown == Unknown.Reject
+    strict := self.unknown == .Reject
     if file := self.file {
-        if file.Kind() != toml.Kind.Table {
+        if file.Kind() != .Table {
             p := file.Position()
-            fail Invalid(problem: Problem.ExpectedTable, source: Source.File, field: -1,
+            fail Invalid(problem: .ExpectedTable, source: .File, field: -1,
                 index: -1, line: p.line, column: p.column)
         }
         if strict {
@@ -172,15 +172,15 @@ export Layers.Check(&self, names: []str): Invalid!void {
             for member in file.Children() {
                 if IndexOf(names, member.Name()) < 0 {
                     p := member.KeyPosition()
-                    fail Invalid(problem: Problem.UnknownKey, source: Source.File, field: -1,
+                    fail Invalid(problem: .UnknownKey, source: .File, field: -1,
                         index: i, line: p.line, column: p.column)
                 }
                 i += 1
             }
         }
     }
-    try CheckBindings(names, self.environment, Source.Environment, strict)
-    try CheckBindings(names, self.arguments, Source.CommandLine, strict)
+    try CheckBindings(names, self.environment, .Environment, strict)
+    try CheckBindings(names, self.arguments, .CommandLine, strict)
 }
 
 Override(items: []Bind, source: Source, key: str, field: int): ?Setting from items {
@@ -198,28 +198,28 @@ Override(items: []Bind, source: Source, key: str, field: int): ?Setting from ite
 
 /// Find the highest priority value after Check. Field is used only in errors.
 export Layers.Pick(&self, key: str, field: int): Setting from self {
-    if x := Override(self.arguments, Source.CommandLine, key, field) { return x }
-    if x := Override(self.environment, Source.Environment, key, field) { return x }
+    if x := Override(self.arguments, .CommandLine, key, field) { return x }
+    if x := Override(self.environment, .Environment, key, field) { return x }
     if file := self.file {
         var i := 0
         for member in file.Children() {
             if member.Name() == key {
                 p := member.Position()
                 return Setting(origin: Origin(
-                    source: Source.File,
+                    source: .File,
                     index: i,
                     line: p.line,
                     column: p.column,
                 ),
-                    field, input: Input.Parsed(value: member))
+                    field, input: .Parsed(value: member))
             }
             i += 1
         }
     }
     return Setting(
-        origin: Origin(source: Source.Defaults, index: -1, ..zero),
+        origin: Origin(source: .Defaults, index: -1, ..zero),
         field,
-        input: Input.Absent,
+        input: .Absent,
     )
 }
 

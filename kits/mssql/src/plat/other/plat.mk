@@ -25,9 +25,6 @@ export linear struct SspiSession {
 
 /// Named pipes are only supported on Windows.
 export DialPipe(h: &Heap, io: Io, pipe_name: str): net.Error!net.Conn from h {
-    _ = h
-    _ = io
-    _ = pipe_name
     fail net.Unsupported
 }
 
@@ -41,13 +38,6 @@ export SspiInit(
     password: str,
     use_creds: bool,
 ): SspiError!(session: SspiSession, token: []u8, done: bool) from a {
-    _ = a
-    _ = io
-    _ = spn
-    _ = domain
-    _ = user
-    _ = password
-    _ = use_creds
     fail SspiNotSupported
 }
 
@@ -59,15 +49,10 @@ export SspiSession.Step(
     spn: str,
     server_token: []u8,
 ): SspiError!(token: []u8, done: bool) from a {
-    _ = a
-    _ = io
-    _ = spn
-    _ = server_token
     fail SspiNotSupported
 }
 
 /// Releases the stub SSPI session.
 export SspiSession.Close(self, io: Io) {
-    _ = io
     SspiSession(..) := self
 }

@@ -19,10 +19,10 @@ Rejected(source: str, limits: Limits, a: &Arena): (problem: Problem, line: int, 
             }
             OutOfMemory { Assert(false) }
         }
-        return (problem: Problem.Syntax, line: 0, column: 0)
+        return (problem: .Syntax, line: 0, column: 0)
     }
     Assert(false)
-    return (problem: Problem.Syntax, line: 0, column: 0)
+    return (problem: .Syntax, line: 0, column: 0)
 }
 
 test "Config TOML nested headers and arrays follow the current element" (sys: &System) {
@@ -53,7 +53,7 @@ test "Config TOML nested headers and arrays follow the current element" (sys: &S
     Assert(site.Get("a.b").Must().Get("left").Must().Float().IsNone())
     Assert(site.Get("options").Must().Get("names").Must().Len() == 3)
     jobs := site.Get("jobs").Must()
-    Assert(jobs.Kind() == Kind.Array && jobs.Len() == 2 && jobs.Get("").IsNone())
+    Assert(jobs.Kind() == .Array && jobs.Len() == 2 && jobs.Get("").IsNone())
     var it := jobs.Children()
     first := it.Next().Must()
     second := it.Next().Must()
@@ -77,9 +77,9 @@ test "Config TOML multiline strings escapes integers and time spellings" (sys: &
     Assert(numbers.Get("f").Must().Float().Must() == 1.23)
     Assert(numbers.Get("g").Must().Float().Must().Bits() == 0xFFF0000000000000)
     dates := try Parse(a, "d=2000-02-29\nt=23:59:59.4567\nx=1999-12-31 23:59:59-08:00", lim)
-    Assert(dates.Get("d").Must().Kind() == Kind.LocalDate)
-    Assert(dates.Get("t").Must().Kind() == Kind.LocalTime)
-    Assert(dates.Get("x").Must().Kind() == Kind.OffsetDateTime)
+    Assert(dates.Get("d").Must().Kind() == .LocalDate)
+    Assert(dates.Get("t").Must().Kind() == .LocalTime)
+    Assert(dates.Get("x").Must().Kind() == .OffsetDateTime)
     Assert(dates.Get("x").Must().DateTime().Must() == "1999-12-31 23:59:59-08:00")
 }
 
@@ -87,7 +87,7 @@ test "Config TOML refuses duplicates syntax errors and ambiguous paths" (sys: &S
     a := sys.arena
     lim := Limits.Default()
     err := Rejected("a=1\r\n   \"\\u0061\"=2", lim, a)
-    Assert(err.problem == Problem.Duplicate && err.line == 2 && err.column == 4)
+    Assert(err.problem == .Duplicate && err.line == 2 && err.column == 4)
     for bad in [
         "[x]\n[x]", "a.b = 5\n[a]", "a={}\na.b=0", "a=[]\n[[a]]", "a=1\n[a.b]",
         "x={a=2,}", "x={\na=2}", "x=[1 2]", "x=01", "x=-0xFF", "x=1__2",
@@ -106,15 +106,15 @@ test "Config TOML enforces input node and depth limits inclusively" (sys: &Syste
     var lim := Limits(bytes: input.Len(), nodes: 4, depth: 3)
     Assert((try Parse(a, input, lim)).Len() == 1)
     lim.bytes -= 1
-    Assert(Rejected(input, lim, a).problem == Problem.TooLarge)
+    Assert(Rejected(input, lim, a).problem == .TooLarge)
     lim.bytes += 1
     lim.nodes = 3
-    Assert(Rejected(input, lim, a).problem == Problem.TooMany)
+    Assert(Rejected(input, lim, a).problem == .TooMany)
     lim.nodes = 4
     lim.depth = 2
-    Assert(Rejected(input, lim, a).problem == Problem.TooDeep)
+    Assert(Rejected(input, lim, a).problem == .TooDeep)
     lim.depth = 65
-    Assert(Rejected(input, lim, a).problem == Problem.BadLimits)
+    Assert(Rejected(input, lim, a).problem == .BadLimits)
     lim = Limits.Default()
     lim.depth = 64
     var nested := Text.New(a)
@@ -128,7 +128,7 @@ test "Config TOML enforces input node and depth limits inclusively" (sys: &Syste
 test "Config TOML backing allocation refusal and retry" (sys: &System) {
     var t := Text.New(sys.arena)
     for i in 0..100 {
-        try t.Push(try sys.arena.Fmt("key{n}.items=['entry', 2, true]\n", (n: i)))
+        try t.Push(try sys.arena.Fmt("key{i}.items=['entry', 2, true]\n"))
     }
     input := t.Done()
     for persistent in [false, true] {
@@ -159,8 +159,7 @@ test "Config TOML backing allocation refusal and retry" (sys: &System) {
             Assert(old.Get("name").Must().String().Must() == "saved")
         })
         Assert(result.points > 1)
-        try sys.Print("TOML points={n} persistent={persistent} peak={peak}\n",
-            (n: result.points, persistent, peak: result.peak))
+        try sys.Print("TOML points={result.points} persistent={persistent} peak={result.peak}\n")
     }
 }
 
@@ -169,7 +168,7 @@ CheckTree(v: Value, depth: int): int {
     var n := 0
     var count := 0
     for child in v.Children() {
-        if v.Kind() == Kind.Table {
+        if v.Kind() == .Table {
             Assert(v.Get(child.Name()).Must().Position().offset == child.Position().offset)
         }
         n += CheckTree(child, depth + 1)
@@ -196,7 +195,7 @@ DocumentHistory(sys: &System, data: []u8) {
     Assert(CheckTree(doc, 0) <= limits.nodes + 1)
     // A final comment on a fresh line cannot change the root.
     if data.Len() + 3 <= limits.bytes {
-        extra := sys.arena.Fmt("{source}\n#\n", (source)).Must()
+        extra := sys.arena.Fmt("{source}\n#\n").Must()
         more := Parse(sys.arena, extra, limits).Must()
         Assert(CheckTree(more, 0) == CheckTree(doc, 0))
     }

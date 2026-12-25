@@ -84,9 +84,7 @@ export LandlockRuleset.AllowNetPort(mut self, port: u64, access_net: u64): Error
 
 /// ClampFsAccessForAbi masks filesystem access bits down to what Landlock abi supports.
 export ClampFsAccessForAbi(mask: u64, abi: int): u64 {
-    if abi <= 0 {
-        return 0
-    }
+    if abi <= 0 { return 0 }
     var sup: u64 = (u64(1) << 13) - 1 // ABI v1: bits 0..12
     if abi >= 2 {
         sup |= LandlockFsRefer
@@ -102,9 +100,7 @@ export ClampFsAccessForAbi(mask: u64, abi: int): u64 {
 
 /// ClampNetAccessForAbi masks network access bits down to what Landlock abi supports (ABI v4+).
 export ClampNetAccessForAbi(mask: u64, abi: int): u64 {
-    if abi < 4 {
-        return 0
-    }
+    if abi < 4 { return 0 }
     return mask & (LandlockNetBindTcp | LandlockNetConnectTcp)
 }
 
@@ -156,13 +152,9 @@ export SerializeNetPortAttr(a: &Arena, port: u64, access_net: u64): OutOfMemory!
 
 /// LandlockAbi returns the running Linux kernel's Landlock ABI version (or UnsupportedTarget).
 export LandlockAbi(): Error!int {
-    if Target.os != Os.Linux {
-        fail UnsupportedTarget
-    }
+    if Target.os != .Linux { fail UnsupportedTarget }
     v := plat.LinuxLandlockAbiVersion()
-    if v < 0 {
-        fail OsFailed(code: -v, op: "landlock_create_ruleset(VERSION)")
-    }
+    if v < 0 { fail OsFailed(code: -v, op: "landlock_create_ruleset(VERSION)") }
     return Cast[int](v)
 }
 
@@ -176,9 +168,7 @@ export ParseStatThreads(stat: []u8): int {
             close = i
         }
     }
-    if close < 0 {
-        return -1
-    }
+    if close < 0 { return -1 }
     // Field 3 (state) is the first field after ") ", so field 20 is the 18th.
     var field := 0
     var i := close + 1
@@ -186,24 +176,18 @@ export ParseStatThreads(stat: []u8): int {
         for i < stat.Len() && stat[i] == 0x20 {
             i += 1
         }
-        if i >= stat.Len() || stat[i] == 0x0A {
-            return -1
-        }
+        if i >= stat.Len() || stat[i] == 0x0A { return -1 }
         field += 1
         start := i
         for i < stat.Len() && stat[i] != 0x20 && stat[i] != 0x0A {
             i += 1
         }
         if field == 18 {
-            if i - start > 9 {
-                return -1
-            }
+            if i - start > 9 { return -1 }
             var n := 0
             for j in start..i {
                 d := stat[j]
-                if d < 0x30 || d > 0x39 {
-                    return -1
-                }
+                if d < 0x30 || d > 0x39 { return -1 }
                 n = n * 10 + Cast[int](d - 0x30)
             }
             return n
@@ -214,18 +198,12 @@ export ParseStatThreads(stat: []u8): int {
 
 /// ProcessThreadCount returns how many threads the calling process runs on Linux.
 export ProcessThreadCount(): Error!int {
-    if Target.os != Os.Linux {
-        fail UnsupportedTarget
-    }
+    if Target.os != .Linux { fail UnsupportedTarget }
     var buf: [1024]u8 = [0; 1024]
     n := plat.LinuxReadProcSelfStat(mut buf)
-    if n < 0 {
-        fail OsFailed(code: -n, op: "read /proc/self/stat")
-    }
+    if n < 0 { fail OsFailed(code: -n, op: "read /proc/self/stat") }
     threads := ParseStatThreads(buf[0..Cast[int](n)])
-    if threads < 1 {
-        fail OsFailed(code: 0, op: "parse /proc/self/stat num_threads")
-    }
+    if threads < 1 { fail OsFailed(code: 0, op: "parse /proc/self/stat num_threads") }
     return threads
 }
 
@@ -249,7 +227,7 @@ export ApplyLandlockExact(a: &Arena, ruleset: &LandlockRuleset): Error!void {
 }
 
 ApplyProjected(a: &Arena, ruleset: &LandlockRuleset, exact: bool): Error!void {
-    try Current.Require(Facility.Landlock)
+    try Current.Require(.Landlock)
     if try ProcessThreadCount() != 1 {
         fail InvalidRule(reason: "landlock restricts only the calling thread: the process must run one thread")
     }
@@ -261,44 +239,30 @@ ApplyProjected(a: &Arena, ruleset: &LandlockRuleset, exact: bool): Error!void {
     attr := try SerializeRulesetAttr(a, eff_fs, eff_net, abi)
 
     rfd_i64 := plat.LinuxLandlockCreateRuleset(attr)
-    if rfd_i64 < 0 {
-        fail OsFailed(code: -rfd_i64, op: "landlock_create_ruleset")
-    }
+    if rfd_i64 < 0 { fail OsFailed(code: -rfd_i64, op: "landlock_create_ruleset") }
     rfd := Trunc[i32](rfd_i64)
     defer { _ = plat.LinuxCloseFd(rfd) }
 
     for i in 0..ruleset.path_rules.Len() {
         pr := ruleset.path_rules[i]
         acc := pr.access_fs & eff_fs
-        if acc == 0 {
-            continue
-        }
+        if acc == 0 { continue }
         rc := plat.LinuxLandlockAddPathRule(a, rfd, pr.path, acc)
-        if rc < 0 {
-            fail OsFailed(code: -rc, op: "landlock_add_rule(PATH_BENEATH)")
-        }
+        if rc < 0 { fail OsFailed(code: -rc, op: "landlock_add_rule(PATH_BENEATH)") }
     }
     if abi >= 4 && eff_net != 0 {
         for i in 0..ruleset.net_rules.Len() {
             nr := ruleset.net_rules[i]
             acc := nr.access_net & eff_net
-            if acc == 0 {
-                continue
-            }
+            if acc == 0 { continue }
             rc := plat.LinuxLandlockAddNetRule(rfd, acc, nr.port)
-            if rc < 0 {
-                fail OsFailed(code: -rc, op: "landlock_add_rule(NET_PORT)")
-            }
+            if rc < 0 { fail OsFailed(code: -rc, op: "landlock_add_rule(NET_PORT)") }
         }
     }
     nnp := plat.LinuxSetNoNewPrivs()
-    if nnp < 0 {
-        fail OsFailed(code: -nnp, op: "prctl(PR_SET_NO_NEW_PRIVS)")
-    }
+    if nnp < 0 { fail OsFailed(code: -nnp, op: "prctl(PR_SET_NO_NEW_PRIVS)") }
     res := plat.LinuxLandlockRestrictSelf(rfd)
-    if res < 0 {
-        fail OsFailed(code: -res, op: "landlock_restrict_self")
-    }
+    if res < 0 { fail OsFailed(code: -res, op: "landlock_restrict_self") }
 }
 
 WriteU64LE(buf: mut []u8, off: int, v: u64) {

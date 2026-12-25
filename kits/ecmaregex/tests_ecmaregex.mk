@@ -230,10 +230,7 @@ test "backtracking step budget prevents catastrophic ReDoS hang" (sys: &System) 
     // 26 'a's followed by 'X' causes exponential backtracking -> aborted cleanly by budget.
     var hit_budget := false
     _ = re.ExecWithBudget(a, "aaaaaaaaaaaaaaaaaaaaaaaaaaX", 0, 5000) else err {
-        match err {
-            StepBudgetExceeded { hit_budget = true }
-            _ {}
-        }
+        if err is StepBudgetExceeded { hit_budget = true }
     }
     Assert(hit_budget)
 

@@ -39,12 +39,8 @@ HebrewDelay2(y: i64): i64 {
     last := HebrewDelay1(y - 1)
     present := HebrewDelay1(y)
     next := HebrewDelay1(y + 1)
-    if next - present == 356 {
-        return 2
-    }
-    if present - last == 382 {
-        return 1
-    }
+    if next - present == 356 { return 2 }
+    if present - last == 382 { return 1 }
     return 0
 }
 
@@ -100,9 +96,7 @@ FromEpochHebrew(epoch_days: i64): CalendarDate {
     var dim: u8 = 30
     for ord <= miy {
         dim = HebrewMonthLen(y, ord, diy, leap)
-        if rem < int(dim) {
-            break
-        }
+        if rem < int(dim) { break }
         rem -= int(dim)
         ord += 1
     }
@@ -126,7 +120,7 @@ FromEpochHebrew(epoch_days: i64): CalendarDate {
         cldr_m = ord
     }
     return CalendarDate(
-        cal: CalendarId.Hebrew,
+        cal: .Hebrew,
         year: y,
         era: "am",
         era_year: EraYear(y),
@@ -261,9 +255,7 @@ UmalquraYearDays(idx: int): i64 {
 }
 
 FromEpochIslamicUmalqura(cal: CalendarId, epoch_days: i64): CalendarDate {
-    if epoch_days < UmalquraEpoch1300 {
-        return FromEpochIslamicTabular(cal, epoch_days, 227015)
-    }
+    if epoch_days < UmalquraEpoch1300 { return FromEpochIslamicTabular(cal, epoch_days, 227015) }
     var cur := UmalquraEpoch1300
     for idx in 0..201 {
         ydays := UmalquraYearDays(idx)
@@ -275,9 +267,7 @@ FromEpochIslamicUmalqura(cal: CalendarId, epoch_days: i64): CalendarDate {
             var dim: u8 = 29
             for m <= 12 {
                 dim = if (mask & (u16(1) << u16(m - 1))) != 0 { 30 } else { 29 }
-                if rem < int(dim) {
-                    break
-                }
+                if rem < int(dim) { break }
                 rem -= int(dim)
                 m += 1
             }
@@ -306,9 +296,7 @@ FromEpochIslamicUmalqura(cal: CalendarId, epoch_days: i64): CalendarDate {
 }
 
 ToEpochIslamicUmalqura(y: i32, m: u8, d: u8): i64 {
-    if y < UmalquraMinYear || y > UmalquraMaxYear {
-        return ToEpochIslamicTabular(y, m, d, 227015)
-    }
+    if y < UmalquraMinYear || y > UmalquraMaxYear { return ToEpochIslamicTabular(y, m, d, 227015) }
     var cur := UmalquraEpoch1300
     target_idx := int(y - UmalquraMinYear)
     for idx in 0..target_idx {
@@ -498,7 +486,7 @@ ComputeEastAsianYear(gy: i32, is_korea: bool): EastAsianYearLayout {
             lay.month_leaps[idx] = false
         }
     }
-    lay.month_starts[int(lay.month_count)] = lay.next_year_day
+    lay.month_starts[lay.month_count] = lay.next_year_day
     return lay
 }
 
@@ -556,9 +544,7 @@ ToEpochEastAsian(year: i32, ord: u8, day: u8, is_korea: bool): i64 {
 EastAsianMonthFromCode(year: i32, num: u8, leap: bool, is_korea: bool): ?u8 {
     lay := ComputeEastAsianYear(year, is_korea)
     for i in 0..int(lay.month_count) {
-        if lay.month_nums[i] == num && lay.month_leaps[i] == leap {
-            return some(Trunc[u8](i + 1))
-        }
+        if lay.month_nums[i] == num && lay.month_leaps[i] == leap { return some(Trunc[u8](i + 1)) }
     }
     return none
 }

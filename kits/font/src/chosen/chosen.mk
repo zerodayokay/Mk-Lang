@@ -19,9 +19,7 @@ const MaxFile: u32 = 1 << 30
 /// The font that the person's system draws its messages with: a font file and
 /// the number of the face in it. none when the system does not say.
 export Chosen(a: &Arena): OutOfMemory!?(data: []u8, index: int) from a {
-    if Target.os != Os.Windows {
-        return none
-    }
+    if Target.os != .Windows { return none }
     var m := Zero[windows.Nonclientmetricsw]()
     size := Cast[u32](SizeOf[windows.Nonclientmetricsw]())
     m.cb_size = size
@@ -65,9 +63,7 @@ Copy(a: &Arena, dc: windows.Hdc): OutOfMemory!?(data: []u8, index: int) from a {
         size := if several { whole } else { one }
         data := try a.Slice[u8](Cast[int](size))
         to := raw.PtrCast[u8, void](raw.DataMut(mut data[..]))
-        if windows.GetFontData(dc, table, 0, to, size) != size {
-            return none
-        }
+        if windows.GetFontData(dc, table, 0, to, size) != size { return none }
         return some((data: data[..], index: if several { Index(data[..], whole - one) } else { 0 }))
     }
 }
@@ -78,9 +74,7 @@ Index(data: []u8, at: u32): int {
     count := binary.Big.U32(data, 8) else return 0
     for i in 0..int(count) {
         start := binary.Big.U32(data, 12 + 4 * i) else break
-        if start == at {
-            return i
-        }
+        if start == at { return i }
     }
     return 0
 }

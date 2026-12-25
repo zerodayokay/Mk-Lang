@@ -17,7 +17,9 @@ Device(s: str): bool {
     }
     if end < 4 { return false }
     if !ascii.EqualFold(stem[..3], "com".AsBytes()) &&
-        !ascii.EqualFold(stem[..3], "lpt".AsBytes()) { return false }
+        !ascii.EqualFold(stem[..3], "lpt".AsBytes()) {
+        return false
+    }
     if end == 4 { return ascii.IsDigit(stem[3]) }
     return end == 5 && stem[3] == 0xc2 && (stem[4] == 0xb9 || stem[4] == 0xb2 || stem[4] == 0xb3)
 }
@@ -26,20 +28,24 @@ Device(s: str): bool {
 /// Reject empty, dot, parent, drive, device and ambiguous components.
 /// This scans the path once with constant scratch and no filesystem access.
 export CheckPath(name: str, limits: Limits): Invalid!void {
-    if name.Len() > limits.name || name.Len() > 4096 { fail Invalid(problem: Problem.Limits) }
+    if name.Len() > limits.name || name.Len() > 4096 { fail Invalid(problem: .Limits) }
     var depth := 0
     var start := 0
     for i in 0..name.Len() + 1 {
         if i < name.Len() {
             c := name.Byte(i)
             if c < 32 || c == 127 || c == b'\\' || c == b':' || c == b'<' || c == b'>' ||
-                c == b'"' || c == b'|' || c == b'*' || c == b'?' { fail Invalid(problem: Problem.Path) }
+                c == b'"' || c == b'|' || c == b'*' || c == b'?' {
+                fail Invalid(problem: .Path)
+            }
             if c != b'/' { continue }
         }
         depth += 1
-        if depth > limits.depth || depth > 128 { fail Invalid(problem: Problem.Limits) }
+        if depth > limits.depth || depth > 128 { fail Invalid(problem: .Limits) }
         if start == i || i - start > 255 || name.Byte(i - 1) == b'.' || name.Byte(i - 1) == b' ' ||
-            Device(name[start..i]) { fail Invalid(problem: Problem.Path) }
+            Device(name[start..i]) {
+            fail Invalid(problem: .Path)
+        }
         start = i + 1
     }
 }
@@ -106,9 +112,9 @@ Index.ClaimPath(mut self, parent: int, start: int, end: int, part: bool, dir: bo
         other := self.names.Items()[c.start..c.end]
         if parent == c.parent && ascii.EqualFold(other, component) {
             for i, x in component {
-                if x != other[i] { fail Invalid(problem: Problem.Conflict) }
+                if x != other[i] { fail Invalid(problem: .Conflict) }
             }
-            if !c.dir || (!part && (!c.implicit || !dir)) { fail Invalid(problem: Problem.Conflict) }
+            if !c.dir || (!part && (!c.implicit || !dir)) { fail Invalid(problem: .Conflict) }
             if !part { self.claims.ItemsMut()[id - 1].implicit = false }
             return id
         }
@@ -127,9 +133,9 @@ Index.ClaimPath(mut self, parent: int, start: int, end: int, part: bool, dir: bo
 Index.Register(mut self, entry: Entry): Error!void {
     name := entry.name
     try self.budget.Accept(name, self.entries.Len(), entry.size)
-    if entry.kind == Kind.Directory {
-        n := entry.size else fail Invalid(problem: Problem.Size)
-        if n != 0 { fail Invalid(problem: Problem.Size) }
+    if entry.kind == .Directory {
+        n := entry.size else fail Invalid(problem: .Size)
+        if n != 0 { fail Invalid(problem: .Size) }
     }
     before := self.claims.Len()
     pos := self.names.Len()
@@ -144,7 +150,7 @@ Index.Register(mut self, entry: Entry): Error!void {
             start,
             pos + i,
             part,
-            part || entry.kind == Kind.Directory,
+            part || entry.kind == .Directory,
         )
         start = pos + i + 1
     }

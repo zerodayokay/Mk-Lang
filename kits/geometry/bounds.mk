@@ -28,12 +28,8 @@ export nosuspend noalloc Bounds.Include(self, p: Vec3): Bounds {
 /// NaN end stays in the result, which IsEmpty then reports. O(1), no
 /// allocation.
 export nosuspend noalloc Bounds.Union(self, o: Bounds): Bounds {
-    if self.IsReversed() {
-        return o
-    }
-    if o.IsReversed() {
-        return self
-    }
+    if self.IsReversed() { return o }
+    if o.IsReversed() { return self }
     return Bounds(
         lo: V3(Least(self.lo.x, o.lo.x), Least(self.lo.y, o.lo.y), Least(self.lo.z, o.lo.z)),
         hi: V3(Most(self.hi.x, o.hi.x), Most(self.hi.y, o.hi.y), Most(self.hi.z, o.hi.z)),
@@ -49,9 +45,7 @@ export nosuspend noalloc Bounds.IsEmpty(self): bool {
 /// The midpoint, inside the box. Returns none for an empty box or a
 /// non-finite end. O(1), no allocation.
 export nosuspend noalloc Bounds.Center(self): ?Vec3 {
-    if !self.IsSolid() {
-        return none
-    }
+    if !self.IsSolid() { return none }
     return some(V3(
         Middle(self.lo.x, self.hi.x),
         Middle(self.lo.y, self.hi.y),
@@ -70,9 +64,7 @@ export nosuspend noalloc Bounds.Extent(self): ?Vec3 {
 /// included, unless a sum overflows on the way. An empty box stays empty. NaN
 /// persists, and an infinite end can give NaN. O(1), no allocation.
 export nosuspend noalloc Affine.Bounds(&self, b: Bounds): Bounds {
-    if b.IsReversed() {
-        return Bounds.Empty()
-    }
+    if b.IsReversed() { return Bounds.Empty() }
     // A negative coefficient takes its least product from the upper end.
     // Rounded sums keep the order of their terms, so no corner lies outside.
     x := self.Row(0)

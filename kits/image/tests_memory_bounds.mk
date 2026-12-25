@@ -84,11 +84,13 @@ MbSimple(bits: mut List[u8], sym: int): OutOfMemory!void {
 // MbGroup writes one prefix-code group whose every pixel is the literal
 // (green, red, blue, alpha), each tree a single symbol.
 MbGroup(bits: mut List[u8], green: int, red: int, blue: int, alpha: int): OutOfMemory!void {
-    try MbSimple(bits, green)
-    try MbSimple(bits, red)
-    try MbSimple(bits, blue)
-    try MbSimple(bits, alpha)
-    try MbSimple(bits, 0)
+    try {
+        MbSimple(bits, green)
+        MbSimple(bits, red)
+        MbSimple(bits, blue)
+        MbSimple(bits, alpha)
+        MbSimple(bits, 0)
+    }
 }
 
 // MbVp8l builds a w by h VP8L stream with no transform and no colour cache
@@ -100,17 +102,21 @@ MbGroup(bits: mut List[u8], green: int, red: int, blue: int, alpha: int): OutOfM
 MbVp8l(a: &Arena, w: int, h: int, header: bool, groups: int, green: int): OutOfMemory![]u8 from a {
     var bits := List[u8].New(a)
     if header {
-        try MbPut(mut bits, w - 1, 14)
-        try MbPut(mut bits, h - 1, 14)
-        try MbPut(mut bits, 0, 1)
-        try MbPut(mut bits, 0, 3)
+        try {
+            MbPut(mut bits, w - 1, 14)
+            MbPut(mut bits, h - 1, 14)
+            MbPut(mut bits, 0, 1)
+            MbPut(mut bits, 0, 3)
+        }
     }
     try MbPut(mut bits, 0, 1) // no transform
     try MbPut(mut bits, 0, 1) // no colour cache
     if groups > 0 {
-        try MbPut(mut bits, 1, 1)
-        try MbPut(mut bits, 0, 3)
-        try MbPut(mut bits, 0, 1) // meta image: no colour cache
+        try {
+            MbPut(mut bits, 1, 1)
+            MbPut(mut bits, 0, 3)
+            MbPut(mut bits, 0, 1) // meta image: no colour cache
+        }
         gid := groups - 1
         try MbGroup(mut bits, gid & 0xFF, gid >> 8, 0, 0)
         for _ in 0..groups {
@@ -122,18 +128,18 @@ MbVp8l(a: &Arena, w: int, h: int, header: bool, groups: int, green: int): OutOfM
     }
     sig: [1]u8 = [0x2F]
     empty: [1]u8 = [0x01]
-    if header {
-        return try MbPack(a, &sig, bits.Done()[..])
-    }
+    if header { return try MbPack(a, &sig, bits.Done()[..]) }
     // An ALPH payload: flags byte 0x01 (VP8L compression, no filter).
     return try MbPack(a, &empty, bits.Done()[..])
 }
 
 MbLe32(b: mut List[u8], v: int): OutOfMemory!void {
-    try b.Push(Trunc[u8](v & 0xFF))
-    try b.Push(Trunc[u8]((v >> 8) & 0xFF))
-    try b.Push(Trunc[u8]((v >> 16) & 0xFF))
-    try b.Push(Trunc[u8]((v >> 24) & 0xFF))
+    try {
+        b.Push(Trunc[u8](v & 0xFF))
+        b.Push(Trunc[u8]((v >> 8) & 0xFF))
+        b.Push(Trunc[u8]((v >> 16) & 0xFF))
+        b.Push(Trunc[u8]((v >> 24) & 0xFF))
+    }
 }
 
 // MbWebpAlph wraps the 16 by 16 VP8 lossy vector with a VP8X header and an
@@ -143,13 +149,15 @@ MbWebpAlph(a: &Arena, alph: []u8): OutOfMemory![]u8 from a {
     riff: [4]u8 = [0x52, 0x49, 0x46, 0x46]
     webp: [4]u8 = [0x57, 0x45, 0x42, 0x50]
     alph_tag: [4]u8 = [0x41, 0x4C, 0x50, 0x48]
-    try b.Extend(&riff)
-    try MbLe32(mut b, 0)
-    try b.Extend(&webp)
-    try b.Extend(VecWebpAlph[12..30])
-    try b.Extend(&alph_tag)
-    try MbLe32(mut b, alph.Len())
-    try b.Extend(alph)
+    try {
+        b.Extend(&riff)
+        MbLe32(mut b, 0)
+        b.Extend(&webp)
+        b.Extend(VecWebpAlph[12..30])
+        b.Extend(&alph_tag)
+        MbLe32(mut b, alph.Len())
+        b.Extend(alph)
+    }
     if (alph.Len() & 1) != 0 {
         try b.Push(0)
     }
@@ -168,7 +176,7 @@ MbPng(a: &Arena, w: int, h: int): image.Error![]u8 from a {
     px := try a.Slice[u8](w * h)
     return try image.EncodePng(
         a,
-        image.Image(width: w, height: h, pixels: image.Pixels.Gray8, data: px[..]),
+        image.Image(width: w, height: h, pixels: .Gray8, data: px[..]),
     )
 }
 
@@ -374,16 +382,18 @@ test "VP8L prefix codes must satisfy the Kraft equality" (sys: &System) {
 // lengths lens (each 1 or 2).
 MbNormalCode(a: &Arena, lens: []int): OutOfMemory![]u8 from a {
     var bits := List[u8].New(a)
-    try MbPut(mut bits, 0, 1) // normal code
-    try MbPut(mut bits, 1, 4) // five code-length codes: 17, 18, 0, 1, 2
-    try MbPut(mut bits, 0, 3)
-    try MbPut(mut bits, 0, 3)
-    try MbPut(mut bits, 0, 3)
-    try MbPut(mut bits, 1, 3)
-    try MbPut(mut bits, 1, 3)
-    try MbPut(mut bits, 1, 1) // max_symbol present
-    try MbPut(mut bits, 1, 3) // nb = 4
-    try MbPut(mut bits, lens.Len() - 2, 4)
+    try {
+        MbPut(mut bits, 0, 1) // normal code
+        MbPut(mut bits, 1, 4) // five code-length codes: 17, 18, 0, 1, 2
+        MbPut(mut bits, 0, 3)
+        MbPut(mut bits, 0, 3)
+        MbPut(mut bits, 0, 3)
+        MbPut(mut bits, 1, 3)
+        MbPut(mut bits, 1, 3)
+        MbPut(mut bits, 1, 1) // max_symbol present
+        MbPut(mut bits, 1, 3) // nb = 4
+        MbPut(mut bits, lens.Len() - 2, 4)
+    }
     for l in lens {
         try MbPut(mut bits, l - 1, 1)
     }
@@ -425,7 +435,7 @@ test "ALPH VP8L alpha decodes under any max_bytes without overflow" (sys: &Syste
     budgets: [4]int = [0, 16 * 16 * 4, 268435456, max_int]
     for m in budgets {
         img := DecodeWebp(sys.arena, file, MbLimits(m)).Must()
-        Assert(img.width == 16 && img.height == 16 && img.pixels == image.Pixels.Rgba8)
+        Assert(img.width == 16 && img.height == 16 && img.pixels == .Rgba8)
         Assert(img.data[3] == 77 && img.data[(16 * 16 - 1) * 4 + 3] == 77)
     }
     Assert(DecodeWebp(sys.arena, file, DefaultLimits).Must().data[3] == 77)
@@ -465,6 +475,6 @@ test "PNG through Decode honours the caller's limits before allocating" (sys: &S
     huge := Limits(max_width: max_int, max_height: max_int, max_bytes: max_int, ..zero)
     for lim in [unlimited, huge, DefaultLimits, MbLimits(16 * 8 * 4)] {
         img := Decode(&ar, small, lim).Must()
-        Assert(img.width == 16 && img.height == 8 && img.pixels == image.Pixels.Gray8)
+        Assert(img.width == 16 && img.height == 8 && img.pixels == .Gray8)
     }
 }

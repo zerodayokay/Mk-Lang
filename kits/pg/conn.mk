@@ -54,7 +54,7 @@ StmtNameBuf.From(s: str): StmtNameBuf {
 }
 
 StmtNameBuf.Str(&self): str from self {
-    return str.From(self.buf[0..int(self.len)]) else { "" }
+    return str.From(self.buf[0..self.len]) else { "" }
 }
 
 // PipeOp tracks one queued Extended Query command inside Conn.Pipeline.
@@ -212,9 +212,7 @@ export Conn.IsTainted(&self): bool {
 export Conn.ServerParam(&self, name: str): ?str from self {
     items := self.server_params.Items()
     for i in 0..items.Len() {
-        if items[i].key.Str() == name {
-            return some(items[i].value.Str())
-        }
+        if items[i].key.Str() == name { return some(items[i].value.Str()) }
     }
     return none
 }
@@ -242,9 +240,7 @@ Conn.NextMsg(mut self, io: Io): Error!(tag: u8, body: []u8) from self {
             self.tainted = true
             fail e
         }
-        if tag == b'N' {
-            continue
-        }
+        if tag == b'N' { continue }
         if tag == b'S' {
             var pos := 0
             k := ReadCStr(body, mut pos) else e {
@@ -307,9 +303,7 @@ Conn.DrainUntilReady(mut self, io: Io): Error!void {
     for {
         (tag, body) := try self.NextMsg(io)
         if tag == b'Z' {
-            if body.Len() != 1 {
-                fail Protocol(detail: "invalid ReadyForQuery length")
-            }
+            if body.Len() != 1 { fail Protocol(detail: "invalid ReadyForQuery length") }
             status := body[0]
             self.tx_status = status
             self.tainted = false
@@ -320,9 +314,7 @@ Conn.DrainUntilReady(mut self, io: Io): Error!void {
 
 // ParseRowDesc decodes a RowDescription ('T') body into a slice of ColDesc in a.
 ParseRowDesc(a: &Arena, body: []u8, max_cols: int): Error![]ColDesc from a {
-    if body.Len() < 2 {
-        fail Protocol(detail: "truncated RowDescription")
-    }
+    if body.Len() < 2 { fail Protocol(detail: "truncated RowDescription") }
     ncols := int(GetBeI16(body, 0))
     if ncols < 0 || ncols > max_cols {
         fail Protocol(detail: "RowDescription column count exceeds max_columns")
@@ -331,9 +323,7 @@ ParseRowDesc(a: &Arena, body: []u8, max_cols: int): Error![]ColDesc from a {
     var pos := 2
     for _ in 0..ncols {
         name := try ReadCStr(body, mut pos)
-        if pos + 18 > body.Len() {
-            fail Protocol(detail: "truncated RowDescription field")
-        }
+        if pos + 18 > body.Len() { fail Protocol(detail: "truncated RowDescription field") }
         table_oid := GetBe32(body, pos)
         attr_num := GetBeI16(body, pos + 4)
         type_oid := GetBe32(body, pos + 6)
@@ -358,9 +348,7 @@ ParseRowDesc(a: &Arena, body: []u8, max_cols: int): Error![]ColDesc from a {
 // Rows beyond the first still have to be well formed.
 ReadField(cur: mut binary.Cursor): Error!?[]u8 from cur.data {
     size := cur.I32() else fail Protocol(detail: "truncated DataRow cell length")
-    if size == -1 {
-        return none
-    }
+    if size == -1 { return none }
     field := cur.Take(int(size)) else fail Protocol(detail: "invalid DataRow cell length")
     return some(field)
 }
@@ -378,9 +366,7 @@ SkipDataRow(body: []u8, n: int, max_cols: int): Error!void {
     for _ in 0..n {
         _ = try ReadField(mut cur)
     }
-    if cur.Remaining() != 0 {
-        fail Protocol(detail: "trailing DataRow bytes")
-    }
+    if cur.Remaining() != 0 { fail Protocol(detail: "trailing DataRow bytes") }
 }
 
 // AppendDataRow copies body once into a and appends ncols ?[]u8 cell views to cells.
@@ -398,16 +384,12 @@ AppendDataRow(
     for _ in 0..expected_cols {
         try cells.Push(try ReadField(mut cur))
     }
-    if cur.Remaining() != 0 {
-        fail Protocol(detail: "trailing DataRow bytes")
-    }
+    if cur.Remaining() != 0 { fail Protocol(detail: "trailing DataRow bytes") }
 }
 
 /// Checks connection health with a minimal protocol Sync round-trip.
 export Conn.Ping(mut self, io: Io): Error!void {
-    if self.tainted {
-        fail Closed
-    }
+    if self.tainted { fail Closed }
     alloc := self.heap.Alloc()
     self.wire.ClearTx()
     onerr self.wire.ClearTx()
@@ -422,15 +404,11 @@ export Conn.Ping(mut self, io: Io): Error!void {
                 saved_err = some(ParseServerError(body))
             }
         } else if tag == b'Z' {
-            if body.Len() != 1 {
-                fail Protocol(detail: "invalid ReadyForQuery length")
-            }
+            if body.Len() != 1 { fail Protocol(detail: "invalid ReadyForQuery length") }
             status := body[0]
             self.tx_status = status
             self.tainted = false
-            if e := saved_err {
-                fail e
-            }
+            if e := saved_err { fail e }
             return
         }
     }
@@ -439,9 +417,7 @@ export Conn.Ping(mut self, io: Io): Error!void {
 /// Executes a Simple Query ('Q') and returns its final CommandComplete ExecTag.
 /// Suitable for DDL, multi-statement scripts, and parameter-free commands.
 export Conn.ExecSimple(mut self, a: &Arena, io: Io, sql: str): Error!ExecTag from a {
-    if self.tainted {
-        fail Closed
-    }
+    if self.tainted { fail Closed }
     alloc := self.heap.Alloc()
     self.wire.ClearTx()
     onerr self.wire.ClearTx()
@@ -461,15 +437,11 @@ export Conn.ExecSimple(mut self, a: &Arena, io: Io, sql: str): Error!ExecTag fro
                 saved_err = some(ParseServerError(body))
             }
         } else if mtag == b'Z' {
-            if body.Len() != 1 {
-                fail Protocol(detail: "invalid ReadyForQuery length")
-            }
+            if body.Len() != 1 { fail Protocol(detail: "invalid ReadyForQuery length") }
             status := body[0]
             self.tx_status = status
             self.tainted = false
-            if e := saved_err {
-                fail e
-            }
+            if e := saved_err { fail e }
             return tag
         }
     }
@@ -485,9 +457,7 @@ Conn.StartExtended(
     params: []Param,
     want_rows: bool,
 ): Error![]ColDesc from a {
-    if self.tainted {
-        fail Closed
-    }
+    if self.tainted { fail Closed }
     alloc := self.heap.Alloc()
     var scratch := try a.Sub()
     defer scratch.Free()
@@ -522,9 +492,11 @@ Conn.StartExtended(
                 try cols_list.Push(try ecols[i].ToArena(a, fmt_code))
             }
         }
-        try self.wire.WriteBind(alloc, "", stmt_name, params, entry.result_formats.Items())
-        try self.wire.WriteExecute(alloc, "", 0)
-        try self.wire.WriteSync(alloc)
+        try {
+            self.wire.WriteBind(alloc, "", stmt_name, params, entry.result_formats.Items())
+            self.wire.WriteExecute(alloc, "", 0)
+            self.wire.WriteSync(alloc)
+        }
     } else {
         if self.limits.max_prepared > 0 {
             if victim := self.stmt_cache.PeekLruVictimName() {
@@ -536,9 +508,11 @@ Conn.StartExtended(
         try self.wire.WriteParse(alloc, stmt_name, sql, param_oids[..])
         try self.wire.WriteDescribe(alloc, b'S', stmt_name)
         var text_fmt: [1]i16 = [0]
-        try self.wire.WriteBind(alloc, "", stmt_name, params, &text_fmt)
-        try self.wire.WriteExecute(alloc, "", 0)
-        try self.wire.WriteSync(alloc)
+        try {
+            self.wire.WriteBind(alloc, "", stmt_name, params, &text_fmt)
+            self.wire.WriteExecute(alloc, "", 0)
+            self.wire.WriteSync(alloc)
+        }
     }
 
     self.tainted = true
@@ -556,9 +530,7 @@ Conn.StartExtended(
         if tag == b'1' {
             parse_ok = true
         } else if tag == b'2' {
-            if !parse_ok || body.Len() != 0 {
-                fail Protocol(detail: "invalid BindComplete")
-            }
+            if !parse_ok || body.Len() != 0 { fail Protocol(detail: "invalid BindComplete") }
             return cols
         } else if tag == b'3' || tag == b't' {
             continue
@@ -598,17 +570,15 @@ Conn.RunExtended(
     params: []Param,
     retain: Retain,
 ): Error!Rows from a {
-    cols := try self.StartExtended(a, io, sql, params, retain != Retain.Tag)
+    cols := try self.StartExtended(a, io, sql, params, retain != .Tag)
     var cells := List[?[]u8].New(a)
     var num_rows := 0
     max_cols := self.limits.max_columns
     for {
         (body, tag) := try self.ResultPart(io)
         if row := body {
-            if retain == Retain.Tag {
-                continue
-            }
-            if retain == Retain.First && num_rows > 0 {
+            if retain == .Tag { continue }
+            if retain == .First && num_rows > 0 {
                 try SkipDataRow(row, cols.Len(), max_cols)
                 num_rows = 2
             } else {
@@ -618,9 +588,7 @@ Conn.RunExtended(
         } else {
             completion := ParseExecTag(try a.Dup(tag))
             try self.EndResult(io)
-            if retain == Retain.First && num_rows == 2 {
-                fail TooManyRows
-            }
+            if retain == .First && num_rows == 2 { fail TooManyRows }
             return Rows(cols, cells: cells.Done()[..], num_rows, tag: completion)
         }
     }
@@ -628,13 +596,13 @@ Conn.RunExtended(
 
 /// Executes a parameterized SQL command via Extended Query Protocol + LRU cache.
 export Conn.Exec(mut self, a: &Arena, io: Io, sql: str, params: []Param): Error!ExecTag from a {
-    rows := try self.RunExtended(a, io, sql, params, Retain.Tag)
+    rows := try self.RunExtended(a, io, sql, params, .Tag)
     return rows.tag
 }
 
 /// Executes a parameterized SQL query via Extended Query Protocol + LRU cache.
 export Conn.Query(mut self, a: &Arena, io: Io, sql: str, params: []Param): Error!Rows from a {
-    return try self.RunExtended(a, io, sql, params, Retain.All)
+    return try self.RunExtended(a, io, sql, params, .All)
 }
 
 /// Executes a parameterized SQL query expecting exactly one row.
@@ -650,10 +618,8 @@ export Conn.QueryOne(mut self, a: &Arena, io: Io, sql: str, params: []Param): Er
 /// Checks every row but retains at most one. A synchronized server error
 /// takes precedence over TooManyRows. The returned data borrows a.
 export Conn.QueryOpt(mut self, a: &Arena, io: Io, sql: str, params: []Param): Error!?Row from a {
-    rows := try self.RunExtended(a, io, sql, params, Retain.First)
-    if rows.num_rows == 0 {
-        return none
-    }
+    rows := try self.RunExtended(a, io, sql, params, .First)
+    if rows.num_rows == 0 { return none }
     return some(Row(cols: rows.cols, cells: rows.cells))
 }
 
@@ -665,19 +631,19 @@ export Conn.Prepare(
     sql: str,
     param_oids: []u32,
 ): Error!PreparedStmt from a {
-    if self.tainted {
-        fail Closed
-    }
+    if self.tainted { fail Closed }
     alloc := self.heap.Alloc()
     id := self.next_explicit_stmt
     self.next_explicit_stmt += 1
-    name := try a.Fmt("_mkp_{id}", (id))
+    name := try a.Fmt("_mkp_{id}")
 
     self.wire.ClearTx()
     onerr self.wire.ClearTx()
-    try self.wire.WriteParse(alloc, name, sql, param_oids)
-    try self.wire.WriteDescribe(alloc, b'S', name)
-    try self.wire.WriteSync(alloc)
+    try {
+        self.wire.WriteParse(alloc, name, sql, param_oids)
+        self.wire.WriteDescribe(alloc, b'S', name)
+        self.wire.WriteSync(alloc)
+    }
     self.tainted = true
     try self.FlushTx(io)
 
@@ -693,15 +659,11 @@ export Conn.Prepare(
                 saved_err = some(ParseServerError(body))
             }
         } else if mtag == b'Z' {
-            if body.Len() != 1 {
-                fail Protocol(detail: "invalid ReadyForQuery length")
-            }
+            if body.Len() != 1 { fail Protocol(detail: "invalid ReadyForQuery length") }
             status := body[0]
             self.tx_status = status
             self.tainted = false
-            if e := saved_err {
-                fail e
-            }
+            if e := saved_err { fail e }
             fmts := try a.Slice[i16](cols.Len())
             var final_cols := List[ColDesc].New(a)
             for i, c in cols {
@@ -747,9 +709,7 @@ Conn.RunPrepared(
     params: []Param,
     want_rows: bool,
 ): Error!Rows from a {
-    if self.tainted {
-        fail Closed
-    }
+    if self.tainted { fail Closed }
     alloc := self.heap.Alloc()
     var cols := List[ColDesc].New(a)
     if want_rows {
@@ -769,9 +729,11 @@ Conn.RunPrepared(
 
     self.wire.ClearTx()
     onerr self.wire.ClearTx()
-    try self.wire.WriteBind(alloc, "", stmt.name, params, stmt.result_formats)
-    try self.wire.WriteExecute(alloc, "", 0)
-    try self.wire.WriteSync(alloc)
+    try {
+        self.wire.WriteBind(alloc, "", stmt.name, params, stmt.result_formats)
+        self.wire.WriteExecute(alloc, "", 0)
+        self.wire.WriteSync(alloc)
+    }
     self.tainted = true
     try self.FlushTx(io)
 
@@ -797,15 +759,11 @@ Conn.RunPrepared(
                 saved_err = some(ParseServerError(body))
             }
         } else if mtag == b'Z' {
-            if body.Len() != 1 {
-                fail Protocol(detail: "invalid ReadyForQuery length")
-            }
+            if body.Len() != 1 { fail Protocol(detail: "invalid ReadyForQuery length") }
             status := body[0]
             self.tx_status = status
             self.tainted = false
-            if e := saved_err {
-                fail e
-            }
+            if e := saved_err { fail e }
             return Rows(cols: col_slice, cells: cells.Done()[..], num_rows, tag)
         }
     }
@@ -813,9 +771,7 @@ Conn.RunPrepared(
 
 /// Deallocates an explicitly prepared statement on the server.
 export Conn.Deallocate(mut self, io: Io, stmt: &PreparedStmt): Error!void {
-    if self.tainted {
-        fail Closed
-    }
+    if self.tainted { fail Closed }
     alloc := self.heap.Alloc()
     self.wire.ClearTx()
     onerr self.wire.ClearTx()
@@ -831,15 +787,11 @@ export Conn.Deallocate(mut self, io: Io, stmt: &PreparedStmt): Error!void {
                 saved_err = some(ParseServerError(body))
             }
         } else if mtag == b'Z' {
-            if body.Len() != 1 {
-                fail Protocol(detail: "invalid ReadyForQuery length")
-            }
+            if body.Len() != 1 { fail Protocol(detail: "invalid ReadyForQuery length") }
             status := body[0]
             self.tx_status = status
             self.tainted = false
-            if e := saved_err {
-                fail e
-            }
+            if e := saved_err { fail e }
             return
         }
     }
@@ -847,15 +799,11 @@ export Conn.Deallocate(mut self, io: Io, stmt: &PreparedStmt): Error!void {
 
 // QuoteIdent wraps ident in double quotes, doubling embedded quotes for SQL safety.
 QuoteIdent(a: &Arena, ident: str): Error!str from a {
-    if ident.Len() == 0 {
-        fail Protocol(detail: "empty SQL identifier")
-    }
+    if ident.Len() == 0 { fail Protocol(detail: "empty SQL identifier") }
     var out := Text.New(a)
     try out.Push("\"")
     for ch in ident.Scalars() {
-        if ch == '\0' {
-            fail Protocol(detail: "NUL byte in SQL identifier")
-        }
+        if ch == '\0' { fail Protocol(detail: "NUL byte in SQL identifier") }
         if ch == '"' {
             try out.Push("\"\"")
         } else {
@@ -871,7 +819,7 @@ export Conn.Listen(mut self, a: &Arena, io: Io, channel: str): Error!void {
     var scratch := try a.Sub()
     defer scratch.Free()
     q := try QuoteIdent(&scratch, channel)
-    sql := try scratch.Fmt("LISTEN {q}", (q))
+    sql := try scratch.Fmt("LISTEN {q}")
     _ = try self.ExecSimple(&scratch, io, sql)
 }
 
@@ -883,16 +831,14 @@ export Conn.Unlisten(mut self, a: &Arena, io: Io, channel: str): Error!void {
         "UNLISTEN *"
     } else {
         q := try QuoteIdent(&scratch, channel)
-        try scratch.Fmt("UNLISTEN {q}", (q))
+        try scratch.Fmt("UNLISTEN {q}")
     }
     _ = try self.ExecSimple(&scratch, io, sql)
 }
 
 /// Returns the next buffered notification, or waits on the socket until one arrives.
 export Conn.WaitNotification(mut self, a: &Arena, io: Io): Error!Notification from a {
-    if self.tainted {
-        fail Closed
-    }
+    if self.tainted { fail Closed }
     alloc := self.heap.Alloc()
     if self.notifs.Len() > 0 {
         n := self.notifs.Remove(0)
@@ -933,9 +879,7 @@ export Conn.WaitNotification(mut self, a: &Arena, io: Io): Error!Notification fr
             }
             return Notification(pid: npid, channel: ch_dup, payload: pl_dup)
         }
-        if tag == b'N' {
-            continue
-        }
+        if tag == b'N' { continue }
         if tag == b'S' {
             var pos := 0
             k := ReadCStr(body, mut pos) else e {
@@ -988,14 +932,12 @@ export struct CancelToken {
 }
 
 CancelToken.HostStr(&self): str from self {
-    return str.From(self.host[0..int(self.host_len)]) else { "" }
+    return str.From(self.host[0..self.host_len]) else { "" }
 }
 
 /// Sends an out-of-band PostgreSQL CancelRequest using this CancelToken over a fresh connection.
 export CancelToken.Cancel(&self, h: &Heap, io: Io): Error!void {
-    if self.backend_pid == 0 {
-        fail Protocol(detail: "backend did not provide BackendKeyData")
-    }
+    if self.backend_pid == 0 { fail Protocol(detail: "backend did not provide BackendKeyData") }
     var a := try Arena.New(h)
     defer a.Free()
     c := try DialTarget(&a, io, self.HostStr(), self.port, self.timeout)
@@ -1034,9 +976,7 @@ export Conn.Cancel(&self, io: Io): Error!void {
 
 // RollbackBestEffort sends ROLLBACK with cancellation masked when in an active transaction.
 Conn.RollbackBestEffort(mut self, io: Io) {
-    if self.tainted || self.tx_status == b'I' {
-        return
-    }
+    if self.tainted || self.tx_status == b'I' { return }
     q := io.NoCancel()
     alloc := self.heap.Alloc()
     self.wire.ClearTx()

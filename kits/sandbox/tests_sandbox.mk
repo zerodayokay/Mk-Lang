@@ -75,17 +75,17 @@ test "seccomp-bpf builder emits valid x86_64 and aarch64 programs with 64-bit ar
     f.DenyErrno(41, 1).Must() // socket -> EPERM
     f.Trap(59).Must()         // execve -> SIGSYS
     // write(fd, buf, count): allow only if arg0 == 1 (stdout) AND arg2 <= 4096.
-    f.AddArgRule(1, 0, ArgCmpOp.Eq, 1, 0, SeccompRetAllow).Must()
+    f.AddArgRule(1, 0, .Eq, 1, 0, SeccompRetAllow).Must()
     // ioctl: deny with EACCES if (arg1 & 0xFF00) == 0x5400.
-    f.AddArgRule(16, 1, ArgCmpOp.MaskedEq, 0xFF00, 0x5400, RetErrno(13)).Must()
+    f.AddArgRule(16, 1, .MaskedEq, 0xFF00, 0x5400, RetErrno(13)).Must()
     // 64-bit high-word ordering test on syscall 9: arg0 > 0x00000001_00000000 -> Trap.
-    f.AddArgRule(9, 0, ArgCmpOp.Gt, 0x00000001_00000000, 0, SeccompRetTrap).Must()
+    f.AddArgRule(9, 0, .Gt, 0x00000001_00000000, 0, SeccompRetTrap).Must()
     // arg0 < 0x100 on syscall 20 -> Log.
-    f.AddArgRule(20, 0, ArgCmpOp.Lt, 0x100, 0, SeccompRetLog).Must()
+    f.AddArgRule(20, 0, .Lt, 0x100, 0, SeccompRetLog).Must()
     // arg0 <= 0x200 on syscall 21 -> Allow.
-    f.AddArgRule(21, 0, ArgCmpOp.Le, 0x200, 0, SeccompRetAllow).Must()
+    f.AddArgRule(21, 0, .Le, 0x200, 0, SeccompRetAllow).Must()
     // arg0 != 0 on syscall 22 -> RetErrno(22).
-    f.AddArgRule(22, 0, ArgCmpOp.Ne, 0, 0, RetErrno(22)).Must()
+    f.AddArgRule(22, 0, .Ne, 0, 0, RetErrno(22)).Must()
 
     insns := f.Build(a).Must()
     raw_bytes := SerializeBpf(a, insns).Must()
@@ -135,7 +135,7 @@ test "seccomp-bpf builder emits valid x86_64 and aarch64 programs with 64-bit ar
     // Compute preset compiles cleanly for host arch and rejects invalid arg idx.
     var bad_f := NewSeccompFilter(a, AuditArchAarch64, SeccompRetKillProcess)
     var bad_arg := false
-    _ = bad_f.AddArgRule(1, 6, ArgCmpOp.Eq, 0, 0, SeccompRetAllow) else err {
+    _ = bad_f.AddArgRule(1, 6, .Eq, 0, 0, SeccompRetAllow) else err {
         bad_arg = IsInvalidRuleErr(err)
     }
     Assert(bad_arg)
@@ -203,9 +203,7 @@ test "Win64 job extended limit serialization roundtrips accurately" (sys: &Syste
 test "Windows live Job Object, Restricted Token, and Process Mitigation Policies" (sys: &System) {
     a := sys.arena
     io := sys.io
-    if Target.os != Os.Windows {
-        return
-    }
+    if Target.os != .Windows { return }
 
     // Linux operations fail with UnsupportedTarget on Windows.
     var sec := MinimalComputeSeccomp(a, 1).Must()

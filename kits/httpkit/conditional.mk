@@ -17,16 +17,16 @@ export struct EntityTag {
 PrefixTag(s: str): Invalid!(tag: EntityTag, rest: str) from s {
     weak := s.StartsWith("W/")
     start := if weak { 2 } else { 0 }
-    if start >= s.Len() || s.Byte(start) != b'"' { fail Invalid(problem: Problem.EntityTag) }
+    if start >= s.Len() || s.Byte(start) != b'"' { fail Invalid(problem: .EntityTag) }
     for i in start + 1..s.Len() {
         c := s.Byte(i)
         if c == b'"' {
             tag := EntityTag(opaque: s[start + 1..i], weak)
             return (tag, rest: s[i + 1..])
         }
-        if c < 0x21 || c == 0x7f { fail Invalid(problem: Problem.EntityTag) }
+        if c < 0x21 || c == 0x7f { fail Invalid(problem: .EntityTag) }
     }
-    fail Invalid(problem: Problem.EntityTag)
+    fail Invalid(problem: .EntityTag)
 }
 
 /// Parse one ETag including its quotes and optional W/ prefix. Accept
@@ -34,7 +34,7 @@ PrefixTag(s: str): Invalid!(tag: EntityTag, rest: str) from s {
 /// input. O(bytes) time with no allocation or escape processing.
 export ParseTag(s: str): Invalid!EntityTag from s {
     item := try PrefixTag(syntax.TrimOWS(s))
-    if item.rest != "" { fail Invalid(problem: Problem.EntityTag) }
+    if item.rest != "" { fail Invalid(problem: .EntityTag) }
     return item.tag
 }
 
@@ -70,7 +70,7 @@ MatchTags(
     var found := false
     for line in http.Values(headers, name) {
         var tail := syntax.TrimOWS(line)
-        if star || (seen && tail == "*") { fail Invalid(problem: Problem.EntityTag) }
+        if star || (seen && tail == "*") { fail Invalid(problem: .EntityTag) }
         seen = true
         if tail == "*" {
             star = true
@@ -89,7 +89,7 @@ MatchTags(
                 }
             }
             tail = syntax.TrimOWS(item.rest)
-            if tail != "" && !tail.StartsWith(",") { fail Invalid(problem: Problem.EntityTag) }
+            if tail != "" && !tail.StartsWith(",") { fail Invalid(problem: .EntityTag) }
         }
     }
     return if seen { some(found) } else { none }
@@ -114,21 +114,21 @@ export Preconditions(
     method: str, headers: []http.Header, current: ?Representation,
 ): Invalid!Condition {
     if matches := try MatchTags(headers, "If-Match", current, true) {
-        if !matches { return Condition.PreconditionFailed }
-    } else if same := Unchanged(headers, "If-Unmodified-Since", current) {
-        if !same { return Condition.PreconditionFailed }
-    }
+        if !matches { return .PreconditionFailed }
+    } else if same := Unchanged(
+        headers,
+        "If-Unmodified-Since",
+        current,
+    ), !same { return .PreconditionFailed }
     read := method == "GET" || method == "HEAD"
     if matches := try MatchTags(headers, "If-None-Match", current, false) {
-        if matches {
-            return if read { Condition.NotModified } else { Condition.PreconditionFailed }
-        }
-    } else if read {
-        if same := Unchanged(headers, "If-Modified-Since", current) {
-            if same { return Condition.NotModified }
-        }
-    }
-    return Condition.Proceed
+        if matches { return if read { .NotModified } else { .PreconditionFailed } }
+    } else if read, same := Unchanged(
+        headers,
+        "If-Modified-Since",
+        current,
+    ), same { return .NotModified }
+    return .Proceed
 }
 
 /// Whether to honor Range after Preconditions returns Proceed. An absent

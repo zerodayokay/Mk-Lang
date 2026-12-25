@@ -19,9 +19,7 @@ plain view struct Vp8Bool {
 }
 
 NewVp8Bool(data: []u8): image.Error!Vp8Bool from data {
-    if data.Len() < 1 {
-        fail image.Invalid(why: image.Why.Truncated)
-    }
+    if data.Len() < 1 { fail image.Invalid(why: .Truncated) }
     b0 := u32(data[0])
     b1 := if data.Len() > 1 { u32(data[1]) } else { 0 }
     // The second byte may already be the arithmetic coder's zero lookahead.
@@ -64,9 +62,7 @@ Vp8Bool.ReadBit(mut self, prob: u8): int {
 // The decoder looks ahead by one byte. Once that zero byte has also
 // been consumed, more arithmetic symbols would invent token data.
 Vp8Bool.Check(&self): image.Error!void {
-    if self.pos > self.data.Len() + 1 {
-        fail image.Invalid(why: image.Why.Truncated)
-    }
+    if self.pos > self.data.Len() + 1 { fail image.Invalid(why: .Truncated) }
 }
 
 Vp8Bool.ReadBits(mut self, n: int): int {
@@ -79,19 +75,13 @@ Vp8Bool.ReadBits(mut self, n: int): int {
 
 Vp8Bool.ReadSigned(mut self, n: int): i32 {
     v := self.ReadBits(n)
-    if self.ReadBit(128) != 0 {
-        return -Trunc[i32](v)
-    }
+    if self.ReadBit(128) != 0 { return -Trunc[i32](v) }
     return Trunc[i32](v)
 }
 
 ClampQi(q: i32): int {
-    if q < 0 {
-        return 0
-    }
-    if q > 127 {
-        return 127
-    }
+    if q < 0 { return 0 }
+    if q > 127 { return 127 }
     return Cast[int](q)
 }
 
@@ -106,17 +96,13 @@ struct Vp8Dequant {
 
 /// DecodeVp8Chunk decodes a VP8 lossy keyframe chunk into an RGB8 Image under limits.
 export DecodeVp8Chunk(a: &Arena, chunk: []u8, limits: Limits): image.Error!image.Image from a {
-    if chunk.Len() < 10 {
-        fail image.Invalid(why: image.Why.Truncated)
-    }
+    if chunk.Len() < 10 { fail image.Invalid(why: .Truncated) }
     tag := u32(chunk[0]) | (u32(chunk[1]) << 8) | (u32(chunk[2]) << 16)
     is_key := (tag & 1) == 0
-    if !is_key {
-        fail image.Unsupported
-    }
+    if !is_key { fail image.Unsupported }
     first_part_len := Cast[int](tag >> 5)
     if chunk[3] != 0x9D || chunk[4] != 0x01 || chunk[5] != 0x2A {
-        fail image.Invalid(why: image.Why.BadSignature)
+        fail image.Invalid(why: .BadSignature)
     }
     w := (try ReadU16LE(chunk, 6)) & 0x3FFF
     h := (try ReadU16LE(chunk, 8)) & 0x3FFF
@@ -124,9 +110,7 @@ export DecodeVp8Chunk(a: &Arena, chunk: []u8, limits: Limits): image.Error!image
 
     p0_start := 10
     p0_end := p0_start + first_part_len
-    if p0_end > chunk.Len() {
-        fail image.Invalid(why: image.Why.Truncated)
-    }
+    if p0_end > chunk.Len() { fail image.Invalid(why: .Truncated) }
 
     var b0 := try NewVp8Bool(chunk[p0_start..p0_end])
     // Color space and clamping (keyframe only).
@@ -171,17 +155,13 @@ export DecodeVp8Chunk(a: &Arena, chunk: []u8, limits: Limits): image.Error!image
     part_log2 := b0.ReadBits(2)
     num_parts := 1 << part_log2
     sz_bytes := (num_parts - 1) * 3
-    if p0_end + sz_bytes > chunk.Len() {
-        fail image.Invalid(why: image.Why.Truncated)
-    }
+    if p0_end + sz_bytes > chunk.Len() { fail image.Invalid(why: .Truncated) }
     var part_dec: [8]Vp8Bool = [b0; 8]
     var p_off := p0_end + sz_bytes
     for i in 0..num_parts - 1 {
         so := p0_end + i * 3
         psz := Cast[int](u32(chunk[so]) | (u32(chunk[so + 1]) << 8) | (u32(chunk[so + 2]) << 16))
-        if p_off + psz > chunk.Len() {
-            fail image.Invalid(why: image.Why.Truncated)
-        }
+        if p_off + psz > chunk.Len() { fail image.Invalid(why: .Truncated) }
         part_dec[i] = try NewVp8Bool(chunk[p_off..p_off + psz])
         p_off += psz
     }
@@ -506,7 +486,7 @@ export DecodeVp8Chunk(a: &Arena, chunk: []u8, limits: Limits): image.Error!image
     }
     out := try a.Slice[u8](out_bytes)
     Vp8Rgb(out, w, h, y_plane[..], u_plane[..], v_plane[..], yw)
-    return image.Image(width: w, height: h, pixels: image.Pixels.Rgb8, data: out[..])
+    return image.Image(width: w, height: h, pixels: .Rgb8, data: out[..])
 }
 
 ReadYMode(b: mut Vp8Bool): int {
@@ -521,15 +501,9 @@ ReadYMode(b: mut Vp8Bool): int {
 }
 
 ReadUvMode(b: mut Vp8Bool): int {
-    if b.ReadBit(Vp8UvModeProbs[0]) == 0 {
-        return 0
-    }
-    if b.ReadBit(Vp8UvModeProbs[1]) == 0 {
-        return 1
-    }
-    if b.ReadBit(Vp8UvModeProbs[2]) == 0 {
-        return 2
-    }
+    if b.ReadBit(Vp8UvModeProbs[0]) == 0 { return 0 }
+    if b.ReadBit(Vp8UvModeProbs[1]) == 0 { return 1 }
+    if b.ReadBit(Vp8UvModeProbs[2]) == 0 { return 2 }
     return 3
 }
 
@@ -538,9 +512,7 @@ ReadBMode(b: mut Vp8Bool, probs: &[9]u8): int {
     for {
         bit := b.ReadBit(probs[i >> 1])
         v := Vp8BModeTree[i + bit]
-        if v <= 0 {
-            return -Cast[int](v) - 1
-        }
+        if v <= 0 { return -Cast[int](v) - 1 }
         i = Cast[int](v)
     }
 }
@@ -574,9 +546,7 @@ DecodeVp8Block(
         }
         for b.ReadBit(ps[1]) == 0 {
             k += 1
-            if k >= 16 {
-                return has_nz
-            }
+            if k >= 16 { return has_nz }
             ps = &cprobs[plane][Vp8CoeffBands[k]][0]
         }
         var mag := 0

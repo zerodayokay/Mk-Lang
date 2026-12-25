@@ -51,10 +51,7 @@ test "TDS PRELOGIN encode and parse round-trip" (sys: &System) {
     // Truncated PRELOGIN without 0xFF terminator must fail Protocol.
     bad: [3]u8 = [0x00, 0x00, 0x10]
     _ = ParsePrelogin(&bad) else e {
-        ok := match e {
-            Protocol(..) { true }
-            _ { false }
-        }
+        ok := e is Protocol(..)
         Assert(ok)
         return
     }
@@ -96,7 +93,7 @@ test "TDS LOGIN7 fixed header layout for SQL auth and SSPI auth" (sys: &System) 
 
     // TDS 8.0 Strict writes TDSVersion 0x0800_0000 in LOGIN7.
     var scfg := cfg
-    scfg.encrypt = EncryptMode.Strict
+    scfg.encrypt = .Strict
     l7_tds8 := EncodeLogin7(a, &scfg, 4096, b"").Must()
     Assert(GetU32LE(l7_tds8, 4) == TdsVersion80)
 }
@@ -158,7 +155,7 @@ test "UUID RPC and row codecs transform only the first three TDS fields" (sys: &
     var null_reader := TokReader(data: b"\x00", pos: 0, feed: none)
     missing := try DecodeColValue(mut null_reader, a, &col, DefaultLimits)
     cols := [col, col, col]
-    values := [value, Value.Uuid(v: Zero()), missing]
+    values := [value, .Uuid(v: Zero()), missing]
     row := Row(cols: &cols, values: &values)
     Assert(uuid.FromBytes(row.Uuid(0).Must()).Eq(&id))
     Assert(row.UuidStr(a, 0).Must() == "00112233-4455-6677-8899-aabbccddeeff")
@@ -242,10 +239,7 @@ test "DATE, DATETIME2, and DATETIMEOFFSET UTC shift round-trip" (sys: &System) {
     for bd in bad_dates {
         var rejected := false
         _ = SqlDateToTdsDays(bd) else e {
-            rejected = match e {
-                Protocol(..) { true }
-                _ { false }
-            }
+            rejected = e is Protocol(..)
         }
         Assert(rejected)
     }
@@ -366,11 +360,11 @@ test "ParseUrl parses SQL auth, Windows integrated, instance, TLS, and Named Pip
     Assert(c1.password == "MkTest!Pass")
     Assert(c1.instance == "SQLEXPRESS")
     Assert(c1.database == "appdb")
-    Assert(c1.encrypt == EncryptMode.Require)
+    Assert(c1.encrypt == .Require)
     Assert(c1.trust_server_certificate)
     Assert(c1.packet_size == 8192)
     Assert(c1.read_only_intent)
-    Assert(c1.auth == AuthMode.Sql)
+    Assert(c1.auth == .Sql)
 
     c2 := ParseUrl(
         a,
@@ -379,17 +373,17 @@ test "ParseUrl parses SQL auth, Windows integrated, instance, TLS, and Named Pip
     Assert(c2.domain == "CORP")
     Assert(c2.user == "alice")
     Assert(c2.password == "secret")
-    Assert(c2.auth == AuthMode.WindowsCreds)
-    Assert(c2.encrypt == EncryptMode.Strict)
+    Assert(c2.auth == .WindowsCreds)
+    Assert(c2.encrypt == .Strict)
 
     c3 := ParseUrl(
         a,
         "sqlserver://.?integratedSecurity=true&database=master&pipe=%5C%5C.%5Cpipe%5CMSSQL%24SQLEXPRESS%5Csql%5Cquery",
     ).Must()
-    Assert(c3.transport == TransportKind.WinPipe)
+    Assert(c3.transport == .WinPipe)
     Assert(c3.pipe_name == "\\\\.\\pipe\\MSSQL$SQLEXPRESS\\sql\\query")
-    Assert(c3.auth == AuthMode.WindowsCurrent)
-    Assert(c3.encrypt == EncryptMode.Disable)
+    Assert(c3.auth == .WindowsCurrent)
+    Assert(c3.encrypt == .Disable)
 
     // Literal '+' in query values must be preserved (not converted to space).
     c4 := ParseUrl(
@@ -402,10 +396,7 @@ test "ParseUrl parses SQL auth, Windows integrated, instance, TLS, and Named Pip
 
     // Invalid scheme rejected with InvalidUrl.
     _ = ParseUrl(a, "postgres://localhost/db") else e {
-        ok := match e {
-            InvalidUrl(..) { true }
-            _ { false }
-        }
+        ok := e is InvalidUrl(..)
         Assert(ok)
         return
     }
@@ -468,10 +459,7 @@ test "TDS decoder rejects invalid BITN length, decimal precision/scale, and >255
     PushU8(mut bad_bit, 0).Must()
     var got_bit_err := false
     _ = DecodeTokenStream(a, bad_bit.Done()[..], DefaultLimits, mut st) else e {
-        got_bit_err = match e {
-            Protocol(..) { true }
-            _ { false }
-        }
+        got_bit_err = e is Protocol(..)
     }
     Assert(got_bit_err)
 
@@ -491,10 +479,7 @@ test "TDS decoder rejects invalid BITN length, decimal precision/scale, and >255
         _ = PushUtf16LE(a, mut bad_dec, "d").Must()
         var got_dec_err := false
         _ = DecodeTokenStream(a, bad_dec.Done()[..], DefaultLimits, mut st) else e {
-            got_dec_err = match e {
-                Protocol(..) { true }
-                _ { false }
-            }
+            got_dec_err = e is Protocol(..)
         }
         Assert(got_dec_err)
     }
@@ -519,10 +504,7 @@ test "TDS decoder rejects invalid BITN length, decimal precision/scale, and >255
     PushBytes(mut tok, eb[..]).Must()
     var got_route_err := false
     _ = DecodeTokenStream(a, tok.Done()[..], DefaultLimits, mut st) else e {
-        got_route_err = match e {
-            Protocol(..) { true }
-            _ { false }
-        }
+        got_route_err = e is Protocol(..)
     }
     Assert(got_route_err)
 
@@ -533,10 +515,7 @@ test "TDS decoder rejects invalid BITN length, decimal precision/scale, and >255
     }
     var got_pl_err := false
     _ = EncodePrelogin(a, EncNotSup, huge.Str()) else e {
-        got_pl_err = match e {
-            Protocol(..) { true }
-            _ { false }
-        }
+        got_pl_err = e is Protocol(..)
     }
     Assert(got_pl_err)
 
@@ -544,21 +523,15 @@ test "TDS decoder rejects invalid BITN length, decimal precision/scale, and >255
     bad_cfg.database = huge.Str() // 80,000 UTF-16LE bytes -> offsets >= 65536
     var got_l7_err := false
     _ = EncodeLogin7(a, &bad_cfg, 4096, b"") else e {
-        got_l7_err = match e {
-            Protocol(..) { true }
-            _ { false }
-        }
+        got_l7_err = e is Protocol(..)
     }
     Assert(got_l7_err)
 
     small_lim := Limits(max_packet_bytes: 4096, max_message_bytes: 256, max_columns: 64)
-    p_big: [1]Param = [Param.Str(v: huge.Str())]
+    p_big: [1]Param = [.Str(v: huge.Str())]
     var got_rpc_err := false
     _ = EncodeSpExecuteSql(a, 0, "SELECT @p1", &p_big, small_lim) else e {
-        got_rpc_err = match e {
-            Protocol(..) { true }
-            _ { false }
-        }
+        got_rpc_err = e is Protocol(..)
     }
     Assert(got_rpc_err)
 }

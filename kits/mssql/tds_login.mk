@@ -148,33 +148,37 @@ EncodePrelogin(a: &Arena, enc_byte: u8, instance: str): Error![]u8 from a {
     off_mars: u16 = off_tid + 4
 
     var buf := List[u8].New(a)
-    try PushU8(mut buf, PlVersion)
-    try PushU16BE(mut buf, off_ver)
-    try PushU16BE(mut buf, 6)
+    try {
+        PushU8(mut buf, PlVersion)
+        PushU16BE(mut buf, off_ver)
+        PushU16BE(mut buf, 6)
 
-    try PushU8(mut buf, PlEncryption)
-    try PushU16BE(mut buf, off_enc)
-    try PushU16BE(mut buf, 1)
+        PushU8(mut buf, PlEncryption)
+        PushU16BE(mut buf, off_enc)
+        PushU16BE(mut buf, 1)
 
-    try PushU8(mut buf, PlInstOpt)
-    try PushU16BE(mut buf, off_inst)
-    try PushU16BE(mut buf, Trunc[u16](inst_len))
+        PushU8(mut buf, PlInstOpt)
+        PushU16BE(mut buf, off_inst)
+        PushU16BE(mut buf, Trunc[u16](inst_len))
 
-    try PushU8(mut buf, PlThreadId)
-    try PushU16BE(mut buf, off_tid)
-    try PushU16BE(mut buf, 4)
+        PushU8(mut buf, PlThreadId)
+        PushU16BE(mut buf, off_tid)
+        PushU16BE(mut buf, 4)
 
-    try PushU8(mut buf, PlMars)
-    try PushU16BE(mut buf, off_mars)
-    try PushU16BE(mut buf, 1)
+        PushU8(mut buf, PlMars)
+        PushU16BE(mut buf, off_mars)
+        PushU16BE(mut buf, 1)
 
-    try PushU8(mut buf, PlTerminator)
+        PushU8(mut buf, PlTerminator)
+    }
 
     ver_bytes: [6]u8 = [0x00, 0x0E, 0x00, 0x00, 0x00, 0x00]
-    try PushBytes(mut buf, &ver_bytes)
-    try PushU8(mut buf, enc_byte)
-    try PushBytes(mut buf, inst_b)
-    try PushU8(mut buf, 0)
+    try {
+        PushBytes(mut buf, &ver_bytes)
+        PushU8(mut buf, enc_byte)
+        PushBytes(mut buf, inst_b)
+        PushU8(mut buf, 0)
+    }
     tid_bytes: [4]u8 = [0, 0, 0, 0]
     try PushBytes(mut buf, &tid_bytes)
     try PushU8(mut buf, 0)
@@ -187,16 +191,10 @@ ParsePrelogin(data: []u8): Error!PreloginResp {
     var resp := PreloginResp(version: [0; 6], encryption: EncNotSup, mars: 0)
     var pos := 0
     for {
-        if pos >= data.Len() {
-            fail Protocol(detail: "PRELOGIN response missing 0xFF terminator")
-        }
+        if pos >= data.Len() { fail Protocol(detail: "PRELOGIN response missing 0xFF terminator") }
         tok := data[pos]
-        if tok == PlTerminator {
-            break
-        }
-        if pos + 5 > data.Len() {
-            fail Protocol(detail: "truncated PRELOGIN option header")
-        }
+        if tok == PlTerminator { break }
+        if pos + 5 > data.Len() { fail Protocol(detail: "truncated PRELOGIN option header") }
         off := int(GetU16BE(data, pos + 1))
         olen := int(GetU16BE(data, pos + 3))
         pos += 5
@@ -216,7 +214,7 @@ ParsePrelogin(data: []u8): Error!PreloginResp {
 
 // Encodes a TDS 7.4 LOGIN7 payload (94-byte fixed header + UTF-16LE fields + SSPI).
 EncodeLogin7(a: &Arena, cfg: &Config, packet_size: int, sspi_token: []u8): Error![]u8 from a {
-    is_sspi := cfg.auth != AuthMode.Sql
+    is_sspi := cfg.auth != .Sql
     host_name := "mk-client"
     app_name := if cfg.app_name.Len() > 0 { cfg.app_name } else { "mk-mssql" }
     server_name := if cfg.host.Len() > 0 { cfg.host } else { "." }
@@ -273,7 +271,7 @@ EncodeLogin7(a: &Arena, cfg: &Config, packet_size: int, sspi_token: []u8): Error
     }
     var out := try a.Slice[u8](total_len)
 
-    tds_ver := if EffectiveEncrypt(cfg) == EncryptMode.Strict { TdsVersion80 } else { TdsVersion74 }
+    tds_ver := if EffectiveEncrypt(cfg) == .Strict { TdsVersion80 } else { TdsVersion74 }
     PutU32LE(mut out[..], 0, Trunc[u32](total_len))
     PutU32LE(mut out[..], 4, tds_ver)
     PutU32LE(mut out[..], 8, Trunc[u32](packet_size))
@@ -324,15 +322,11 @@ EncodeLogin7(a: &Arena, cfg: &Config, packet_size: int, sspi_token: []u8): Error
 }
 
 BuildSspiSpn(a: &Arena, cfg: &Config): OutOfMemory!str from a {
-    if EffectiveTransport(cfg) == TransportKind.WinPipe {
-        return ""
-    }
+    if EffectiveTransport(cfg) == .WinPipe { return "" }
     h := cfg.host
-    if h.Len() == 0 || h == "." || h == "localhost" || h == "127.0.0.1" || h == "::1" {
-        return ""
-    }
+    if h.Len() == 0 || h == "." || h == "localhost" || h == "127.0.0.1" || h == "::1" { return "" }
     port := if cfg.port == 0 { u16(1433) } else { cfg.port }
-    return try a.Fmt("MSSQLSvc/{h}:{port}", (h, port))
+    return try a.Fmt("MSSQLSvc/{h}:{port}")
 }
 
 MapSspiErr(e: plat.SspiError): Error {
@@ -363,9 +357,7 @@ RunSspiResponseLoop(
             fail Protocol(detail: "expected TABULAR_RESULT during SSPI login")
         }
         dec := try DecodeTokenStream(a, msg.data, limits, st)
-        if err := dec.first_error {
-            fail err
-        }
+        if err := dec.first_error { fail err }
         if srv_tok := dec.sspi_token {
             next := sess.Step(a, io, spn, srv_tok) else e fail MapSspiErr(e)
             sspi_done = next.done
@@ -399,7 +391,7 @@ RunLoginExchange(
     limits: Limits,
     st: mut SessionState,
 ): Error!LoginAckInfo from a {
-    is_sspi := cfg.auth != AuthMode.Sql
+    is_sspi := cfg.auth != .Sql
     if !is_sspi {
         l7 := try EncodeLogin7(a, cfg, st.packet_size, b"")
         try WriteTdsMessage(a, conn, io, PktLogin7, 0, st.packet_size, l7)
@@ -408,15 +400,13 @@ RunLoginExchange(
             fail Protocol(detail: "expected TABULAR_RESULT after LOGIN7")
         }
         dec := try DecodeTokenStream(a, msg.data, limits, st)
-        if err := dec.first_error {
-            fail err
-        }
+        if err := dec.first_error { fail err }
         ack := dec.login_ack else fail LoginFailed(reason: "server did not send LOGINACK")
         return ack
     }
 
     spn := try BuildSspiSpn(a, cfg)
-    use_creds := cfg.auth == AuthMode.WindowsCreds
+    use_creds := cfg.auth == .WindowsCreds
     (session: init_sess, token: init_tok, done: init_done) := plat.SspiInit(
         a,
         io,
@@ -445,7 +435,7 @@ UpgradeTls(
     alpn: []str,
 ): Error!net.Conn from h, conn {
     var tls_cfg := tls.DefaultConfig
-    tls_cfg.min_version = tls.Version.Tls12
+    tls_cfg.min_version = .Tls12
     tls_cfg.insecure_skip_verify = cfg.trust_server_certificate
     tls_cfg.alpn = alpn
     tls_cfg.handshake = EffectiveConnectTimeout(cfg.connect_timeout)
@@ -470,9 +460,7 @@ PlainHandshakeOnRef(
 ): Error!PlainHandshakeMeta from a {
     lim := EffectiveLimits(cfg.limits)
     enc_mode := EffectiveEncrypt(cfg)
-    if enc_mode == EncryptMode.Strict || enc_mode == EncryptMode.Require {
-        fail TlsRequired
-    }
+    if enc_mode == .Strict || enc_mode == .Require { fail TlsRequired }
     init_db := try a.Dup(cfg.database)
     var st := SessionState(
         packet_size: EffectivePacketSize(cfg),
@@ -484,7 +472,7 @@ PlainHandshakeOnRef(
         routed_host: "",
         routed_port: 0,
     )
-    req_enc := if enc_mode == EncryptMode.Disable { EncNotSup } else { EncOff }
+    req_enc := if enc_mode == .Disable { EncNotSup } else { EncOff }
     pl := try EncodePrelogin(a, req_enc, cfg.instance)
     try WriteTdsMessage(a, conn, io, PktPrelogin, 0, st.packet_size, pl)
     pl_msg := try ReadTdsMessage(a, conn, io, lim)
@@ -492,9 +480,7 @@ PlainHandshakeOnRef(
         fail Protocol(detail: "expected TABULAR_RESULT for PRELOGIN")
     }
     pl_resp := try ParsePrelogin(pl_msg.data)
-    if pl_resp.encryption != EncNotSup {
-        fail TlsRequired
-    }
+    if pl_resp.encryption != EncNotSup { fail TlsRequired }
     ack := try RunLoginExchange(a, conn, io, cfg, lim, mut st)
     return PlainHandshakeMeta(
         packet_size: st.packet_size,
@@ -540,7 +526,7 @@ PerformHandshake(
     enc_mode := EffectiveEncrypt(cfg)
     init_db := a.Dup(cfg.database) else e {
         raw.Abandon()
-        return HandshakeOutcome.Err(err: e)
+        return .Err(err: e)
     }
     var st := SessionState(
         packet_size: EffectivePacketSize(cfg),
@@ -554,38 +540,38 @@ PerformHandshake(
     )
 
     // Case 1: TDS 8.0 Strict — direct TLS handshake with ALPN "tds/8.0" BEFORE PRELOGIN!
-    if enc_mode == EncryptMode.Strict {
+    if enc_mode == .Strict {
         raw_conn := raw.IntoConn()
         alpn_tds8: [1]str = ["tds/8.0"]
         conn := UpgradeTls(h, a, io, raw_conn, cfg, &alpn_tds8) else e {
             raw_conn.Abandon()
-            return HandshakeOutcome.Err(err: e)
+            return .Err(err: e)
         }
         pl := EncodePrelogin(a, EncOn, cfg.instance) else e {
             conn.Abandon()
-            return HandshakeOutcome.Err(err: e)
+            return .Err(err: e)
         }
         WriteTdsMessage(a, &conn, io, PktPrelogin, 0, st.packet_size, pl) else e {
             conn.Abandon()
-            return HandshakeOutcome.Err(err: e)
+            return .Err(err: e)
         }
         pl_msg := ReadTdsMessage(a, &conn, io, lim) else e {
             conn.Abandon()
-            return HandshakeOutcome.Err(err: e)
+            return .Err(err: e)
         }
         if pl_msg.pkt_type != PktTabularResult {
             conn.Abandon()
-            return HandshakeOutcome.Err(err: Protocol(detail: "expected TABULAR_RESULT for TDS 8.0 PRELOGIN"))
+            return .Err(err: Protocol(detail: "expected TABULAR_RESULT for TDS 8.0 PRELOGIN"))
         }
         _ = ParsePrelogin(pl_msg.data) else e {
             conn.Abandon()
-            return HandshakeOutcome.Err(err: e)
+            return .Err(err: e)
         }
         ack := RunLoginExchange(a, &conn, io, cfg, lim, mut st) else e {
             conn.Abandon()
-            return HandshakeOutcome.Err(err: e)
+            return .Err(err: e)
         }
-        return HandshakeOutcome.Ok(res: MakeHandshakeResult(conn, &st, &ack, true))
+        return .Ok(res: MakeHandshakeResult(conn, &st, &ack, true))
     }
 
     // Case 2: TDS 7.4 — send PRELOGIN first.
@@ -597,7 +583,7 @@ PerformHandshake(
     }
     pl := EncodePrelogin(a, req_enc, cfg.instance) else e {
         raw.Abandon()
-        return HandshakeOutcome.Err(err: e)
+        return .Err(err: e)
     }
 
     // Sub-dispatch on TCP stream vs generic Conn so ENCRYPT_OFF can keep net.Stream unboxed for reclaim!
@@ -624,7 +610,7 @@ PerformTcpHandshake74(
 ): HandshakeOutcome from h {
     init_db := a.Dup(cfg.database) else e {
         stream.Close()
-        return HandshakeOutcome.Err(err: e)
+        return .Err(err: e)
     }
     var st := SessionState(
         packet_size: EffectivePacketSize(cfg),
@@ -641,69 +627,69 @@ PerformTcpHandshake74(
     pl_total := TdsHeaderSize + pl.Len()
     PushU8(mut pl_pkt, PktPrelogin) else e {
         stream.Close()
-        return HandshakeOutcome.Err(err: e)
+        return .Err(err: e)
     }
     PushU8(mut pl_pkt, StatusEom) else e {
         stream.Close()
-        return HandshakeOutcome.Err(err: e)
+        return .Err(err: e)
     }
     PushU16BE(mut pl_pkt, Trunc[u16](pl_total)) else e {
         stream.Close()
-        return HandshakeOutcome.Err(err: e)
+        return .Err(err: e)
     }
     PushU16BE(mut pl_pkt, 0) else e {
         stream.Close()
-        return HandshakeOutcome.Err(err: e)
+        return .Err(err: e)
     }
     PushU8(mut pl_pkt, 1) else e {
         stream.Close()
-        return HandshakeOutcome.Err(err: e)
+        return .Err(err: e)
     }
     PushU8(mut pl_pkt, 0) else e {
         stream.Close()
-        return HandshakeOutcome.Err(err: e)
+        return .Err(err: e)
     }
     PushBytes(mut pl_pkt, pl) else e {
         stream.Close()
-        return HandshakeOutcome.Err(err: e)
+        return .Err(err: e)
     }
     stream.WriteAll(io, pl_pkt.Done()[..]) else e {
         stream.Close()
-        return HandshakeOutcome.Err(err: e)
+        return .Err(err: e)
     }
 
     var hdr: [8]u8 = [0; 8]
     got_h := ReadExactStream(&stream, io, mut hdr) else e {
         stream.Close()
-        return HandshakeOutcome.Err(err: e)
+        return .Err(err: e)
     }
     if got_h < 8 || hdr[0] != PktTabularResult {
         stream.Close()
-        return HandshakeOutcome.Err(err: Protocol(detail: "expected TABULAR_RESULT for PRELOGIN"))
+        return .Err(err: Protocol(detail: "expected TABULAR_RESULT for PRELOGIN"))
     }
     plen := int(GetU16BE(&hdr, 2))
     if plen < TdsHeaderSize || plen > lim.max_packet_bytes {
         stream.Close()
-        return HandshakeOutcome.Err(err: Protocol(detail: "invalid PRELOGIN response length"))
+        return .Err(err: Protocol(detail: "invalid PRELOGIN response length"))
     }
     body_len := plen - TdsHeaderSize
     pl_body := a.Slice[u8](body_len) else e {
         stream.Close()
-        return HandshakeOutcome.Err(err: e)
+        return .Err(err: e)
     }
     if body_len > 0 {
         got_b := ReadExactStream(&stream, io, mut pl_body[..]) else e {
             stream.Close()
-            return HandshakeOutcome.Err(err: e)
+            return .Err(err: e)
         }
         if got_b < body_len {
             stream.Close()
-            return HandshakeOutcome.Err(err: net.Reset)
+            return .Err(err: net.Reset)
         }
     }
     pl_resp := ParsePrelogin(pl_body[..]) else e {
         stream.Close()
-        return HandshakeOutcome.Err(err: e)
+        return .Err(err: e)
     }
 
     var use_tls := false
@@ -712,14 +698,14 @@ PerformTcpHandshake74(
         .Disable {
             if pl_resp.encryption != EncNotSup {
                 stream.Close()
-                return HandshakeOutcome.Err(err: TlsRequired)
+                return .Err(err: TlsRequired)
             }
             use_tls = false
         }
         .Require {
             if pl_resp.encryption == EncNotSup {
                 stream.Close()
-                return HandshakeOutcome.Err(err: TlsRequired)
+                return .Err(err: TlsRequired)
             }
             use_tls = true
             login_only_tls = false
@@ -742,30 +728,30 @@ PerformTcpHandshake74(
         raw_conn := stream.Conn()
         ack := RunLoginExchange(a, &raw_conn, io, cfg, lim, mut st) else e {
             raw_conn.Abandon()
-            return HandshakeOutcome.Err(err: e)
+            return .Err(err: e)
         }
-        return HandshakeOutcome.Ok(res: MakeHandshakeResult(raw_conn, &st, &ack, false))
+        return .Ok(res: MakeHandshakeResult(raw_conn, &st, &ack, false))
     }
 
     if !login_only_tls {
         raw_conn := stream.Conn()
         (conn: bridge_conn, flags: b_flags) := NewBridgeConn(h, raw_conn, st.packet_size) else e {
             raw_conn.Abandon()
-            return HandshakeOutcome.Err(err: e)
+            return .Err(err: e)
         }
         alpn_empty: [0]str = []
         conn := UpgradeTls(h, a, io, bridge_conn, cfg, &alpn_empty) else e {
             bridge_conn.Abandon()
             b_flags.Free(h)
-            return HandshakeOutcome.Err(err: e)
+            return .Err(err: e)
         }
         b_flags.Ref().hs_done.Store(true)
         b_flags.Free(h)
         ack := RunLoginExchange(a, &conn, io, cfg, lim, mut st) else e {
             conn.Abandon()
-            return HandshakeOutcome.Err(err: e)
+            return .Err(err: e)
         }
-        return HandshakeOutcome.Ok(res: MakeHandshakeResult(conn, &st, &ack, true))
+        return .Ok(res: MakeHandshakeResult(conn, &st, &ack, true))
     }
 
     // ENCRYPT_OFF login-only TLS (MS-TDS 2.2.6.4): ONLY the LOGIN7 packet is
@@ -774,7 +760,7 @@ PerformTcpHandshake74(
     // continuations) in plaintext.
     ch := Chan[net.Stream].New(h.Alloc(), 1) else e {
         stream.Close()
-        return HandshakeOutcome.Err(err: e)
+        return .Err(err: e)
     }
     defer ch.FreeEach(h.Alloc(), fn(s: net.Stream) { s.Close() })
     (
@@ -782,64 +768,64 @@ PerformTcpHandshake74(
         flags: b_flags,
     ) := NewLoginBridgeConn(h, stream, st.packet_size, &ch) else e {
         stream.Close()
-        return HandshakeOutcome.Err(err: e)
+        return .Err(err: e)
     }
     alpn_empty: [0]str = []
     tls_net := UpgradeTls(h, a, io, bridge_conn, cfg, &alpn_empty) else e {
         bridge_conn.Abandon()
         b_flags.Free(h)
-        return HandshakeOutcome.Err(err: e)
+        return .Err(err: e)
     }
     b_flags.Ref().hs_done.Store(true)
 
-    is_sspi := cfg.auth != AuthMode.Sql
+    is_sspi := cfg.auth != .Sql
     if !is_sspi {
         l7 := EncodeLogin7(a, cfg, st.packet_size, b"") else e {
             tls_net.Abandon()
             b_flags.Free(h)
-            return HandshakeOutcome.Err(err: e)
+            return .Err(err: e)
         }
         WriteTdsMessage(a, &tls_net, io, PktLogin7, 0, st.packet_size, l7) else e {
             tls_net.Abandon()
             b_flags.Free(h)
-            return HandshakeOutcome.Err(err: e)
+            return .Err(err: e)
         }
         b_flags.Ref().reclaim.Store(true)
         tls_net.Abandon()
         b_flags.Free(h)
         plain_stream := ch.Recv(io.NoCancel()) else {
-            return HandshakeOutcome.Err(err: Protocol(detail: "failed to reclaim TCP stream after login-only TLS"))
+            return .Err(err: Protocol(detail: "failed to reclaim TCP stream after login-only TLS"))
         }
         plain_conn := plain_stream.Conn()
         msg := ReadTdsMessage(a, &plain_conn, io, lim) else e {
             plain_conn.Abandon()
-            return HandshakeOutcome.Err(err: e)
+            return .Err(err: e)
         }
         if msg.pkt_type != PktTabularResult {
             plain_conn.Abandon()
-            return HandshakeOutcome.Err(err: Protocol(detail: "expected TABULAR_RESULT after LOGIN7"))
+            return .Err(err: Protocol(detail: "expected TABULAR_RESULT after LOGIN7"))
         }
         dec := DecodeTokenStream(a, msg.data, lim, mut st) else e {
             plain_conn.Abandon()
-            return HandshakeOutcome.Err(err: e)
+            return .Err(err: e)
         }
         if err := dec.first_error {
             plain_conn.Abandon()
-            return HandshakeOutcome.Err(err)
+            return .Err(err)
         }
         ack := dec.login_ack else {
             plain_conn.Abandon()
-            return HandshakeOutcome.Err(err: LoginFailed(reason: "server did not send LOGINACK"))
+            return .Err(err: LoginFailed(reason: "server did not send LOGINACK"))
         }
-        return HandshakeOutcome.Ok(res: MakeHandshakeResult(plain_conn, &st, &ack, false))
+        return .Ok(res: MakeHandshakeResult(plain_conn, &st, &ack, false))
     }
 
     spn := BuildSspiSpn(a, cfg) else e {
         tls_net.Abandon()
         b_flags.Free(h)
-        return HandshakeOutcome.Err(err: e)
+        return .Err(err: e)
     }
-    use_creds := cfg.auth == AuthMode.WindowsCreds
+    use_creds := cfg.auth == .WindowsCreds
     (session: init_sess, token: init_tok, done: init_done) := plat.SspiInit(
         a,
         io,
@@ -851,7 +837,7 @@ PerformTcpHandshake74(
     ) else e {
         tls_net.Abandon()
         b_flags.Free(h)
-        return HandshakeOutcome.Err(err: MapSspiErr(e))
+        return .Err(err: MapSspiErr(e))
     }
     var sess := init_sess
     defer sess.Close(io)
@@ -859,25 +845,25 @@ PerformTcpHandshake74(
     l7 := EncodeLogin7(a, cfg, st.packet_size, init_tok) else e {
         tls_net.Abandon()
         b_flags.Free(h)
-        return HandshakeOutcome.Err(err: e)
+        return .Err(err: e)
     }
     WriteTdsMessage(a, &tls_net, io, PktLogin7, 0, st.packet_size, l7) else e {
         tls_net.Abandon()
         b_flags.Free(h)
-        return HandshakeOutcome.Err(err: e)
+        return .Err(err: e)
     }
     b_flags.Ref().reclaim.Store(true)
     tls_net.Abandon()
     b_flags.Free(h)
     plain_stream := ch.Recv(io.NoCancel()) else {
-        return HandshakeOutcome.Err(err: Protocol(detail: "failed to reclaim TCP stream after login-only TLS"))
+        return .Err(err: Protocol(detail: "failed to reclaim TCP stream after login-only TLS"))
     }
     plain_conn := plain_stream.Conn()
     ack := RunSspiResponseLoop(a, &plain_conn, io, spn, lim, mut st, mut sess, init_done) else e {
         plain_conn.Abandon()
-        return HandshakeOutcome.Err(err: e)
+        return .Err(err: e)
     }
-    return HandshakeOutcome.Ok(res: MakeHandshakeResult(plain_conn, &st, &ack, false))
+    return .Ok(res: MakeHandshakeResult(plain_conn, &st, &ack, false))
 }
 
 // TDS 7.4 handshake over a generic net.Conn (e.g. Windows Named Pipe).
@@ -893,7 +879,7 @@ PerformConnHandshake74(
 ): HandshakeOutcome from h, raw_conn {
     init_db := a.Dup(cfg.database) else e {
         raw_conn.Abandon()
-        return HandshakeOutcome.Err(err: e)
+        return .Err(err: e)
     }
     var st := SessionState(
         packet_size: EffectivePacketSize(cfg),
@@ -907,19 +893,19 @@ PerformConnHandshake74(
     )
     WriteTdsMessage(a, &raw_conn, io, PktPrelogin, 0, st.packet_size, pl) else e {
         raw_conn.Abandon()
-        return HandshakeOutcome.Err(err: e)
+        return .Err(err: e)
     }
     pl_msg := ReadTdsMessage(a, &raw_conn, io, lim) else e {
         raw_conn.Abandon()
-        return HandshakeOutcome.Err(err: e)
+        return .Err(err: e)
     }
     if pl_msg.pkt_type != PktTabularResult {
         raw_conn.Abandon()
-        return HandshakeOutcome.Err(err: Protocol(detail: "expected TABULAR_RESULT for PRELOGIN"))
+        return .Err(err: Protocol(detail: "expected TABULAR_RESULT for PRELOGIN"))
     }
     pl_resp := ParsePrelogin(pl_msg.data) else e {
         raw_conn.Abandon()
-        return HandshakeOutcome.Err(err: e)
+        return .Err(err: e)
     }
 
     var use_tls := false
@@ -927,14 +913,14 @@ PerformConnHandshake74(
         .Disable {
             if pl_resp.encryption != EncNotSup {
                 raw_conn.Abandon()
-                return HandshakeOutcome.Err(err: TlsRequired)
+                return .Err(err: TlsRequired)
             }
             use_tls = false
         }
         .Require {
             if pl_resp.encryption == EncNotSup {
                 raw_conn.Abandon()
-                return HandshakeOutcome.Err(err: TlsRequired)
+                return .Err(err: TlsRequired)
             }
             use_tls = true
         }
@@ -947,26 +933,26 @@ PerformConnHandshake74(
     if !use_tls {
         ack := RunLoginExchange(a, &raw_conn, io, cfg, lim, mut st) else e {
             raw_conn.Abandon()
-            return HandshakeOutcome.Err(err: e)
+            return .Err(err: e)
         }
-        return HandshakeOutcome.Ok(res: MakeHandshakeResult(raw_conn, &st, &ack, false))
+        return .Ok(res: MakeHandshakeResult(raw_conn, &st, &ack, false))
     }
 
     (conn: bridge_conn, flags: b_flags) := NewBridgeConn(h, raw_conn, st.packet_size) else e {
         raw_conn.Abandon()
-        return HandshakeOutcome.Err(err: e)
+        return .Err(err: e)
     }
     alpn_empty: [0]str = []
     conn := UpgradeTls(h, a, io, bridge_conn, cfg, &alpn_empty) else e {
         bridge_conn.Abandon()
         b_flags.Free(h)
-        return HandshakeOutcome.Err(err: e)
+        return .Err(err: e)
     }
     b_flags.Ref().hs_done.Store(true)
     b_flags.Free(h)
     ack := RunLoginExchange(a, &conn, io, cfg, lim, mut st) else e {
         conn.Abandon()
-        return HandshakeOutcome.Err(err: e)
+        return .Err(err: e)
     }
-    return HandshakeOutcome.Ok(res: MakeHandshakeResult(conn, &st, &ack, true))
+    return .Ok(res: MakeHandshakeResult(conn, &st, &ack, true))
 }

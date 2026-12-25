@@ -72,7 +72,7 @@ test "BackupTo copies a database in memory and one in WAL mode to a new file" (s
 
     wal := Filled(a, io, "wal.db")
     defer wal.Close()
-    wal.EnableWal(io, SyncMode.Full).Must()
+    wal.EnableWal(io, .Full).Must()
     wal.Exec(io, "INSERT INTO t VALUES (1000, x'01')").Must()
     wal.BackupTo(a, io, "d/wal.db", &DefaultBackupOptions).Must()
     Assert(Names(a, io, "d") == 2)
@@ -95,11 +95,11 @@ test "BackupTo copies an empty database and every page size" (sys: &System) {
     empty.BackupTo(a, io, "d/empty.db", &DefaultBackupOptions).Must()
     CheckPages(a, io, "d/empty.db", 4096, 0)
     for size in [512, 4096, 65_536] {
-        src := Open(a, io, a.Fmt("{size}.db", (size)).Must()).Must()
+        src := Open(a, io, a.Fmt("{size}.db").Must()).Must()
         defer src.Close()
-        src.Exec(io, a.Fmt("PRAGMA page_size = {size}; CREATE TABLE t(x)", (size)).Must()).Must()
+        src.Exec(io, a.Fmt("PRAGMA page_size = {size}; CREATE TABLE t(x)").Must()).Must()
         src.Exec(io, "PRAGMA journal_mode = WAL; INSERT INTO t VALUES (zeroblob(100000))").Must()
-        path := a.Fmt("d/{size}.db", (size)).Must()
+        path := a.Fmt("d/{size}.db").Must()
         src.BackupTo(a, io, path, &DefaultBackupOptions).Must()
         CheckPages(a, io, path, size, 1)
     }
@@ -169,9 +169,9 @@ test "BackupTo ends with Busy when another connection keeps changing the databas
         conn := Filled(a, io, "live.db")
         defer conn.Close()
         if wal {
-            conn.EnableWal(io, SyncMode.Normal).Must()
+            conn.EnableWal(io, .Normal).Must()
         }
-        Assert(conn.Settings(io).Must().journal == (if wal { JournalMode.Wal } else { JournalMode.Delete }))
+        Assert(conn.Settings(io).Must().journal == (if wal { .Wal } else { .Delete }))
         other := Open(a, io, "live.db").Must()
         defer other.Close()
         // A wait for the other connection's lock is not the Busy meant here.
@@ -202,7 +202,7 @@ test "BackupTo waits one busy timeout for another connection's lock, each time" 
     conn.SetBusyTimeout(io, 1_000).Must()
     other := Open(a, io, "src.db").Must()
     defer other.Close()
-    tx := other.BeginTx(io, TxKind.Exclusive).Must()
+    tx := other.BeginTx(io, .Exclusive).Must()
     defer tx.Abandon()
     // Each restart takes at least 1 us, so trying again after Busy takes seconds more.
     var opts := DefaultBackupOptions
@@ -263,8 +263,8 @@ test "BackupTo refuses what it cannot do and leaves nothing behind" (sys: &Syste
     conn.Rollback(io).Must()
 
     // The first write of the copy, then the flush at the end.
-    for op in [sim.Op.Write, sim.Op.Sync] {
-        sm.FailNext(op, sim.Fault.NoSpace)
+    for op in [sim.Op.Write, .Sync] {
+        sm.FailNext(op, .NoSpace)
         match conn.BackupTo(a, io, "d/a.db", &DefaultBackupOptions) {
             ok(_) { Assert(false) }
             err(_) {}
@@ -301,7 +301,7 @@ test "BackupTo refuses every name SQLite would read, also one that appears meanw
     defer conn.Close()
     opts := SmallSteps()
     for tail in ["", "-wal", "-shm", "-journal"] {
-        name := a.Fmt("d/a.db{tail}", (tail)).Must()
+        name := a.Fmt("d/a.db{tail}").Must()
         for early in [true, false] {
             scope s := io.Scope() {
                 if early {
@@ -332,7 +332,7 @@ FreshPath(sys: &System): str {
         tag = (tag << 8) | u64(b)
     }
     root := fs.TempDir(sys.arena, sys.io).Must()
-    return sys.arena.Fmt("{root}/mk-backup-{tag}.db", (root, tag)).Must()
+    return sys.arena.Fmt("{root}/mk-backup-{tag}.db").Must()
 }
 
 test "BackupTo refuses a link to nothing and keeps it" (sys: &System) {
@@ -346,12 +346,12 @@ test "BackupTo refuses a link to nothing and keeps it" (sys: &System) {
         err(fs.Exists) {}
         _ { Assert(false) }
     }
-    Assert(fs.StatLink(sys.io, path).Must().kind == fs.Kind.Link)
+    Assert(fs.StatLink(sys.io, path).Must().kind == .Link)
 }
 
 test "BackupTo refuses a source whose file layer keeps its files in memory" (sys: &System) {
     path := FreshPath(sys)
-    conn := OpenVfs(sys.arena, sys.io, "/src", Access.Create, "memdb").Must()
+    conn := OpenVfs(sys.arena, sys.io, "/src", .Create, "memdb").Must()
     defer conn.Close()
     conn.Exec(sys.io, "CREATE TABLE t(x); INSERT INTO t VALUES (1)").Must()
     match conn.BackupTo(sys.arena, sys.io, path, &DefaultBackupOptions) {

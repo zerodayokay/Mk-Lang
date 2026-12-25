@@ -42,14 +42,14 @@ export RelativeUnit.Str(self): str {
 
 /// Parses singular or plural ECMA-402 relative unit names (`"day"` / `"days"`, etc.).
 export ParseRelativeUnit(s: str): ?RelativeUnit {
-    if s == "year" || s == "years" { return some(RelativeUnit.Year) }
-    if s == "quarter" || s == "quarters" { return some(RelativeUnit.Quarter) }
-    if s == "month" || s == "months" { return some(RelativeUnit.Month) }
-    if s == "week" || s == "weeks" { return some(RelativeUnit.Week) }
-    if s == "day" || s == "days" { return some(RelativeUnit.Day) }
-    if s == "hour" || s == "hours" { return some(RelativeUnit.Hour) }
-    if s == "minute" || s == "minutes" { return some(RelativeUnit.Minute) }
-    if s == "second" || s == "seconds" { return some(RelativeUnit.Second) }
+    if s == "year" || s == "years" { return some(.Year) }
+    if s == "quarter" || s == "quarters" { return some(.Quarter) }
+    if s == "month" || s == "months" { return some(.Month) }
+    if s == "week" || s == "weeks" { return some(.Week) }
+    if s == "day" || s == "days" { return some(.Day) }
+    if s == "hour" || s == "hours" { return some(.Hour) }
+    if s == "minute" || s == "minutes" { return some(.Minute) }
+    if s == "second" || s == "seconds" { return some(.Second) }
     return none
 }
 
@@ -134,9 +134,7 @@ LookupRelSlot(
     style: RelativeStyle,
     field_idx: int,
 ): str from p {
-    if p.relt.Len() < p.LocaleCount() * 4 {
-        return ""
-    }
+    if p.relt.Len() < p.LocaleCount() * 4 { return "" }
     u_i := UnitIndex(unit)
     s_i := StyleIndex(style)
     // Try requested style, then fall back to Long within same locale before walking parent.
@@ -146,15 +144,11 @@ LookupRelSlot(
         if roff != 0 && roff + 24 * 72 <= p.relt.Len() {
             off := roff + (u_i * 3 + s_i) * 72 + field_idx * 4
             s := p.Str(blob.U32(p.relt, off))
-            if s.Len() > 0 {
-                return s
-            }
+            if s.Len() > 0 { return s }
             if s_i != 0 {
                 off_long := roff + (u_i * 3) * 72 + field_idx * 4
                 sl := p.Str(blob.U32(p.relt, off_long))
-                if sl.Len() > 0 {
-                    return sl
-                }
+                if sl.Len() > 0 { return sl }
             }
         }
         cur = p.ParentOf(cur)
@@ -171,7 +165,7 @@ export RelativeTimeFormat.FormatToParts(
 ): OutOfMemory![]RelativePart from a {
     var out := List[RelativePart].New(a)
     // Check `numeric: "auto"` special relative words (-2, -1, 0, +1, +2).
-    if self.numeric == NumericMode.Auto {
+    if self.numeric == .Auto {
         var auto_field := -1
         if value == -2.0 {
             auto_field = 1
@@ -188,7 +182,7 @@ export RelativeTimeFormat.FormatToParts(
             word := LookupRelSlot(self.prov, self.locale_idx, unit, self.style, auto_field)
             if word.Len() > 0 {
                 try out.Push(RelativePart(
-                    kind: number.PartKind.Literal,
+                    kind: .Literal,
                     value: try a.Dup(word),
                     unit: "",
                 ))
@@ -208,12 +202,12 @@ export RelativeTimeFormat.FormatToParts(
         1,
         21,
         1,
-        number.RoundingMode.HalfExpand,
-        number.RoundingPriority.Auto,
-        number.TrailingZeroDisplay.Auto,
+        .HalfExpand,
+        .Auto,
+        .Auto,
     )
     raw_dec := try rounded.RawDecimalStr(a, 1)
-    pr := plural.PluralRules.New(self.prov, self.lang, plural.PluralType.Cardinal)
+    pr := plural.PluralRules.New(self.prov, self.lang, .Cardinal)
     cat := pr.SelectDecimal(raw_dec)
 
     base_slot := if is_past { 12 } else { 6 }
@@ -241,12 +235,12 @@ export RelativeTimeFormat.FormatToParts(
         }
     }
     if ph < 0 {
-        try out.Push(RelativePart(kind: number.PartKind.Literal, value: try a.Dup(pat), unit: ""))
+        try out.Push(RelativePart(kind: .Literal, value: try a.Dup(pat), unit: ""))
         return out.Done()[..]
     }
     if ph > 0 {
         try out.Push(RelativePart(
-            kind: number.PartKind.Literal,
+            kind: .Literal,
             value: try a.Dup(pat[0..ph]),
             unit: "",
         ))
@@ -256,7 +250,7 @@ export RelativeTimeFormat.FormatToParts(
     }
     if ph + 3 < pb.Len() {
         try out.Push(RelativePart(
-            kind: number.PartKind.Literal,
+            kind: .Literal,
             value: try a.Dup(pat[ph + 3..pb.Len()]),
             unit: "",
         ))

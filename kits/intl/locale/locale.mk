@@ -53,49 +53,33 @@ ToUpperAscii(c: u8): u8 {
 }
 
 AllAlpha(b: []u8): bool {
-    if b.Len() == 0 {
-        return false
-    }
+    if b.Len() == 0 { return false }
     for c in b {
-        if !ascii.IsAlpha(c) {
-            return false
-        }
+        if !ascii.IsAlpha(c) { return false }
     }
     return true
 }
 
 AllDigit(b: []u8): bool {
-    if b.Len() == 0 {
-        return false
-    }
+    if b.Len() == 0 { return false }
     for c in b {
-        if !ascii.IsDigit(c) {
-            return false
-        }
+        if !ascii.IsDigit(c) { return false }
     }
     return true
 }
 
 AllAlnum(b: []u8): bool {
-    if b.Len() == 0 {
-        return false
-    }
+    if b.Len() == 0 { return false }
     for c in b {
-        if !IsAlnum(c) {
-            return false
-        }
+        if !IsAlnum(c) { return false }
     }
     return true
 }
 
 IsValidVariant(b: []u8): bool {
     n := b.Len()
-    if n >= 5 && n <= 8 {
-        return AllAlnum(b)
-    }
-    if n == 4 {
-        return ascii.IsDigit(b[0]) && AllAlnum(b)
-    }
+    if n >= 5 && n <= 8 { return AllAlnum(b) }
+    if n == 4 { return ascii.IsDigit(b[0]) && AllAlnum(b) }
     return false
 }
 
@@ -126,17 +110,13 @@ DupTitle(a: &Arena, b: []u8): OutOfMemory!str from a {
 SplitSubtags(a: &Arena, tag: str): InvalidLocale|OutOfMemory![]str from a {
     b := tag.AsBytes()
     n := b.Len()
-    if n == 0 {
-        fail InvalidLocale
-    }
+    if n == 0 { fail InvalidLocale }
     var count := 1
     var seg_len := 0
     for i in 0..n {
         c := b[i]
         if c == b'-' || c == b'_' {
-            if seg_len == 0 {
-                fail InvalidLocale
-            }
+            if seg_len == 0 { fail InvalidLocale }
             count += 1
             seg_len = 0
         } else if IsAlnum(c) {
@@ -145,9 +125,7 @@ SplitSubtags(a: &Arena, tag: str): InvalidLocale|OutOfMemory![]str from a {
             fail InvalidLocale
         }
     }
-    if seg_len == 0 {
-        fail InvalidLocale
-    }
+    if seg_len == 0 { fail InvalidLocale }
     var out := List[str].New(a)
     var start := 0
     for i in 0..n {
@@ -220,9 +198,7 @@ export Locale.Parse(
     var i := 0
     // Language subtag: 2..3 or 5..8 ASCII alpha (4-letter language is invalid in UTS-35).
     lb := parts[0].AsBytes()
-    if !AllAlpha(lb) || lb.Len() < 2 || lb.Len() == 4 || lb.Len() > 8 {
-        fail InvalidLocale
-    }
+    if !AllAlpha(lb) || lb.Len() < 2 || lb.Len() == 4 || lb.Len() > 8 { fail InvalidLocale }
     var lang := try DupLower(a, lb)
     i = 1
     // Extlang (optional 3-alpha subtag following 2..3-alpha language): map to primary language per BCP-47.
@@ -262,9 +238,7 @@ export Locale.Parse(
         lv := try DupLower(a, parts[i].AsBytes())
         // Reject duplicate variant subtags per BCP-47 / ECMA-402.
         for k in 0..vcount {
-            if vbuf[k] == lv {
-                fail InvalidLocale
-            }
+            if vbuf[k] == lv { fail InvalidLocale }
         }
         if vcount < 8 {
             vbuf[vcount] = lv
@@ -298,20 +272,14 @@ export Locale.Parse(
 
     for i < n {
         sb := parts[i].AsBytes()
-        if sb.Len() != 1 || !IsAlnum(sb[0]) {
-            fail InvalidLocale
-        }
+        if sb.Len() != 1 || !IsAlnum(sb[0]) { fail InvalidLocale }
         sing := ascii.Lower(sb[0])
         if sing == b'x' {
             i += 1
-            if i >= n {
-                fail InvalidLocale
-            }
+            if i >= n { fail InvalidLocale }
             var t := Text.New(a)
             for j in i..n {
-                if parts[j].Len() < 1 || parts[j].Len() > 8 {
-                    fail InvalidLocale
-                }
+                if parts[j].Len() < 1 || parts[j].Len() > 8 { fail InvalidLocale }
                 if j > i {
                     try t.Push("-")
                 }
@@ -321,22 +289,16 @@ export Locale.Parse(
             i = n
             break
         }
-        if sing < b'a' || sing > b'z' {
-            fail InvalidLocale
-        }
+        if sing < b'a' || sing > b'z' { fail InvalidLocale }
         sidx := int(sing - b'a')
-        if seen_sing[sidx] {
-            fail InvalidLocale
-        }
+        if seen_sing[sidx] { fail InvalidLocale }
         seen_sing[sidx] = true
         i += 1
         seg_start := i
         for i < n && parts[i].Len() >= 2 && parts[i].Len() <= 8 {
             i += 1
         }
-        if i == seg_start {
-            fail InvalidLocale
-        }
+        if i == seg_start { fail InvalidLocale }
         if sing == b'u' {
             var k := seg_start
             // Leading attributes (length 3..8 before first 2-char key)
@@ -350,9 +312,7 @@ export Locale.Parse(
             }
             u_attrs = attr_t.Done()
             for k < i {
-                if parts[k].Len() != 2 {
-                    fail InvalidLocale
-                }
+                if parts[k].Len() != 2 { fail InvalidLocale }
                 ek := try DupLower(a, parts[k].AsBytes())
                 k += 1
                 var vt := Text.New(a)
@@ -445,9 +405,11 @@ export Locale.Canonicalize(&self, a: &Arena, p: &blob.Provider): OutOfMemory!Loc
         // Try language-region replacement first (e.g. sh-BA -> sr-Latn-BA, zh-TW etc.)
         if region.Len() > 0 {
             var lr := Text.New(a)
-            try lr.Push(lang)
-            try lr.Push("-")
-            try lr.Push(region)
+            try {
+                lr.Push(lang)
+                lr.Push("-")
+                lr.Push(region)
+            }
             if sid := p.KvLookup(p.alia, off_lang, lr.Str().AsBytes()) {
                 rep := try a.Dup(p.Str(sid))
                 return try ApplyAliasRep(a, self, rep)
@@ -457,25 +419,21 @@ export Locale.Canonicalize(&self, a: &Arena, p: &blob.Provider): OutOfMemory!Loc
             rep := try a.Dup(p.Str(sid))
             return try ApplyAliasRep(a, self, rep)
         }
-        if script.Len() > 0 {
-            if sid := p.KvLookup(p.alia, off_script, script.AsBytes()) {
-                script = try a.Dup(p.Str(sid))
-            }
+        if script.Len() > 0, sid := p.KvLookup(p.alia, off_script, script.AsBytes()) {
+            script = try a.Dup(p.Str(sid))
         }
-        if region.Len() > 0 {
-            if sid := p.KvLookup(p.alia, off_region, region.AsBytes()) {
-                rep := p.Str(sid)
-                // Territory aliases with multiple space-separated replacements pick the first.
-                rb := rep.AsBytes()
-                var sp := rb.Len()
-                for k in 0..rb.Len() {
-                    if rb[k] == b' ' {
-                        sp = k
-                        break
-                    }
+        if region.Len() > 0, sid := p.KvLookup(p.alia, off_region, region.AsBytes()) {
+            rep := p.Str(sid)
+            // Territory aliases with multiple space-separated replacements pick the first.
+            rb := rep.AsBytes()
+            var sp := rb.Len()
+            for k in 0..rb.Len() {
+                if rb[k] == b' ' {
+                    sp = k
+                    break
                 }
-                region = try a.Dup(rep[0..sp])
             }
+            region = try a.Dup(rep[0..sp])
         }
     }
     return Locale(
@@ -558,75 +516,65 @@ LookupLikely(
     script: str,
     region: str,
 ): OutOfMemory!?str from p {
-    if p.lksb.Len() < 4 {
-        return none
-    }
+    if p.lksb.Len() < 4 { return none }
     // UTS-35 lookup order:
     // 1. lang-script-region, 2. lang-region, 3. lang-script, 4. lang, 5. und-script-region, 6. und-script, 7. und-region, 8. und
     var key := Text.New(a)
     if lang.Len() > 0 && lang != "und" {
         if script.Len() > 0 && region.Len() > 0 {
             key.Clear()
-            try key.Push(lang)
-            try key.Push("-")
-            try key.Push(script)
-            try key.Push("-")
-            try key.Push(region)
-            if sid := p.KvLookup(p.lksb, 0, key.Str().AsBytes()) {
-                return some(p.Str(sid))
+            try {
+                key.Push(lang)
+                key.Push("-")
+                key.Push(script)
+                key.Push("-")
+                key.Push(region)
             }
+            if sid := p.KvLookup(p.lksb, 0, key.Str().AsBytes()) { return some(p.Str(sid)) }
         }
         if region.Len() > 0 {
             key.Clear()
-            try key.Push(lang)
-            try key.Push("-")
-            try key.Push(region)
-            if sid := p.KvLookup(p.lksb, 0, key.Str().AsBytes()) {
-                return some(p.Str(sid))
+            try {
+                key.Push(lang)
+                key.Push("-")
+                key.Push(region)
             }
+            if sid := p.KvLookup(p.lksb, 0, key.Str().AsBytes()) { return some(p.Str(sid)) }
         }
         if script.Len() > 0 {
             key.Clear()
-            try key.Push(lang)
-            try key.Push("-")
-            try key.Push(script)
-            if sid := p.KvLookup(p.lksb, 0, key.Str().AsBytes()) {
-                return some(p.Str(sid))
+            try {
+                key.Push(lang)
+                key.Push("-")
+                key.Push(script)
             }
+            if sid := p.KvLookup(p.lksb, 0, key.Str().AsBytes()) { return some(p.Str(sid)) }
         }
-        if sid := p.KvLookup(p.lksb, 0, lang.AsBytes()) {
-            return some(p.Str(sid))
-        }
+        if sid := p.KvLookup(p.lksb, 0, lang.AsBytes()) { return some(p.Str(sid)) }
     }
     if script.Len() > 0 && region.Len() > 0 {
         key.Clear()
-        try key.Push("und-")
-        try key.Push(script)
-        try key.Push("-")
-        try key.Push(region)
-        if sid := p.KvLookup(p.lksb, 0, key.Str().AsBytes()) {
-            return some(p.Str(sid))
+        try {
+            key.Push("und-")
+            key.Push(script)
+            key.Push("-")
+            key.Push(region)
         }
+        if sid := p.KvLookup(p.lksb, 0, key.Str().AsBytes()) { return some(p.Str(sid)) }
     }
     if script.Len() > 0 {
         key.Clear()
         try key.Push("und-")
         try key.Push(script)
-        if sid := p.KvLookup(p.lksb, 0, key.Str().AsBytes()) {
-            return some(p.Str(sid))
-        }
+        if sid := p.KvLookup(p.lksb, 0, key.Str().AsBytes()) { return some(p.Str(sid)) }
     }
     if region.Len() > 0 {
         key.Clear()
         try key.Push("und-")
         try key.Push(region)
-        if sid := p.KvLookup(p.lksb, 0, key.Str().AsBytes()) {
-            return some(p.Str(sid))
-        }
+        if sid := p.KvLookup(p.lksb, 0, key.Str().AsBytes()) { return some(p.Str(sid)) }
     }
-    if sid := p.KvLookup(p.lksb, 0, "und".AsBytes()) {
-        return some(p.Str(sid))
-    }
+    if sid := p.KvLookup(p.lksb, 0, "und".AsBytes()) { return some(p.Str(sid)) }
     return none
 }
 
@@ -666,9 +614,11 @@ export Locale.Maximize(&self, a: &Arena, p: &blob.Provider): OutOfMemory!Locale 
             region = try a.Dup(region)
         }
     } else {
-        lang = try a.Dup(lang)
-        script = try a.Dup(script)
-        region = try a.Dup(region)
+        try {
+            lang = a.Dup(lang)
+            script = a.Dup(script)
+            region = a.Dup(region)
+        }
     }
     return Locale(
         language: lang,
@@ -788,9 +738,7 @@ export Locale.Format(&self, a: &Arena): OutOfMemory!str from a {
 /// returning `some(value)` (`""` for boolean `true`) or `none`.
 export Locale.GetExt(&self, key: str): ?str from self {
     for e in self.u_exts {
-        if e.key == key {
-            return some(e.value)
-        }
+        if e.key == key { return some(e.value) }
     }
     return none
 }
@@ -817,9 +765,7 @@ export Locale.CaseFirst(&self): ?str from self {
 
 /// Returns whether `-u-kn` numeric collation is enabled (`true` for `-u-kn` or `-u-kn-true`).
 export Locale.Numeric(&self): bool {
-    if v := self.GetExt("kn") {
-        return v == "" || v == "true"
-    }
+    if v := self.GetExt("kn") { return v == "" || v == "true" }
     return false
 }
 

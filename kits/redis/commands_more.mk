@@ -120,9 +120,11 @@ EncodeZAddInto(
     if opts.ch {
         argc += 1
     }
-    try AppendArrayHeader(alloc, dst, argc)
-    try AppendBulkStr(alloc, dst, "ZADD")
-    try AppendBulkStr(alloc, dst, key)
+    try {
+        AppendArrayHeader(alloc, dst, argc)
+        AppendBulkStr(alloc, dst, "ZADD")
+        AppendBulkStr(alloc, dst, key)
+    }
     if opts.nx {
         try AppendBulkStr(alloc, dst, "NX")
     } else if opts.xx {
@@ -146,21 +148,14 @@ EncodeZAddInto(
 // and RESP2 flat arrays (`[member, score, ...]`) into []ZMember.
 DecodeZMembers(a: &Arena, val: Value into a): Error![]ZMember from a, val {
     items := try val.AsArray()
-    if items.Len() == 0 {
-        return List[ZMember].New(a).Done()[..]
-    }
+    if items.Len() == 0 { return List[ZMember].New(a).Done()[..] }
     // Check whether elements are RESP3 2-element [member, score] arrays.
-    nested := match items[0] {
-        .Array(..) { true }
-        _ { false }
-    }
+    nested := items[0] is .Array(..)
     if nested {
         var out := try List[ZMember].WithCapacity(a, items.Len())
         for item in items {
             pair := try item.AsArray()
-            if pair.Len() != 2 {
-                fail UnexpectedReply(want: "2-element zset pair", got: "array")
-            }
+            if pair.Len() != 2 { fail UnexpectedReply(want: "2-element zset pair", got: "array") }
             try out.Push(ZMember(member: try pair[0].AsStr(), score: try pair[1].AsF64()))
         }
         return out.Done()[..]
@@ -181,16 +176,12 @@ DecodeZMembers(a: &Arena, val: Value into a): Error![]ZMember from a, val {
 
 // DecodeStreamEntries decodes an array of `[id, [k0, v0, ...]]` entries.
 DecodeStreamEntries(a: &Arena, val: Value into a): Error![]StreamEntry from a, val {
-    if val.IsNull() {
-        return List[StreamEntry].New(a).Done()[..]
-    }
+    if val.IsNull() { return List[StreamEntry].New(a).Done()[..] }
     items := try val.AsArray()
     var out := try List[StreamEntry].WithCapacity(a, items.Len())
     for item in items {
         pair := try item.AsArray()
-        if pair.Len() != 2 {
-            fail UnexpectedReply(want: "2-element stream entry", got: "array")
-        }
+        if pair.Len() != 2 { fail UnexpectedReply(want: "2-element stream entry", got: "array") }
         id := try pair[0].AsStr()
         values := try DecodeFieldValues(a, pair[1])
         try out.Push(StreamEntry(id, values))
@@ -239,12 +230,8 @@ DecodeStreamResults(a: &Arena, val: Value into a): Error![]StreamResult from a, 
 
 /// Adds members to set key (`SADD`), returning the number of newly added members.
 export Client.SAdd(mut self, io: Io, key: str, members: []str): Error!i64 {
-    if members.Len() == 0 {
-        return 0
-    }
-    if self.dirty {
-        fail DirtyConn
-    }
+    if members.Len() == 0 { return 0 }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     try EncodeCmdKeyArgs(self.heap.Alloc(), mut self.tx, "SADD", key, members)
     return try self.SendAndExpectInt(io)
@@ -252,12 +239,8 @@ export Client.SAdd(mut self, io: Io, key: str, members: []str): Error!i64 {
 
 /// Removes members from set key (`SREM`), returning the count removed.
 export Client.SRem(mut self, io: Io, key: str, members: []str): Error!i64 {
-    if members.Len() == 0 {
-        return 0
-    }
-    if self.dirty {
-        fail DirtyConn
-    }
+    if members.Len() == 0 { return 0 }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     try EncodeCmdKeyArgs(self.heap.Alloc(), mut self.tx, "SREM", key, members)
     return try self.SendAndExpectInt(io)
@@ -272,28 +255,28 @@ export Client.SMembers(mut self, a: &Arena, io: Io, key: str): Error![]str from 
 
 /// Reports whether member belongs to set key (`SISMEMBER`).
 export Client.SIsMember(mut self, io: Io, key: str, member: str): Error!bool {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.tx, 3)
-    try AppendBulkStr(alloc, mut self.tx, "SISMEMBER")
-    try AppendBulkStr(alloc, mut self.tx, key)
-    try AppendBulkStr(alloc, mut self.tx, member)
+    try {
+        AppendArrayHeader(alloc, mut self.tx, 3)
+        AppendBulkStr(alloc, mut self.tx, "SISMEMBER")
+        AppendBulkStr(alloc, mut self.tx, key)
+        AppendBulkStr(alloc, mut self.tx, member)
+    }
     return try self.SendAndExpectBool(io)
 }
 
 /// Returns the cardinality of set key (`SCARD`).
 export Client.SCard(mut self, io: Io, key: str): Error!i64 {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.tx, 2)
-    try AppendBulkStr(alloc, mut self.tx, "SCARD")
-    try AppendBulkStr(alloc, mut self.tx, key)
+    try {
+        AppendArrayHeader(alloc, mut self.tx, 2)
+        AppendBulkStr(alloc, mut self.tx, "SCARD")
+        AppendBulkStr(alloc, mut self.tx, key)
+    }
     return try self.SendAndExpectInt(io)
 }
 
@@ -306,9 +289,7 @@ export Client.SScan(
     cursor: str,
     opts: &ScanOpts,
 ): Error!SScanPage from a {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
     pat := OptStrText(opts.pattern)
@@ -319,10 +300,12 @@ export Client.SScan(
     if opts.count > 0 {
         argc += 2
     }
-    try AppendArrayHeader(alloc, mut self.tx, argc)
-    try AppendBulkStr(alloc, mut self.tx, "SSCAN")
-    try AppendBulkStr(alloc, mut self.tx, key)
-    try AppendBulkStr(alloc, mut self.tx, if cursor.Len() > 0 { cursor } else { "0" })
+    try {
+        AppendArrayHeader(alloc, mut self.tx, argc)
+        AppendBulkStr(alloc, mut self.tx, "SSCAN")
+        AppendBulkStr(alloc, mut self.tx, key)
+        AppendBulkStr(alloc, mut self.tx, if cursor.Len() > 0 { cursor } else { "0" })
+    }
     if pat.Len() > 0 {
         try AppendBulkStr(alloc, mut self.tx, "MATCH")
         try AppendBulkStr(alloc, mut self.tx, pat)
@@ -333,9 +316,7 @@ export Client.SScan(
     }
     val := try self.SendAndRead(a, io)
     pair := try val.AsArray()
-    if pair.Len() != 2 {
-        fail UnexpectedReply(want: "2-element sscan array", got: "array")
-    }
+    if pair.Len() != 2 { fail UnexpectedReply(want: "2-element sscan array", got: "array") }
     next_cursor := try pair[0].AsStr()
     members := try DecodeStrArray(a, pair[1])
     return SScanPage(cursor: next_cursor, members)
@@ -353,12 +334,8 @@ export Client.ZAdd(
     members: []ZMember,
     opts: &ZAddOpts,
 ): Error!i64 {
-    if members.Len() == 0 {
-        return 0
-    }
-    if self.dirty {
-        fail DirtyConn
-    }
+    if members.Len() == 0 { return 0 }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     try EncodeZAddInto(self.heap.Alloc(), mut self.tx, key, members, opts)
     return try self.SendAndExpectInt(io)
@@ -366,12 +343,8 @@ export Client.ZAdd(
 
 /// Removes members from sorted set key (`ZREM`), returning the count removed.
 export Client.ZRem(mut self, io: Io, key: str, members: []str): Error!i64 {
-    if members.Len() == 0 {
-        return 0
-    }
-    if self.dirty {
-        fail DirtyConn
-    }
+    if members.Len() == 0 { return 0 }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     try EncodeCmdKeyArgs(self.heap.Alloc(), mut self.tx, "ZREM", key, members)
     return try self.SendAndExpectInt(io)
@@ -386,16 +359,16 @@ export Client.ZRange(
     start: i64,
     stop: i64,
 ): Error![]str from a {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.tx, 4)
-    try AppendBulkStr(alloc, mut self.tx, "ZRANGE")
-    try AppendBulkStr(alloc, mut self.tx, key)
-    try AppendBulkI64(alloc, mut self.tx, start)
-    try AppendBulkI64(alloc, mut self.tx, stop)
+    try {
+        AppendArrayHeader(alloc, mut self.tx, 4)
+        AppendBulkStr(alloc, mut self.tx, "ZRANGE")
+        AppendBulkStr(alloc, mut self.tx, key)
+        AppendBulkI64(alloc, mut self.tx, start)
+        AppendBulkI64(alloc, mut self.tx, stop)
+    }
     val := try self.SendAndRead(a, io)
     return try DecodeStrArray(a, val)
 }
@@ -410,86 +383,82 @@ export Client.ZRangeWithScores(
     start: i64,
     stop: i64,
 ): Error![]ZMember from a {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.tx, 5)
-    try AppendBulkStr(alloc, mut self.tx, "ZRANGE")
-    try AppendBulkStr(alloc, mut self.tx, key)
-    try AppendBulkI64(alloc, mut self.tx, start)
-    try AppendBulkI64(alloc, mut self.tx, stop)
-    try AppendBulkStr(alloc, mut self.tx, "WITHSCORES")
+    try {
+        AppendArrayHeader(alloc, mut self.tx, 5)
+        AppendBulkStr(alloc, mut self.tx, "ZRANGE")
+        AppendBulkStr(alloc, mut self.tx, key)
+        AppendBulkI64(alloc, mut self.tx, start)
+        AppendBulkI64(alloc, mut self.tx, stop)
+        AppendBulkStr(alloc, mut self.tx, "WITHSCORES")
+    }
     val := try self.SendAndRead(a, io)
     return try DecodeZMembers(a, val)
 }
 
 /// Returns the score of member in sorted set key (`ZSCORE`), or none if absent.
 export Client.ZScore(mut self, io: Io, key: str, member: str): Error!?f64 {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.tx, 3)
-    try AppendBulkStr(alloc, mut self.tx, "ZSCORE")
-    try AppendBulkStr(alloc, mut self.tx, key)
-    try AppendBulkStr(alloc, mut self.tx, member)
+    try {
+        AppendArrayHeader(alloc, mut self.tx, 3)
+        AppendBulkStr(alloc, mut self.tx, "ZSCORE")
+        AppendBulkStr(alloc, mut self.tx, key)
+        AppendBulkStr(alloc, mut self.tx, member)
+    }
     var scratch := try Arena.New(self.heap)
     defer scratch.Free()
     val := try self.SendAndRead(&scratch, io)
-    if val.IsNull() {
-        return none
-    }
+    if val.IsNull() { return none }
     return some(try val.AsF64())
 }
 
 /// Returns the 0-based ascending rank of member (`ZRANK`), or none if absent.
 export Client.ZRank(mut self, io: Io, key: str, member: str): Error!?i64 {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.tx, 3)
-    try AppendBulkStr(alloc, mut self.tx, "ZRANK")
-    try AppendBulkStr(alloc, mut self.tx, key)
-    try AppendBulkStr(alloc, mut self.tx, member)
+    try {
+        AppendArrayHeader(alloc, mut self.tx, 3)
+        AppendBulkStr(alloc, mut self.tx, "ZRANK")
+        AppendBulkStr(alloc, mut self.tx, key)
+        AppendBulkStr(alloc, mut self.tx, member)
+    }
     var scratch := try Arena.New(self.heap)
     defer scratch.Free()
     val := try self.SendAndRead(&scratch, io)
-    if val.IsNull() {
-        return none
-    }
+    if val.IsNull() { return none }
     return some(try val.AsInt())
 }
 
 /// Returns the cardinality of sorted set key (`ZCARD`).
 export Client.ZCard(mut self, io: Io, key: str): Error!i64 {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.tx, 2)
-    try AppendBulkStr(alloc, mut self.tx, "ZCARD")
-    try AppendBulkStr(alloc, mut self.tx, key)
+    try {
+        AppendArrayHeader(alloc, mut self.tx, 2)
+        AppendBulkStr(alloc, mut self.tx, "ZCARD")
+        AppendBulkStr(alloc, mut self.tx, key)
+    }
     return try self.SendAndExpectInt(io)
 }
 
 /// Increments the score of member by delta (`ZINCRBY`), returning the new score.
 export Client.ZIncrBy(mut self, io: Io, key: str, delta: f64, member: str): Error!f64 {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.tx, 4)
-    try AppendBulkStr(alloc, mut self.tx, "ZINCRBY")
-    try AppendBulkStr(alloc, mut self.tx, key)
-    try AppendBulkF64(alloc, mut self.tx, delta)
-    try AppendBulkStr(alloc, mut self.tx, member)
+    try {
+        AppendArrayHeader(alloc, mut self.tx, 4)
+        AppendBulkStr(alloc, mut self.tx, "ZINCRBY")
+        AppendBulkStr(alloc, mut self.tx, key)
+        AppendBulkF64(alloc, mut self.tx, delta)
+        AppendBulkStr(alloc, mut self.tx, member)
+    }
     return try self.SendAndExpectF64(io)
 }
 
@@ -502,9 +471,7 @@ export Client.ZScan(
     cursor: str,
     opts: &ScanOpts,
 ): Error!ZScanPage from a {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
     pat := OptStrText(opts.pattern)
@@ -515,10 +482,12 @@ export Client.ZScan(
     if opts.count > 0 {
         argc += 2
     }
-    try AppendArrayHeader(alloc, mut self.tx, argc)
-    try AppendBulkStr(alloc, mut self.tx, "ZSCAN")
-    try AppendBulkStr(alloc, mut self.tx, key)
-    try AppendBulkStr(alloc, mut self.tx, if cursor.Len() > 0 { cursor } else { "0" })
+    try {
+        AppendArrayHeader(alloc, mut self.tx, argc)
+        AppendBulkStr(alloc, mut self.tx, "ZSCAN")
+        AppendBulkStr(alloc, mut self.tx, key)
+        AppendBulkStr(alloc, mut self.tx, if cursor.Len() > 0 { cursor } else { "0" })
+    }
     if pat.Len() > 0 {
         try AppendBulkStr(alloc, mut self.tx, "MATCH")
         try AppendBulkStr(alloc, mut self.tx, pat)
@@ -529,9 +498,7 @@ export Client.ZScan(
     }
     val := try self.SendAndRead(a, io)
     pair := try val.AsArray()
-    if pair.Len() != 2 {
-        fail UnexpectedReply(want: "2-element zscan array", got: "array")
-    }
+    if pair.Len() != 2 { fail UnexpectedReply(want: "2-element zscan array", got: "array") }
     next_cursor := try pair[0].AsStr()
     members := try DecodeZMembers(a, pair[1])
     return ZScanPage(cursor: next_cursor, members)
@@ -553,9 +520,7 @@ export Client.XAdd(
     if values.Len() == 0 {
         fail ProtocolError(detail: "XADD requires at least one field-value pair")
     }
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
     var argc := 3 + 2 * values.Len()
@@ -565,9 +530,11 @@ export Client.XAdd(
     if opts.max_len > 0 {
         argc += if opts.approx { 3 } else { 2 }
     }
-    try AppendArrayHeader(alloc, mut self.tx, argc)
-    try AppendBulkStr(alloc, mut self.tx, "XADD")
-    try AppendBulkStr(alloc, mut self.tx, stream)
+    try {
+        AppendArrayHeader(alloc, mut self.tx, argc)
+        AppendBulkStr(alloc, mut self.tx, "XADD")
+        AppendBulkStr(alloc, mut self.tx, stream)
+    }
     if opts.nomkstream {
         try AppendBulkStr(alloc, mut self.tx, "NOMKSTREAM")
     }
@@ -598,17 +565,17 @@ export Client.XRange(
     end: str,
     count: i64,
 ): Error![]StreamEntry from a {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
     argc := if count > 0 { 6 } else { 4 }
-    try AppendArrayHeader(alloc, mut self.tx, argc)
-    try AppendBulkStr(alloc, mut self.tx, "XRANGE")
-    try AppendBulkStr(alloc, mut self.tx, stream)
-    try AppendBulkStr(alloc, mut self.tx, start)
-    try AppendBulkStr(alloc, mut self.tx, end)
+    try {
+        AppendArrayHeader(alloc, mut self.tx, argc)
+        AppendBulkStr(alloc, mut self.tx, "XRANGE")
+        AppendBulkStr(alloc, mut self.tx, stream)
+        AppendBulkStr(alloc, mut self.tx, start)
+        AppendBulkStr(alloc, mut self.tx, end)
+    }
     if count > 0 {
         try AppendBulkStr(alloc, mut self.tx, "COUNT")
         try AppendBulkI64(alloc, mut self.tx, count)
@@ -625,12 +592,8 @@ export Client.XRead(
     streams: []StreamPos,
     opts: &XReadOpts,
 ): Error![]StreamResult from a {
-    if streams.Len() == 0 {
-        return List[StreamResult].New(a).Done()[..]
-    }
-    if self.dirty {
-        fail DirtyConn
-    }
+    if streams.Len() == 0 { return List[StreamResult].New(a).Done()[..] }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
     var argc := 2 + 2 * streams.Len()
@@ -663,14 +626,14 @@ export Client.XRead(
 
 /// Returns the number of entries in stream (`XLEN`).
 export Client.XLen(mut self, io: Io, stream: str): Error!i64 {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.tx, 2)
-    try AppendBulkStr(alloc, mut self.tx, "XLEN")
-    try AppendBulkStr(alloc, mut self.tx, stream)
+    try {
+        AppendArrayHeader(alloc, mut self.tx, 2)
+        AppendBulkStr(alloc, mut self.tx, "XLEN")
+        AppendBulkStr(alloc, mut self.tx, stream)
+    }
     return try self.SendAndExpectInt(io)
 }
 
@@ -684,18 +647,18 @@ export Client.XGroupCreate(
     id: str,
     mkstream: bool,
 ): Error!void {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
     argc := if mkstream { 6 } else { 5 }
-    try AppendArrayHeader(alloc, mut self.tx, argc)
-    try AppendBulkStr(alloc, mut self.tx, "XGROUP")
-    try AppendBulkStr(alloc, mut self.tx, "CREATE")
-    try AppendBulkStr(alloc, mut self.tx, stream)
-    try AppendBulkStr(alloc, mut self.tx, group)
-    try AppendBulkStr(alloc, mut self.tx, id)
+    try {
+        AppendArrayHeader(alloc, mut self.tx, argc)
+        AppendBulkStr(alloc, mut self.tx, "XGROUP")
+        AppendBulkStr(alloc, mut self.tx, "CREATE")
+        AppendBulkStr(alloc, mut self.tx, stream)
+        AppendBulkStr(alloc, mut self.tx, group)
+        AppendBulkStr(alloc, mut self.tx, id)
+    }
     if mkstream {
         try AppendBulkStr(alloc, mut self.tx, "MKSTREAM")
     }
@@ -712,12 +675,8 @@ export Client.XReadGroup(
     streams: []StreamPos,
     opts: &XReadOpts,
 ): Error![]StreamResult from a {
-    if streams.Len() == 0 {
-        return List[StreamResult].New(a).Done()[..]
-    }
-    if self.dirty {
-        fail DirtyConn
-    }
+    if streams.Len() == 0 { return List[StreamResult].New(a).Done()[..] }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
     var argc := 5 + 2 * streams.Len()
@@ -730,11 +689,13 @@ export Client.XReadGroup(
     if opts.noack {
         argc += 1
     }
-    try AppendArrayHeader(alloc, mut self.tx, argc)
-    try AppendBulkStr(alloc, mut self.tx, "XREADGROUP")
-    try AppendBulkStr(alloc, mut self.tx, "GROUP")
-    try AppendBulkStr(alloc, mut self.tx, group)
-    try AppendBulkStr(alloc, mut self.tx, consumer)
+    try {
+        AppendArrayHeader(alloc, mut self.tx, argc)
+        AppendBulkStr(alloc, mut self.tx, "XREADGROUP")
+        AppendBulkStr(alloc, mut self.tx, "GROUP")
+        AppendBulkStr(alloc, mut self.tx, group)
+        AppendBulkStr(alloc, mut self.tx, consumer)
+    }
     if opts.count > 0 {
         try AppendBulkStr(alloc, mut self.tx, "COUNT")
         try AppendBulkI64(alloc, mut self.tx, opts.count)
@@ -759,18 +720,16 @@ export Client.XReadGroup(
 
 /// Acknowledges processed messages in a stream consumer group (`XACK`).
 export Client.XAck(mut self, io: Io, stream: str, group: str, ids: []str): Error!i64 {
-    if ids.Len() == 0 {
-        return 0
-    }
-    if self.dirty {
-        fail DirtyConn
-    }
+    if ids.Len() == 0 { return 0 }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.tx, 3 + ids.Len())
-    try AppendBulkStr(alloc, mut self.tx, "XACK")
-    try AppendBulkStr(alloc, mut self.tx, stream)
-    try AppendBulkStr(alloc, mut self.tx, group)
+    try {
+        AppendArrayHeader(alloc, mut self.tx, 3 + ids.Len())
+        AppendBulkStr(alloc, mut self.tx, "XACK")
+        AppendBulkStr(alloc, mut self.tx, stream)
+        AppendBulkStr(alloc, mut self.tx, group)
+    }
     for id in ids {
         try AppendBulkStr(alloc, mut self.tx, id)
     }
@@ -787,8 +746,8 @@ Sha1HexStack(script: str, dst: mut [40]u8) {
     hex := LowerHexDigits.AsBytes()
     for i in 0..20 {
         b := digest[i]
-        dst[2 * i] = hex[int(b >> 4)]
-        dst[2 * i + 1] = hex[int(b & 15)]
+        dst[2 * i] = hex[b >> 4]
+        dst[2 * i + 1] = hex[b & 15]
     }
 }
 
@@ -808,15 +767,15 @@ Client.EvalExec(
     keys: []str,
     args: []Arg,
 ): Error!Value from a {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.tx, 3 + keys.Len() + args.Len())
-    try AppendBulkStr(alloc, mut self.tx, cmd)
-    try AppendBulkStr(alloc, mut self.tx, script_or_sha)
-    try AppendBulkI64(alloc, mut self.tx, i64(keys.Len()))
+    try {
+        AppendArrayHeader(alloc, mut self.tx, 3 + keys.Len() + args.Len())
+        AppendBulkStr(alloc, mut self.tx, cmd)
+        AppendBulkStr(alloc, mut self.tx, script_or_sha)
+        AppendBulkI64(alloc, mut self.tx, i64(keys.Len()))
+    }
     for k in keys {
         try AppendBulkStr(alloc, mut self.tx, k)
     }
@@ -873,9 +832,7 @@ export Client.EvalOrLoad(
     Sha1HexStack(script, mut sha_buf)
     sha := str.From(&sha_buf).Must()
     return self.EvalSha(a, io, sha, keys, args) else e {
-        if !IsNoScript(e) {
-            fail e
-        }
+        if !IsNoScript(e) { fail e }
         var scratch := try a.Sub()
         defer scratch.Free()
         loaded := try self.ScriptLoad(&scratch, io, script)

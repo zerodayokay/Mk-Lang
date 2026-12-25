@@ -4,9 +4,9 @@
 // How: round-trip the first and last days and check adjacent signed years.
 
 test "Calendar edge maps the day before Meiji to the Gregorian era" {
-    old := FromIso(CalendarId.Japanese, IsoDate(year: 1868, month: 9, day: 7))
-    first := FromIso(CalendarId.Japanese, IsoDate(year: 1868, month: 9, day: 8))
-    bce := FromIso(CalendarId.Japanese, IsoDate(year: 0, month: 12, day: 31))
+    old := FromIso(.Japanese, IsoDate(year: 1868, month: 9, day: 7))
+    first := FromIso(.Japanese, IsoDate(year: 1868, month: 9, day: 8))
+    bce := FromIso(.Japanese, IsoDate(year: 0, month: 12, day: 31))
     Assert(old.year == 1868 && old.era == "ce" && old.era_year == 1868 && old.era_idx == 6)
     Assert(first.era == "meiji" && first.era_year == 1 && first.era_idx == 0)
     Assert(bce.era == "bce" && bce.era_year == 1 && bce.era_idx == 5)
@@ -48,7 +48,7 @@ test "Calendar edge Persian dates at the ends of the millisecond range" {
         106_751_991_167,
     ]
     for epoch in days {
-        cd := FromEpochDays(CalendarId.Persian, epoch)
+        cd := FromEpochDays(.Persian, epoch)
         Assert(cd.year != 0 && cd.month >= 1 && cd.month <= 12)
         Assert(cd.day > 0 && cd.day <= cd.days_in_month)
         Assert(cd.days_in_year == 365 || cd.days_in_year == 366)
@@ -74,16 +74,16 @@ test "Calendar edge neighboring lunar years agree across the correction bounds" 
 }
 
 test "Calendar edge negative dates keep single era years positive" {
-    for cal in [CalendarId.Persian, CalendarId.Indian, CalendarId.Coptic, CalendarId.Buddhist,
-        CalendarId.Ethioaa, CalendarId.Hebrew] {
+    for cal in [CalendarId.Persian, .Indian, .Coptic, .Buddhist,
+        .Ethioaa, .Hebrew] {
         epoch := ToEpochDays(cal, -42, 1, 1)
         projected := FromEpochDays(cal, epoch)
         Assert(projected.year == -42 && projected.era_year == 1)
         Assert(projected.month == 1 && projected.day == 1)
     }
-    ancient := FromIso(CalendarId.Ethiopic, IsoDate(year: -6000, month: 1, day: 1))
+    ancient := FromIso(.Ethiopic, IsoDate(year: -6000, month: 1, day: 1))
     Assert(ancient.year < -5500 && ancient.era_year == 1)
-    before := FromIso(CalendarId.Gregory, IsoDate(year: -44, month: 3, day: 15))
+    before := FromIso(.Gregory, IsoDate(year: -44, month: 3, day: 15))
     Assert(before.year == -44 && before.era_year == 45 && before.era == "bce")
 }
 
@@ -91,7 +91,7 @@ test "Calendar edge negative January and March dates preserve the month and day"
     for y in [-5000, -1000, -622, -400, -100, -44, -1, 0, 1, 620, 621, 622, 623] {
         for m in [1, 2, 3, 4, 12] {
             iso := IsoDate(year: Cast[i32](y), month: Cast[u8](m), day: 1)
-            d := FromIso(CalendarId.Persian, iso)
+            d := FromIso(.Persian, iso)
             Assert(d.year != 0 && d.month >= 1 && d.month <= 12)
             Assert(d.day >= 1 && d.day <= d.days_in_month)
             back := ToIso(d.cal, d.year, d.month, d.day)

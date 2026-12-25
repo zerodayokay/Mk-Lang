@@ -30,12 +30,12 @@ test "HTTP Kit byte range intervals and suffixes" (sys: &System) {
         for start in 0..20 {
             for last in 0..20 {
                 scratch.Reset()
-                value := try scratch.Fmt("bytes={start}-{last}", (start, last))
+                value := try scratch.Fmt("bytes={start}-{last}")
                 CheckInterval(Pick(value, i64(size)), size, start, last)
             }
             scratch.Reset()
-            prefix := try scratch.Fmt("BYTES={start}-", (start))
-            suffix := try scratch.Fmt("bytes=-{start}", (start))
+            prefix := try scratch.Fmt("BYTES={start}-")
+            suffix := try scratch.Fmt("bytes=-{start}")
             CheckInterval(Pick(prefix, i64(size)), size, start, size + 20)
             CheckInterval(Pick(suffix, i64(size)), size, size - start, size)
         }
@@ -46,10 +46,7 @@ test "HTTP Kit range grammar and signed boundaries" {
     max: i64 = 9223372036854775807
     for value in ["bytes=+2-", "bytes=1-2,3-4", "bytes=1-0", "bytes=-", "bytes= --4",
         "pages=1-4", "bytes=1--4", "bytes=1-2x", "bytes=92233720368547758099-92233720368547758098"] {
-        match Pick(value, max) {
-            .Whole {}
-            _ { Assert(false) }
-        }
+        if !(Pick(value, max) is .Whole) { Assert(false) }
     }
     for value in [
         "bytes=-0009223372036854775808",
@@ -65,19 +62,16 @@ test "HTTP Kit range grammar and signed boundaries" {
         http.Header(name: "Range", value: "bytes=1-"),
         http.Header(name: "range", value: "bytes=0-"),
     ]
-    match try SelectRange(repeated[..], max) {
-        .Whole {}
-        _ { Assert(false) }
-    }
+    if !((try SelectRange(repeated[..], max)) is .Whole) { Assert(false) }
     match SelectRange(repeated[..], -1) {
-        err(Invalid(problem)) { Assert(problem == Problem.Range) }
+        err(Invalid(problem)) { Assert(problem == .Range) }
         ok(_) { Assert(false) }
     }
 }
 
 InvalidResume(code: int, n: i64, hs: []http.Header) {
     match Resume(code, hs, n) {
-        err(Invalid(problem)) { Assert(problem == Problem.Range) }
+        err(Invalid(problem)) { Assert(problem == .Range) }
         ok(_) { Assert(false) }
     }
 }
@@ -89,15 +83,9 @@ test "HTTP Kit resume accepts only the requested suffix" {
         .Append(count) { Assert(count == 3) }
         _ { Assert(false) }
     }
-    match try Resume(200, valid[..0], 3) {
-        .Restart {}
-        _ { Assert(false) }
-    }
+    if !((try Resume(200, valid[..0], 3)) is .Restart) { Assert(false) }
     done := [http.Header(name: "content-range", value: "BYTES */3")]
-    match try Resume(416, done[..], 3) {
-        .Complete {}
-        _ { Assert(false) }
-    }
+    if !((try Resume(416, done[..], 3)) is .Complete) { Assert(false) }
     InvalidResume(416, 2, done[..])
     InvalidResume(416, 4, done[..])
     InvalidResume(416, 3, valid[..])

@@ -53,29 +53,31 @@ Reversed(left: str, right: str): bool {
 /// and multiple ranges. Clamp the end and suffix to length. O(header bytes)
 /// time and constant space without allocation. Apply preconditions first.
 export SelectRange(headers: []http.Header, length: i64): Invalid!Selection {
-    if length < 0 { fail Invalid(problem: Problem.Range) }
-    line := One(headers, "Range") else return Selection.Whole
-    spec := line.SplitOnce("=") else return Selection.Whole
-    if !syntax.Equal(spec.before, "bytes") { return Selection.Whole }
-    span := spec.after.SplitOnce("-") else return Selection.Whole
+    if length < 0 { fail Invalid(problem: .Range) }
+    line := One(headers, "Range") else return .Whole
+    spec := line.SplitOnce("=") else return .Whole
+    if !syntax.Equal(spec.before, "bytes") { return .Whole }
+    span := spec.after.SplitOnce("-") else return .Whole
     if span.before == "" {
-        suffix := Number(span.after, true) else return Selection.Whole
-        if suffix == 0 || length == 0 { return Selection.Unsatisfied }
+        suffix := Number(span.after, true) else return .Whole
+        if suffix == 0 || length == 0 { return .Unsatisfied }
         start := if suffix > length { 0 } else { length - suffix }
-        return Selection.Partial(first: start, end: length)
+        return .Partial(first: start, end: length)
     }
-    first := Number(span.before, true) else return Selection.Whole
+    first := Number(span.before, true) else return .Whole
     var end := length
     if span.after != "" {
-        last := Number(span.after, true) else return Selection.Whole
+        last := Number(span.after, true) else return .Whole
         if last < first || (last == first && Reversed(
             span.before,
             span.after,
-        )) { return Selection.Whole }
+        )) {
+            return .Whole
+        }
         if last < length { end = last + 1 }
     }
-    if first >= length { return Selection.Unsatisfied }
-    return Selection.Partial(first, end)
+    if first >= length { return .Unsatisfied }
+    return .Partial(first, end)
 }
 
 /// How to handle the body of a response to an open-ended request.
@@ -104,39 +106,41 @@ Uncoded(headers: []http.Header): bool {
 /// (for example with If-Range) and the final byte count. O(header bytes),
 /// constant space, no allocation. Does not consume the response.
 export Resume(status: int, headers: []http.Header, saved: i64): Invalid!Transfer {
-    if saved < 0 { fail Invalid(problem: Problem.Range) }
+    if saved < 0 { fail Invalid(problem: .Range) }
     if status == 200 {
         var ranges := http.Values(headers, "Content-Range")
-        if ranges.Next().IsSome() || !Uncoded(headers) { fail Invalid(problem: Problem.Range) }
-        return Transfer.Restart
+        if ranges.Next().IsSome() || !Uncoded(headers) { fail Invalid(problem: .Range) }
+        return .Restart
     }
-    if saved == 0 || (status != 206 && status != 416) { fail Invalid(problem: Problem.Range) }
-    line := One(headers, "Content-Range") else fail Invalid(problem: Problem.Range)
-    pair := line.SplitOnce(" ") else fail Invalid(problem: Problem.Range)
-    if !syntax.Equal(pair.before, "bytes") { fail Invalid(problem: Problem.Range) }
-    parts := pair.after.SplitOnce("/") else fail Invalid(problem: Problem.Range)
-    total := Number(parts.after, false) else fail Invalid(problem: Problem.Range)
+    if saved == 0 || (status != 206 && status != 416) { fail Invalid(problem: .Range) }
+    line := One(headers, "Content-Range") else fail Invalid(problem: .Range)
+    pair := line.SplitOnce(" ") else fail Invalid(problem: .Range)
+    if !syntax.Equal(pair.before, "bytes") { fail Invalid(problem: .Range) }
+    parts := pair.after.SplitOnce("/") else fail Invalid(problem: .Range)
+    total := Number(parts.after, false) else fail Invalid(problem: .Range)
     if status == 416 {
-        if parts.before != "*" || total != saved { fail Invalid(problem: Problem.Range) }
-        return Transfer.Complete
+        if parts.before != "*" || total != saved { fail Invalid(problem: .Range) }
+        return .Complete
     }
-    if !Uncoded(headers) || saved >= total { fail Invalid(problem: Problem.Range) }
+    if !Uncoded(headers) || saved >= total { fail Invalid(problem: .Range) }
     for line_type in http.Values(headers, "Content-Type") {
         media := if part := line_type.SplitOnce(";") { part.before } else { line_type }
         if syntax.Equal(
             syntax.TrimOWS(media),
             "multipart/byteranges",
-        ) { fail Invalid(problem: Problem.Range) }
+        ) {
+            fail Invalid(problem: .Range)
+        }
     }
-    span := parts.before.SplitOnce("-") else fail Invalid(problem: Problem.Range)
-    first := Number(span.before, false) else fail Invalid(problem: Problem.Range)
-    last := Number(span.after, false) else fail Invalid(problem: Problem.Range)
-    if first != saved || last != total - 1 { fail Invalid(problem: Problem.Range) }
+    span := parts.before.SplitOnce("-") else fail Invalid(problem: .Range)
+    first := Number(span.before, false) else fail Invalid(problem: .Range)
+    last := Number(span.after, false) else fail Invalid(problem: .Range)
+    if first != saved || last != total - 1 { fail Invalid(problem: .Range) }
     count := total - saved
     var lengths := http.Values(headers, "Content-Length")
     if value := lengths.Next() {
-        n := Number(syntax.TrimOWS(value), false) else fail Invalid(problem: Problem.Range)
-        if n != count || lengths.Next().IsSome() { fail Invalid(problem: Problem.Range) }
+        n := Number(syntax.TrimOWS(value), false) else fail Invalid(problem: .Range)
+        if n != count || lengths.Next().IsSome() { fail Invalid(problem: .Range) }
     }
-    return Transfer.Append(count)
+    return .Append(count)
 }

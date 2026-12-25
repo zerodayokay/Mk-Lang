@@ -105,10 +105,12 @@ PushU16BE(buf: mut List[u8], v: u16): OutOfMemory!void {
 }
 
 PushU32LE(buf: mut List[u8], v: u32): OutOfMemory!void {
-    try buf.Push(Trunc[u8](v & 0xFF))
-    try buf.Push(Trunc[u8]((v >> 8) & 0xFF))
-    try buf.Push(Trunc[u8]((v >> 16) & 0xFF))
-    try buf.Push(Trunc[u8]((v >> 24) & 0xFF))
+    try {
+        buf.Push(Trunc[u8](v & 0xFF))
+        buf.Push(Trunc[u8]((v >> 8) & 0xFF))
+        buf.Push(Trunc[u8]((v >> 16) & 0xFF))
+        buf.Push(Trunc[u8]((v >> 24) & 0xFF))
+    }
 }
 
 PushU64LE(buf: mut List[u8], v: u64): OutOfMemory!void {
@@ -124,9 +126,7 @@ PushBytes(buf: mut List[u8], data: []u8): OutOfMemory!void {
 
 // Encodes UTF-8 string s as UTF-16LE bytes appended to buf; returns UTF-16 unit count.
 PushUtf16LE(a: &Arena, buf: mut List[u8], s: str): OutOfMemory!int {
-    if s.Len() == 0 {
-        return 0
-    }
+    if s.Len() == 0 { return 0 }
     var scratch := try a.Sub()
     defer scratch.Free()
     units := try text.ToUtf16(&scratch, s)
@@ -139,12 +139,8 @@ PushUtf16LE(a: &Arena, buf: mut List[u8], s: str): OutOfMemory!int {
 
 // Decodes UTF-16LE wire bytes into a UTF-8 str allocated in a.
 DecodeUtf16LE(a: &Arena, raw: []u8): Error!str from a {
-    if raw.Len() == 0 {
-        return ""
-    }
-    if (raw.Len() & 1) != 0 {
-        fail Protocol(detail: "odd byte count in UTF-16LE string")
-    }
+    if raw.Len() == 0 { return "" }
+    if (raw.Len() & 1) != 0 { fail Protocol(detail: "odd byte count in UTF-16LE string") }
     n := raw.Len() / 2
     // The length of a column name is a single byte of UTF-16 units.
     if n <= 255 {
@@ -175,9 +171,7 @@ ReadExactTracked(conn: &net.Conn, io: Io, dst: mut []u8, any_read: mut bool): Er
     var off := 0
     for off < dst.Len() {
         n := try conn.Read(io, mut dst[off..])
-        if n == 0 {
-            fail net.Reset
-        }
+        if n == 0 { fail net.Reset }
         *any_read = true
         off += n
     }
@@ -333,9 +327,7 @@ ReadTdsMessageTracked(
     }
     for (status & StatusEom) == 0 {
         try ReadExactTracked(conn, io, mut hdr, partial)
-        if hdr[0] != pkt_type {
-            fail Protocol(detail: "changed packet type within TDS response")
-        }
+        if hdr[0] != pkt_type { fail Protocol(detail: "changed packet type within TDS response") }
         status = hdr[1]
         plen := int(GetU16BE(&hdr, 2))
         if plen < TdsHeaderSize || plen > lim.max_packet_bytes {
@@ -455,9 +447,7 @@ ReadExactStream(s: &net.Stream, io: Io, dst: mut []u8): net.Error!int {
     for off < dst.Len() {
         n := try s.Read(io, mut dst[off..])
         if n == 0 {
-            if off == 0 {
-                return 0
-            }
+            if off == 0 { return 0 }
             fail net.Reset
         }
         off += n
@@ -504,9 +494,7 @@ ReadExactNet(conn: &net.Conn, io: Io, dst: mut []u8): net.Error!int {
     for off < dst.Len() {
         n := try conn.Read(io, mut dst[off..])
         if n == 0 {
-            if off == 0 {
-                return 0
-            }
+            if off == 0 { return 0 }
             fail net.Reset
         }
         off += n
@@ -518,18 +506,14 @@ TdsBridgeTransport.FlushWriteFlight(&self, io: Io): net.Error!void {
     var wg := try self.wr.Lock(io)
     defer wg.Unlock()
     w := wg.Mut()
-    if w.len == 0 {
-        return
-    }
+    if w.len == 0 { return }
     try WritePreloginWrapped(&self.inner, io, self.packet_size, w.buf[0..w.len])
     w.len = 0
 }
 
 impl net.Transport for TdsBridgeTransport {
     Read(&self, io: Io, buf: mut []u8): net.Error!int {
-        if buf.Len() == 0 {
-            return 0
-        }
+        if buf.Len() == 0 { return 0 }
         // Flush any buffered client handshake flight as one TDS 0x12 EOM message before reading!
         if !self.flags.Ref().hs_done.Load() {
             try self.FlushWriteFlight(io)
@@ -550,24 +534,18 @@ impl net.Transport for TdsBridgeTransport {
                 for {
                     var hdr: [8]u8 = [0; 8]
                     got := try ReadExactNet(&self.inner, io, mut hdr)
-                    if got == 0 {
-                        return 0
-                    }
+                    if got == 0 { return 0 }
                     if hdr[0] != PktPrelogin && hdr[0] != PktTabularResult {
-                        fail net.SecureFailed(why: net.SecureFailure.Handshake)
+                        fail net.SecureFailed(why: .Handshake)
                     }
                     pkt_len := int(GetU16BE(&hdr, 2))
                     if pkt_len < TdsHeaderSize || pkt_len > TdsMaxPacketHard {
-                        fail net.SecureFailed(why: net.SecureFailure.Protocol)
+                        fail net.SecureFailed(why: .Protocol)
                     }
                     body_len := pkt_len - TdsHeaderSize
-                    if body_len == 0 {
-                        continue
-                    }
+                    if body_len == 0 { continue }
                     got_b := try ReadExactNet(&self.inner, io, mut r.buf[0..body_len])
-                    if got_b < body_len {
-                        fail net.Reset
-                    }
+                    if got_b < body_len { fail net.Reset }
                     r.pos = 0
                     r.end = body_len
                     n := if buf.Len() < body_len { buf.Len() } else { body_len }
@@ -582,9 +560,7 @@ impl net.Transport for TdsBridgeTransport {
     }
 
     WriteAll(&self, io: Io, data: []u8): net.Error!void {
-        if data.Len() == 0 {
-            return
-        }
+        if data.Len() == 0 { return }
         if self.flags.Ref().hs_done.Load() {
             // Flush final TLS 1.3 handshake flight (CCS+Finished) wrapped in 0x12 if still buffered!
             try self.FlushWriteFlight(io)
@@ -616,7 +592,6 @@ impl net.Transport for TdsBridgeTransport {
     }
 
     Close(&self, io: Io): net.Error!void {
-        _ = io
     }
 
     Abandon(self) {
@@ -663,9 +638,7 @@ TdsLoginBridgeTransport.FlushWriteFlight(&self, io: Io): net.Error!void {
     var wg := try self.wr.Lock(io)
     defer wg.Unlock()
     w := wg.Mut()
-    if w.len == 0 {
-        return
-    }
+    if w.len == 0 { return }
     sg := try self.stream.Lock(io)
     defer sg.Unlock()
     try WritePreloginWrappedStream(sg.Ref(), io, self.packet_size, w.buf[0..w.len])
@@ -674,9 +647,7 @@ TdsLoginBridgeTransport.FlushWriteFlight(&self, io: Io): net.Error!void {
 
 impl net.Transport for TdsLoginBridgeTransport {
     Read(&self, io: Io, buf: mut []u8): net.Error!int {
-        if buf.Len() == 0 {
-            return 0
-        }
+        if buf.Len() == 0 { return 0 }
         if !self.flags.Ref().hs_done.Load() {
             try self.FlushWriteFlight(io)
         }
@@ -697,24 +668,18 @@ impl net.Transport for TdsLoginBridgeTransport {
                 for {
                     var hdr: [8]u8 = [0; 8]
                     got := try ReadExactStream(sg.Ref(), io, mut hdr)
-                    if got == 0 {
-                        return 0
-                    }
+                    if got == 0 { return 0 }
                     if hdr[0] != PktPrelogin && hdr[0] != PktTabularResult {
-                        fail net.SecureFailed(why: net.SecureFailure.Handshake)
+                        fail net.SecureFailed(why: .Handshake)
                     }
                     pkt_len := int(GetU16BE(&hdr, 2))
                     if pkt_len < TdsHeaderSize || pkt_len > TdsMaxPacketHard {
-                        fail net.SecureFailed(why: net.SecureFailure.Protocol)
+                        fail net.SecureFailed(why: .Protocol)
                     }
                     body_len := pkt_len - TdsHeaderSize
-                    if body_len == 0 {
-                        continue
-                    }
+                    if body_len == 0 { continue }
                     got_b := try ReadExactStream(sg.Ref(), io, mut r.buf[0..body_len])
-                    if got_b < body_len {
-                        fail net.Reset
-                    }
+                    if got_b < body_len { fail net.Reset }
                     r.pos = 0
                     r.end = body_len
                     n := if buf.Len() < body_len { buf.Len() } else { body_len }
@@ -730,9 +695,7 @@ impl net.Transport for TdsLoginBridgeTransport {
     }
 
     WriteAll(&self, io: Io, data: []u8): net.Error!void {
-        if data.Len() == 0 {
-            return
-        }
+        if data.Len() == 0 { return }
         if self.flags.Ref().hs_done.Load() {
             try self.FlushWriteFlight(io)
             sg := try self.stream.Lock(io)
@@ -768,7 +731,6 @@ impl net.Transport for TdsLoginBridgeTransport {
     }
 
     Close(&self, io: Io): net.Error!void {
-        _ = io
     }
 
     Abandon(self) {

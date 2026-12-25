@@ -28,28 +28,26 @@ export Register(): sqlite.Error!void {
     unsafe "SQLite is initialized. The call holds SQLite's own mutex and keeps no pointer" {
         rc = mk_sqlite_native_register()
     }
-    if rc != Ok {
-        fail OutOfMemory
-    }
+    if rc != Ok { fail OutOfMemory }
 }
 
 /// Opens the database at path for reading and writing through SQLite's own
 /// file layer, and creates it when missing. Fails as sqlite.OpenVfs does.
 export Open(a: &Arena, io: Io, path: str): sqlite.Error!sqlite.Db {
     try Register()
-    return try sqlite.OpenVfs(a, io, path, sqlite.Access.Create, Vfs)
+    return try sqlite.OpenVfs(a, io, path, .Create, Vfs)
 }
 
 /// Opens an existing database for reading and writing. Fails with Sqlite(14)
 /// when the file does not exist, and otherwise as Open does.
 export OpenExisting(a: &Arena, io: Io, path: str): sqlite.Error!sqlite.Db {
     try Register()
-    return try sqlite.OpenVfs(a, io, path, sqlite.Access.ReadWrite, Vfs)
+    return try sqlite.OpenVfs(a, io, path, .ReadWrite, Vfs)
 }
 
 /// Opens an existing database for reading. No statement on the connection can
 /// write the file. Fails as OpenExisting does.
 export OpenReadOnly(a: &Arena, io: Io, path: str): sqlite.Error!sqlite.Db {
     try Register()
-    return try sqlite.OpenVfs(a, io, path, sqlite.Access.ReadOnly, Vfs)
+    return try sqlite.OpenVfs(a, io, path, .ReadOnly, Vfs)
 }

@@ -113,16 +113,12 @@ OwnedConfig.Free(self, alloc: &Alloc) {
 }
 
 OwnedConfig.SpanStr(&self, sp: StrSpan): str from self {
-    if sp.len <= 0 {
-        return ""
-    }
+    if sp.len <= 0 { return "" }
     return str.From(self.buf.Items()[sp.off..sp.off + sp.len]).Must()
 }
 
 OwnedConfig.SpanOpt(&self, sp: StrSpan): ?str from self {
-    if sp.len <= 0 {
-        return none
-    }
+    if sp.len <= 0 { return none }
     return some(self.SpanStr(sp))
 }
 
@@ -302,9 +298,7 @@ export Pool.New(h: &Heap, io: Io, cfg: &PoolConfig): Error!Pool from h {
 // acquiring the per-slot Mutex before checking state guarantees race-free claims.
 Pool.TryClaimSlot(&self, io: Io, idx: int, want_state: i64): ?Guard[SlotData] from self {
     slot := &self.slots.Items()[idx]
-    if slot.state.Load() != want_state {
-        return none
-    }
+    if slot.state.Load() != want_state { return none }
     var g := slot.mu.Lock(io.NoCancel()) else return none
     if slot.state.Load() != want_state {
         g.Unlock()
@@ -323,10 +317,8 @@ Pool.ClaimSlot(&self, io: Io): ?(idx: int, guard: Guard[SlotData], was_idle: boo
     n := self.slots.Len()
     // 1. Hot LIFO idle hint
     hint := int(self.last_idle.Load())
-    if hint >= 0 && hint < n {
-        if g := self.TryClaimSlot(io, hint, SlotIdle) {
-            return some((idx: hint, guard: g, was_idle: true))
-        }
+    if hint >= 0 && hint < n, g := self.TryClaimSlot(io, hint, SlotIdle) {
+        return some((idx: hint, guard: g, was_idle: true))
     }
     // 2. Any other idle slot
     for i in 0..n {
@@ -440,9 +432,7 @@ Pool.AcquireWithPermit(&self, io: Io): Error!PooledConn from self *self into sel
 /// Checks out a healthy Redis connection from the pool, waiting if max_conns
 /// are already in use. Respects scope cancellation and deadlines.
 export Pool.Acquire(&self, io: Io): Error!PooledConn from self *self into self {
-    if self.closed.Load() {
-        fail PoolClosed
-    }
+    if self.closed.Load() { fail PoolClosed }
     try self.sem.Acquire(io, 1)
     return try self.AcquireWithPermit(io)
 }
@@ -450,18 +440,13 @@ export Pool.Acquire(&self, io: Io): Error!PooledConn from self *self into self {
 /// Non-blocking Acquire: immediately fails with PoolExhausted if all max_conns
 /// permits are currently checked out.
 export Pool.TryAcquire(&self, io: Io): Error!PooledConn from self *self into self {
-    if self.closed.Load() {
-        fail PoolClosed
-    }
-    if !self.sem.TryAcquire(1) {
-        fail PoolExhausted
-    }
+    if self.closed.Load() { fail PoolClosed }
+    if !self.sem.TryAcquire(1) { fail PoolExhausted }
     return try self.AcquireWithPermit(io)
 }
 
 /// Returns a point-in-time statistics snapshot for the pool.
 export Pool.Stats(&self, io: Io): PoolStats {
-    _ = io
     return PoolStats(
         max_conns: self.cfg.max_conns,
         in_use: int(self.in_use.Load()),
@@ -490,9 +475,7 @@ export Pool.Close(self, io: Io) {
 
 /// Returns mutable access to the underlying Redis Client while checked out.
 export PooledConn.Client(mut self): mut Client from self {
-    if cl := mut self.guard.Mut().client {
-        return cl
-    }
+    if cl := mut self.guard.Mut().client { return cl }
     Panic("redis.PooledConn: checked-out slot holds no client")
 }
 
@@ -513,29 +496,25 @@ export PooledConn.Release(self, io: Io) {
     } else {
         dirty = true
     }
-    if !dirty && !expired && !pool.closed.Load() && wrong_db {
-        if cl := mut g.Mut().client {
-            reset_timeout := if pool.cfg.connect_timeout.Nanos() > 0 && pool.cfg.connect_timeout.Nanos() < time.Seconds(5).Nanos() {
-                pool.cfg.connect_timeout
-            } else {
-                time.Seconds(5)
-            }
-            q := io.NoCancel()
-            scope rs := q.Scope() {
-                rs.CancelAfter(reset_timeout)
-                cl.SelectDb(q, pool.cfg.db) else {
-                    dirty = true
-                }
+    if !dirty && !expired && !pool.closed.Load() && wrong_db, cl := mut g.Mut().client {
+        reset_timeout := if pool.cfg.connect_timeout.Nanos() > 0 && pool.cfg.connect_timeout.Nanos() < time.Seconds(5).Nanos() {
+            pool.cfg.connect_timeout
+        } else {
+            time.Seconds(5)
+        }
+        q := io.NoCancel()
+        scope rs := q.Scope() {
+            rs.CancelAfter(reset_timeout)
+            cl.SelectDb(q, pool.cfg.db) else {
+                dirty = true
             }
         }
     }
-    if !dirty && !expired && !pool.closed.Load() {
-        if cl := mut g.Mut().client {
-            cl.ShrinkIdleBuffers()
-            // A large unread suffix cannot be discarded in place. Also
-            // retire the connection if a shrinking resize was refused.
-            dirty = cl.rx.buf.Cap() > MaxIdleBufCap || cl.tx.Cap() > MaxIdleBufCap
-        }
+    if !dirty && !expired && !pool.closed.Load(), cl := mut g.Mut().client {
+        cl.ShrinkIdleBuffers()
+        // A large unread suffix cannot be discarded in place. Also
+        // retire the connection if a shrinking resize was refused.
+        dirty = cl.rx.buf.Cap() > MaxIdleBufCap || cl.tx.Cap() > MaxIdleBufCap
     }
     if dirty || expired || pool.closed.Load() {
         if old := g.Mut().TakeClient() {

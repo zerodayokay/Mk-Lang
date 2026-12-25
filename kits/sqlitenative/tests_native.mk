@@ -21,7 +21,7 @@ WorkDir(sys: &System): str {
         tag = (tag << 8) | u64(b)
     }
     root := fs.TempDir(sys.arena, sys.io).Must()
-    dir := sys.arena.Fmt("{root}/mk-native-{tag}", (root, tag)).Must()
+    dir := sys.arena.Fmt("{root}/mk-native-{tag}").Must()
     fs.MakeDir(sys.io, dir).Must()
     return dir
 }
@@ -54,7 +54,7 @@ CannotOpen(e: sqlite.Error): bool {
 test "a database written through the native layer opens again in every mode" (sys: &System) {
     dir := WorkDir(sys)
     defer fs.RemoveAll(sys.io.NoCancel(), dir) else {}
-    path := sys.arena.Fmt("{dir}/a.db", (dir)).Must()
+    path := sys.arena.Fmt("{dir}/a.db").Must()
     {
         db := Open(sys.arena, sys.io, path).Must()
         defer db.Close()
@@ -78,7 +78,7 @@ test "a database written through the native layer opens again in every mode" (sy
 test "the default layer and the native layer read one another's file" (sys: &System) {
     dir := WorkDir(sys)
     defer fs.RemoveAll(sys.io.NoCancel(), dir) else {}
-    path := sys.arena.Fmt("{dir}/both.db", (dir)).Must()
+    path := sys.arena.Fmt("{dir}/both.db").Must()
     {
         db := sqlite.Open(sys.arena, sys.io, path).Must()
         defer db.Close()
@@ -97,19 +97,19 @@ test "the default layer and the native layer read one another's file" (sys: &Sys
 test "the default layer refuses a file that is open through this one, under any name" (sys: &System) {
     dir := WorkDir(sys)
     defer fs.RemoveAll(sys.io.NoCancel(), dir) else {}
-    fs.MakeDir(sys.io, sys.arena.Fmt("{dir}/sub", (dir)).Must()).Must()
-    path := sys.arena.Fmt("{dir}/a.db", (dir)).Must()
-    detour := sys.arena.Fmt("{dir}/sub/../a.db", (dir)).Must()
+    fs.MakeDir(sys.io, sys.arena.Fmt("{dir}/sub").Must()).Must()
+    path := sys.arena.Fmt("{dir}/a.db").Must()
+    detour := sys.arena.Fmt("{dir}/sub/../a.db").Must()
     first := Open(sys.arena, sys.io, path).Must()
     second := OpenExisting(sys.arena, sys.io, detour).Must()
     first.Exec(sys.io, "CREATE TABLE t(x)").Must()
-    tx := first.BeginTx(sys.io, sqlite.TxKind.Immediate).Must()
+    tx := first.BeginTx(sys.io, .Immediate).Must()
     Assert(sqlite.IsMisuse(DefaultRefusal(sys, path)))
     Assert(sqlite.IsMisuse(DefaultRefusal(sys, detour)))
-    other := sqlite.Open(sys.arena, sys.io, sys.arena.Fmt("{dir}/b.db", (dir)).Must()).Must()
+    other := sqlite.Open(sys.arena, sys.io, sys.arena.Fmt("{dir}/b.db").Must()).Must()
     defer other.Close()
     // ATTACH opens a file as an open does.
-    other.Exec(sys.io, sys.arena.Fmt("ATTACH '{path}' AS a", (path)).Must()) else e {
+    other.Exec(sys.io, sys.arena.Fmt("ATTACH '{path}' AS a").Must()) else e {
         Assert(sqlite.IsMisuse(e))
         // The refused opens left the first connection's lock in place.
         match second.Exec(sys.io, "INSERT INTO t VALUES (1)") {
@@ -130,13 +130,13 @@ test "the default layer refuses a file that is open through this one, under any 
 test "this layer refuses a file that is open through the default one, under any name" (sys: &System) {
     dir := WorkDir(sys)
     defer fs.RemoveAll(sys.io.NoCancel(), dir) else {}
-    fs.MakeDir(sys.io, sys.arena.Fmt("{dir}/sub", (dir)).Must()).Must()
-    path := sys.arena.Fmt("{dir}/a.db", (dir)).Must()
-    detour := sys.arena.Fmt("{dir}/sub/../a.db", (dir)).Must()
+    fs.MakeDir(sys.io, sys.arena.Fmt("{dir}/sub").Must()).Must()
+    path := sys.arena.Fmt("{dir}/a.db").Must()
+    detour := sys.arena.Fmt("{dir}/sub/../a.db").Must()
     {
         first := sqlite.Open(sys.arena, sys.io, detour).Must()
         defer first.Close()
-        for access in [sqlite.Access.Create, sqlite.Access.ReadWrite, sqlite.Access.ReadOnly] {
+        for access in [sqlite.Access.Create, .ReadWrite, .ReadOnly] {
             Assert(sqlite.IsMisuse(Refusal(sys, sys.io, path, access)))
             Assert(sqlite.IsMisuse(Refusal(sys, sys.io, detour, access)))
         }
@@ -188,7 +188,7 @@ Contend(
 test "opens through both layers at once never both succeed" (sys: &System) {
     dir := WorkDir(sys)
     defer fs.RemoveAll(sys.io.NoCancel(), dir) else {}
-    path := sys.arena.Fmt("{dir}/a.db", (dir)).Must()
+    path := sys.arena.Fmt("{dir}/a.db").Must()
     here := atomic.AtomicInt.New(0)
     there := atomic.AtomicInt.New(0)
     seen := atomic.AtomicInt.New(0)
@@ -239,7 +239,7 @@ AddRows(heap: &Heap, io: Io, path: str, failed: &atomic.AtomicInt) {
 test "threads that open, write and close one WAL database at once lose nothing" (sys: &System) {
     dir := WorkDir(sys)
     defer fs.RemoveAll(sys.io.NoCancel(), dir) else {}
-    path := sys.arena.Fmt("{dir}/threads.db", (dir)).Must()
+    path := sys.arena.Fmt("{dir}/threads.db").Must()
     db := Open(sys.arena, sys.io, path).Must()
     defer db.Close()
     db.Exec(sys.io, "PRAGMA journal_mode = WAL; PRAGMA synchronous = OFF; CREATE TABLE t(x)").Must()
@@ -256,9 +256,9 @@ test "threads that open, write and close one WAL database at once lose nothing" 
 test "OpenExisting and OpenReadOnly refuse a missing file and create nothing" (sys: &System) {
     dir := WorkDir(sys)
     defer fs.RemoveAll(sys.io.NoCancel(), dir) else {}
-    path := sys.arena.Fmt("{dir}/missing.db", (dir)).Must()
-    Assert(CannotOpen(Refusal(sys, sys.io, path, sqlite.Access.ReadWrite)))
-    Assert(CannotOpen(Refusal(sys, sys.io, path, sqlite.Access.ReadOnly)))
+    path := sys.arena.Fmt("{dir}/missing.db").Must()
+    Assert(CannotOpen(Refusal(sys, sys.io, path, .ReadWrite)))
+    Assert(CannotOpen(Refusal(sys, sys.io, path, .ReadOnly)))
     _ = fs.Stat(sys.io, path) else return
     Assert(false)
 }
@@ -266,12 +266,12 @@ test "OpenExisting and OpenReadOnly refuse a missing file and create nothing" (s
 test "the native layer refuses a simulated Io and OpenVfs an unknown name" (sys: &System) {
     var sm := sim.Sim.New(sys.arena, 1).Must()
     defer sm.Free()
-    Assert(sqlite.IsMisuse(Refusal(sys, sm.Io(), "a.db", sqlite.Access.Create)))
+    Assert(sqlite.IsMisuse(Refusal(sys, sm.Io(), "a.db", .Create)))
     db := sqlite.OpenVfs(
         sys.arena,
         sys.io,
         ":memory:",
-        sqlite.Access.Create,
+        .Create,
         "no-such-layer",
     ) else e {
         Assert(sqlite.IsMisuse(e))
@@ -282,9 +282,7 @@ test "the native layer refuses a simulated Io and OpenVfs an unknown name" (sys:
 }
 
 test "a path whose journal Windows could not open is refused before a file exists" (sys: &System) {
-    if Target.os != Os.Windows {
-        return
-    }
+    if Target.os != .Windows { return }
     dir := WorkDir(sys)
     defer fs.RemoveAll(sys.io.NoCancel(), dir) else {}
     whole := fs.RealPath(sys.arena, sys.io, dir).Must()
@@ -295,13 +293,13 @@ test "a path whose journal Windows could not open is refused before a file exist
         for _ in 0..251 + extra - whole.Len() - 1 {
             name.Push("ü").Must()
         }
-        path := sys.arena.Fmt("{whole}/{name}", (whole, name: name.Str())).Must()
+        path := sys.arena.Fmt("{whole}/{name}", (name: name.Str())).Must()
         if extra == 0 {
             db := Open(sys.arena, sys.io, path).Must()
             db.Exec(sys.io, "CREATE TABLE t(x)").Must()
             db.Close()
         } else {
-            Assert(CannotOpen(Refusal(sys, sys.io, path, sqlite.Access.Create)))
+            Assert(CannotOpen(Refusal(sys, sys.io, path, .Create)))
             _ = fs.Stat(sys.io, path) else continue
             Assert(false)
         }

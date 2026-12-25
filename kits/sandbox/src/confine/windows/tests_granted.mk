@@ -43,7 +43,7 @@ Drop(a: &Arena, io: Io, path: str): str from a {
 Reason(a: &Arena, e: record.Error | record.Refused): str from a {
     return match e {
         record.Refused(reason) { reason }
-        record.Failed(code, ..) { a.Fmt("{code}", (code)).Must() }
+        record.Failed(code, ..) { a.Fmt("{code}").Must() }
         OutOfMemory { "out of memory" }
     }
 }
@@ -73,7 +73,7 @@ Look(a: &Arena, io: Io, m: &Maker, path: str): Seen from a {
     )
     Assert(status == 0)
     defer CloseRaw(file)
-    kept := a.Fmt("{path}\\kept.txt", (path)).Must()
+    kept := a.Fmt("{path}\\kept.txt").Must()
     return Seen(
         access: Security(directory),
         names: Names(a, io, path),
@@ -92,7 +92,7 @@ Seen.Same(&self, other: &Seen): bool {
 
 // Fill puts kept.txt into the directory path. It is read-only on request.
 Fill(a: &Arena, io: Io, path: str, read_only: bool) {
-    kept := a.Fmt("{path}\\kept.txt", (path)).Must()
+    kept := a.Fmt("{path}\\kept.txt").Must()
     fs.WriteAll(io, kept, b"kept").Must()
     if read_only {
         SetAttributes(a, kept, Cast[u32](windows.FileAttributeReadonly))
@@ -126,7 +126,7 @@ test "Sandbox directories are removed by every spelling of their path" (sys: &Sy
     defer lock.Abandon()
     Assert(Kept(a, io, dir) == 0)
     fs.MakeDirAll(io, dir).Must()
-    path := a.Fmt("{dir}\\a granted directory", (dir)).Must()
+    path := a.Fmt("{dir}\\a granted directory").Must()
     var good := Drop(a, io, path) == ""
     for modify in [false, true] {
         for way in 0..3 {
@@ -157,26 +157,26 @@ test "Sandbox removal refuses what CreateDirectory did not make and changes noth
     m := MakerOf(a, io).Must()
     base := m.At(a, dir)
     user := UserSid(a, io).Must()
-    own := a.Fmt("(A;OICI;FA;;;{user})", (user)).Must()
+    own := a.Fmt("(A;OICI;FA;;;{user})").Must()
     system := "(A;OICI;FA;;;SY)"
-    read := a.Fmt("(A;OICI;0x1200a9;;;{Someone})", (Someone)).Must()
+    read := a.Fmt("(A;OICI;0x1200a9;;;{Someone})").Must()
     var wrong := false
 
     // Each list differs from a granted one in one thing.
     lists: [10]str = [
         "D:",
-        a.Fmt("D:{own}{system}{read}", (own, system, read)).Must(),
-        a.Fmt("D:P{own}{system}", (own, system)).Must(),
-        a.Fmt("D:P{own}{system}(A;OICI;0x1200a9;;;AC)", (own, system)).Must(),
-        a.Fmt("D:P{own}{system}(A;OICI;0x1200a9;;;S-1-15-2-2)", (own, system)).Must(),
-        a.Fmt("D:P{own}{system}(A;OICI;0x1200a9;;;S-1-15-3-1-2-3-4-5-6-7-8)", (own, system)).Must(),
-        a.Fmt("D:P{own}{system}(A;OICI;FA;;;{Someone})", (own, system, Someone)).Must(),
-        a.Fmt("D:P{own}{system}(A;OICI;FR;;;WD){read}", (own, system, read)).Must(),
-        a.Fmt("D:P{own}{system}(A;OICI;0x1200a9;;;{Someone}-8){read}", (own, system, Someone, read)).Must(),
-        a.Fmt("D:P(A;OICI;FA;;;WD){system}{read}", (system, read)).Must(),
+        a.Fmt("D:{own}{system}{read}").Must(),
+        a.Fmt("D:P{own}{system}").Must(),
+        a.Fmt("D:P{own}{system}(A;OICI;0x1200a9;;;AC)").Must(),
+        a.Fmt("D:P{own}{system}(A;OICI;0x1200a9;;;S-1-15-2-2)").Must(),
+        a.Fmt("D:P{own}{system}(A;OICI;0x1200a9;;;S-1-15-3-1-2-3-4-5-6-7-8)").Must(),
+        a.Fmt("D:P{own}{system}(A;OICI;FA;;;{Someone})").Must(),
+        a.Fmt("D:P{own}{system}(A;OICI;FR;;;WD){read}").Must(),
+        a.Fmt("D:P{own}{system}(A;OICI;0x1200a9;;;{Someone}-8){read}").Must(),
+        a.Fmt("D:P(A;OICI;FA;;;WD){system}{read}").Must(),
     ]
     for i, list in lists {
-        path := a.Fmt("{dir}\\list{i}", (dir, i)).Must()
+        path := a.Fmt("{dir}\\list{i}").Must()
         if list == "D:" {
             fs.MakeDirAll(io, path).Must()
         } else {
@@ -196,39 +196,37 @@ test "Sandbox removal refuses what CreateDirectory did not make and changes noth
         for spelled in [path, ShortPath(a, path)] {
             if Drop(a, io, spelled) != NotOurs {
                 wrong = true
-                sys.Print("list {i} is taken\n", (i)).Must()
+                sys.Print("list {i} is taken\n").Must()
             }
         }
         if !before.Same(&Look(a, io, &m, path)) {
             wrong = true
-            sys.Print("list {i} changed\n", (i)).Must()
+            sys.Print("list {i} changed\n").Must()
         }
     }
 
     // A granted directory, and the ways to it that lead through a link.
-    inner := a.Fmt("{dir}\\inner", (dir)).Must()
-    granted := a.Fmt("{inner}\\granted", (inner)).Must()
+    inner := a.Fmt("{dir}\\inner").Must()
+    granted := a.Fmt("{inner}\\granted").Must()
     fs.MakeDirAll(io, inner).Must()
     Assert(Make(a, io, granted, true) == "")
     Fill(a, io, granted, false)
     before := Look(a, io, &m, granted)
     for symbolic in [false, true] {
-        if !LinkAt(a, &m, base, "way", inner, symbolic) {
-            continue
-        }
+        if !LinkAt(a, &m, base, "way", inner, symbolic) { continue }
         Assert(LinkAt(a, &m, base, "end", granted, symbolic))
-        way := a.Fmt("{dir}\\way", (dir)).Must()
-        through := Drop(a, io, a.Fmt("{way}\\granted", (way)).Must())
-        beyond := Drop(a, io, a.Fmt("{way}\\nothing", (way)).Must())
-        made := Make(a, io, a.Fmt("{way}\\made", (way)).Must(), true)
-        itself := Drop(a, io, a.Fmt("{dir}\\end", (dir)).Must())
+        way := a.Fmt("{dir}\\way").Must()
+        through := Drop(a, io, a.Fmt("{way}\\granted").Must())
+        beyond := Drop(a, io, a.Fmt("{way}\\nothing").Must())
+        made := Make(a, io, a.Fmt("{way}\\made").Must(), true)
+        itself := Drop(a, io, a.Fmt("{dir}\\end").Must())
         for reason in [through, beyond, made] {
             wrong = wrong || reason != ParentIsLink
         }
         // What the refusal asks for: the path behind the link.
         real := a.Fmt("{p}\\made", (p: fs.RealPath(a, io, way).Must())).Must()
         wrong = wrong || Make(a, io, real, true) != "" || Drop(a, io, real) != ""
-        wrong = wrong || itself != IsLinkItself || !IsThere(io, a.Fmt("{dir}\\end", (dir)).Must())
+        wrong = wrong || itself != IsLinkItself || !IsThere(io, a.Fmt("{dir}\\end").Must())
         for name in ["way", "end"] {
             link := m.Get(base, Units(a, name), IsDirectory, OpenIt)
             Assert(Dispose(link) == 0)
@@ -237,7 +235,7 @@ test "Sandbox removal refuses what CreateDirectory did not make and changes noth
     }
     // A program can make a link of its own Modify directory while that is
     // empty. The link still has the list that CreateDirectory gave.
-    turned := a.Fmt("{dir}\\turned", (dir)).Must()
+    turned := a.Fmt("{dir}\\turned").Must()
     Assert(Make(a, io, turned, true) == "")
     entry := m.At(a, turned)
     Junction(a, entry, granted)
@@ -246,9 +244,9 @@ test "Sandbox removal refuses what CreateDirectory did not make and changes noth
     fs.Remove(io, turned).Must()
     wrong = wrong || IsThere(io, turned)
 
-    file := a.Fmt("{granted}\\kept.txt", (granted)).Must()
+    file := a.Fmt("{granted}\\kept.txt").Must()
     wrong = wrong || Drop(a, io, file) != NoDirectory
-    wrong = wrong || Drop(a, io, a.Fmt("{file}\\below", (file)).Must()) != ""
+    wrong = wrong || Drop(a, io, a.Fmt("{file}\\below").Must()) != ""
     wrong = wrong || !before.Same(&Look(a, io, &m, granted))
     wrong = wrong || Drop(a, io, granted) != "" || IsThere(io, granted)
     CloseRaw(base)
@@ -265,7 +263,7 @@ LinkAt(a: &Arena, m: &Maker, parent: uint, name: str, path: str, symbolic: bool)
         Junction(a, entry, path)
         return true
     }
-    target := Units(a, a.Fmt("\\??\\{path}", (path)).Must())
+    target := Units(a, a.Fmt("\\??\\{path}").Must())
     var units: [ReparseUnits]u16 = [0; ReparseUnits]
     bytes := Cast[u16](target.Len() * 2)
     head: [10]u16 = [
@@ -336,9 +334,7 @@ Swapper.SwapEntry(&self) {
     if entry == 0 {
         entry = self.Try(self.base, &[101], IsDirectory, OpenIt)
     }
-    if entry == 0 {
-        return
-    }
+    if entry == 0 { return }
     defer CloseRaw(entry)
     for kind in [IsDirectory, IsNotDirectory] {
         name: [1]u16 = [if kind == IsDirectory { 100 } else { 120 }]
@@ -370,14 +366,14 @@ test "Sandbox removal follows no link that a program puts in place of an entry m
     (dir, lock) := Alone(a, io, "mk-sandbox-test-swap").Must()
     defer lock.Abandon()
     Assert(Kept(a, io, dir) == 0)
-    outside := a.Fmt("{dir}\\outside", (dir)).Must()
-    fs.MakeDirAll(io, a.Fmt("{outside}\\d", (outside)).Must()).Must()
-    fs.WriteAll(io, a.Fmt("{outside}\\x", (outside)).Must(), b"kept").Must()
-    fs.WriteAll(io, a.Fmt("{outside}\\d\\x", (outside)).Must(), b"kept").Must()
+    outside := a.Fmt("{dir}\\outside").Must()
+    fs.MakeDirAll(io, a.Fmt("{outside}\\d").Must()).Must()
+    fs.WriteAll(io, a.Fmt("{outside}\\x").Must(), b"kept").Must()
+    fs.WriteAll(io, a.Fmt("{outside}\\d\\x").Must(), b"kept").Must()
     Fill(a, io, outside, false)
     m := MakerOf(a, io).Must()
     before := Look(a, io, &m, outside)
-    granted := a.Fmt("{dir}\\granted", (dir)).Must()
+    granted := a.Fmt("{dir}\\granted").Must()
     var swaps: i64 = 0
     var removed := true
     for _ in 0..SwapRounds {
@@ -404,7 +400,7 @@ test "Sandbox removal follows no link that a program puts in place of an entry m
         removed = removed && Drop(a, io, granted) == "" && !IsThere(io, granted)
     }
     same := before.Same(&Look(a, io, &m, outside)) &&
-        IsThere(io, a.Fmt("{outside}\\d\\x", (outside)).Must())
+        IsThere(io, a.Fmt("{outside}\\d\\x").Must())
     left := Kept(a, io, dir)
     Assert(swaps >= i64(SwapRounds) && removed && same && left == 0)
 }
@@ -422,9 +418,7 @@ SwapParents(swapper: uint): uint {
 // SwapParent renames the directory 0 to 1, puts the link 2 in its place, and
 // undoes both.
 Swapper.SwapParent(&self) {
-    if !self.Rename(48, 1, 1) {
-        return
-    }
+    if !self.Rename(48, 1, 1) { return }
     if self.Rename(50, 0, 1) {
         _ = self.swaps.Add(1)
         Assert(self.Rename(48, 2, RenameTries))
@@ -440,9 +434,7 @@ Swapper.Rename(&self, digit: u16, to: int, tries: int): bool {
         entry := self.Try(self.base, &name, IsDirectory, OpenIt)
         moved := entry != 0 && self.entries.Move(entry, self.base, to) == 0
         CloseTried(entry)
-        if moved {
-            return true
-        }
+        if moved { return true }
         unsafe "kernel32; this is a thread of the blocking pool" {
             windows.Sleep(1)
         }
@@ -457,10 +449,10 @@ test "Sandbox removal takes no directory from a parent that was replaced" (sys: 
     defer lock.Abandon()
     Assert(Kept(a, io, dir) == 0)
     // Both hold a granted directory, so only the way to it tells them apart.
-    here := a.Fmt("{dir}\\0", (dir)).Must()
-    path := a.Fmt("{here}\\granted", (here)).Must()
-    outside := a.Fmt("{dir}\\outside", (dir)).Must()
-    other := a.Fmt("{outside}\\granted", (outside)).Must()
+    here := a.Fmt("{dir}\\0").Must()
+    path := a.Fmt("{here}\\granted").Must()
+    outside := a.Fmt("{dir}\\outside").Must()
+    other := a.Fmt("{outside}\\granted").Must()
     fs.MakeDirAll(io, here).Must()
     fs.MakeDirAll(io, outside).Must()
     Assert(Make(a, io, path, true) == "" && Make(a, io, other, true) == "")

@@ -53,7 +53,7 @@ test "SeatbeltProfile validates paths and ports and renders strict deny-default 
 test "ApplySeatbelt fails with UnsupportedTarget outside macOS and confines process on macOS" (sys: &System) {
     a := sys.arena
     io := sys.io
-    if Target.os != Os.Macos {
+    if Target.os != .Macos {
         var p := NewSeatbeltProfile(a)
         p.AllowReadPath(a, "/tmp").Must()
         var unsup := false
@@ -68,13 +68,13 @@ test "ApplySeatbelt fails with UnsupportedTarget outside macOS and confines proc
     var rnd: [8]u8 = [0; 8]
     io.Random(mut rnd) else {}
     tag := u64(rnd[0]) * 256 + u64(rnd[1])
-    root := a.Fmt("{b}/mk_seatbelt_test_{t}", (b: base, t: tag)).Must()
-    dir_a := a.Fmt("{r}/a", (r: root)).Must()
-    dir_b := a.Fmt("{r}/b", (r: root)).Must()
+    root := a.Fmt("{base}/mk_seatbelt_test_{tag}").Must()
+    dir_a := a.Fmt("{root}/a").Must()
+    dir_b := a.Fmt("{root}/b").Must()
     fs.MakeDirAll(io, dir_a).Must()
     fs.MakeDirAll(io, dir_b).Must()
-    file_a := a.Fmt("{d}/ok.txt", (d: dir_a)).Must()
-    file_b := a.Fmt("{d}/denied.txt", (d: dir_b)).Must()
+    file_a := a.Fmt("{dir_a}/ok.txt").Must()
+    file_b := a.Fmt("{dir_b}/denied.txt").Must()
     fs.WriteAll(io, file_a, "ALLOWED".AsBytes()).Must()
     fs.WriteAll(io, file_b, "SECRET".AsBytes()).Must()
 

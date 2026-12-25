@@ -76,7 +76,7 @@ export enum Param {
 
 /// Converts a std.time.Time to a TimestamptzUs Param (microsecond resolution).
 export Param.Time(t: time.Time): Param {
-    return Param.TimestamptzUs(us: TimeToPgUs(t))
+    return .TimestamptzUs(us: TimeToPgUs(t))
 }
 
 /// Empty parameter slice for parameterless Query / Exec calls (`&NoParams`).
@@ -201,19 +201,19 @@ EncodeParam(buf: mut HeapList[u8], a: &Alloc, p: &Param): Error!void {
         }
         .F32(v) {
             try PushBe32(buf, a, 4)
-            try PushBe32(buf, a, (*v).Bits())
+            try PushBe32(buf, a, v.Bits())
         }
         .F64(v) {
             try PushBe32(buf, a, 8)
-            try PushBe64(buf, a, (*v).Bits())
+            try PushBe64(buf, a, v.Bits())
         }
         .Str(v) {
-            b := (*v).AsBytes()
+            b := v.AsBytes()
             try PushBe32(buf, a, Trunc[u32](b.Len()))
             try buf.Extend(a, b)
         }
         .Bytes(v) {
-            try PushBe32(buf, a, Trunc[u32]((*v).Len()))
+            try PushBe32(buf, a, Trunc[u32](v.Len()))
             try buf.Extend(a, *v)
         }
         .Uuid(v) {
@@ -221,15 +221,17 @@ EncodeParam(buf: mut HeapList[u8], a: &Alloc, p: &Param): Error!void {
             try buf.Extend(a, v)
         }
         .Json(v) {
-            b := (*v).AsBytes()
+            b := v.AsBytes()
             try PushBe32(buf, a, Trunc[u32](b.Len()))
             try buf.Extend(a, b)
         }
         .Jsonb(v) {
-            b := (*v).AsBytes()
-            try PushBe32(buf, a, Trunc[u32](b.Len() + 1))
-            try buf.Push(a, 1)
-            try buf.Extend(a, b)
+            b := v.AsBytes()
+            try {
+                PushBe32(buf, a, Trunc[u32](b.Len() + 1))
+                buf.Push(a, 1)
+                buf.Extend(a, b)
+            }
         }
         .Date(days) {
             try PushBe32(buf, a, 4)
@@ -244,25 +246,29 @@ EncodeParam(buf: mut HeapList[u8], a: &Alloc, p: &Param): Error!void {
             try PushBe64(buf, a, Trunc[u64](*us))
         }
         .Numeric(text) {
-            b := (*text).AsBytes()
+            b := text.AsBytes()
             try PushBe32(buf, a, Trunc[u32](b.Len()))
             try buf.Extend(a, b)
         }
         .I32Array(v) {
             arr := *v
             if arr.Len() == 0 {
-                try PushBe32(buf, a, 12)
-                try PushBe32(buf, a, 0)
-                try PushBe32(buf, a, 0)
-                try PushBe32(buf, a, OidInt4)
+                try {
+                    PushBe32(buf, a, 12)
+                    PushBe32(buf, a, 0)
+                    PushBe32(buf, a, 0)
+                    PushBe32(buf, a, OidInt4)
+                }
             } else {
                 total := 20 + arr.Len() * 8
-                try PushBe32(buf, a, Trunc[u32](total))
-                try PushBe32(buf, a, 1)
-                try PushBe32(buf, a, 0)
-                try PushBe32(buf, a, OidInt4)
-                try PushBe32(buf, a, Trunc[u32](arr.Len()))
-                try PushBe32(buf, a, 1)
+                try {
+                    PushBe32(buf, a, Trunc[u32](total))
+                    PushBe32(buf, a, 1)
+                    PushBe32(buf, a, 0)
+                    PushBe32(buf, a, OidInt4)
+                    PushBe32(buf, a, Trunc[u32](arr.Len()))
+                    PushBe32(buf, a, 1)
+                }
                 for x in arr {
                     try PushBe32(buf, a, 4)
                     try PushBe32(buf, a, Trunc[u32](x))
@@ -272,18 +278,22 @@ EncodeParam(buf: mut HeapList[u8], a: &Alloc, p: &Param): Error!void {
         .I64Array(v) {
             arr := *v
             if arr.Len() == 0 {
-                try PushBe32(buf, a, 12)
-                try PushBe32(buf, a, 0)
-                try PushBe32(buf, a, 0)
-                try PushBe32(buf, a, OidInt8)
+                try {
+                    PushBe32(buf, a, 12)
+                    PushBe32(buf, a, 0)
+                    PushBe32(buf, a, 0)
+                    PushBe32(buf, a, OidInt8)
+                }
             } else {
                 total := 20 + arr.Len() * 12
-                try PushBe32(buf, a, Trunc[u32](total))
-                try PushBe32(buf, a, 1)
-                try PushBe32(buf, a, 0)
-                try PushBe32(buf, a, OidInt8)
-                try PushBe32(buf, a, Trunc[u32](arr.Len()))
-                try PushBe32(buf, a, 1)
+                try {
+                    PushBe32(buf, a, Trunc[u32](total))
+                    PushBe32(buf, a, 1)
+                    PushBe32(buf, a, 0)
+                    PushBe32(buf, a, OidInt8)
+                    PushBe32(buf, a, Trunc[u32](arr.Len()))
+                    PushBe32(buf, a, 1)
+                }
                 for x in arr {
                     try PushBe32(buf, a, 8)
                     try PushBe64(buf, a, Trunc[u64](x))
@@ -293,21 +303,25 @@ EncodeParam(buf: mut HeapList[u8], a: &Alloc, p: &Param): Error!void {
         .StrArray(v) {
             arr := *v
             if arr.Len() == 0 {
-                try PushBe32(buf, a, 12)
-                try PushBe32(buf, a, 0)
-                try PushBe32(buf, a, 0)
-                try PushBe32(buf, a, OidText)
+                try {
+                    PushBe32(buf, a, 12)
+                    PushBe32(buf, a, 0)
+                    PushBe32(buf, a, 0)
+                    PushBe32(buf, a, OidText)
+                }
             } else {
                 var total := 20
                 for s in arr {
                     total += 4 + s.Len()
                 }
-                try PushBe32(buf, a, Trunc[u32](total))
-                try PushBe32(buf, a, 1)
-                try PushBe32(buf, a, 0)
-                try PushBe32(buf, a, OidText)
-                try PushBe32(buf, a, Trunc[u32](arr.Len()))
-                try PushBe32(buf, a, 1)
+                try {
+                    PushBe32(buf, a, Trunc[u32](total))
+                    PushBe32(buf, a, 1)
+                    PushBe32(buf, a, 0)
+                    PushBe32(buf, a, OidText)
+                    PushBe32(buf, a, Trunc[u32](arr.Len()))
+                    PushBe32(buf, a, 1)
+                }
                 for s in arr {
                     b := s.AsBytes()
                     try PushBe32(buf, a, Trunc[u32](b.Len()))
@@ -373,9 +387,7 @@ export Rows.Iter(&self): RowsIter from self {
 
 /// Yields the next Row or none when exhausted.
 export RowsIter.Next(mut self): ?Row from self.rows {
-    if self.index >= self.rows.num_rows {
-        return none
-    }
+    if self.index >= self.rows.num_rows { return none }
     r := self.rows.Row(self.index)
     self.index += 1
     return some(r)
@@ -394,42 +406,32 @@ export Row.Cols(self): []ColDesc from self {
 /// Finds the first column index matching name, or none.
 export Row.ColIndex(&self, name: str): ?int {
     for i, c in self.cols {
-        if c.name == name {
-            return some(i)
-        }
+        if c.name == name { return some(i) }
     }
     return none
 }
 
 /// Reports whether column col is SQL NULL (or out of range).
 export Row.IsNull(&self, col: int): bool {
-    if col < 0 || col >= self.cells.Len() {
-        return true
-    }
+    if col < 0 || col >= self.cells.Len() { return true }
     return self.cells[col].IsNone()
 }
 
 /// Returns the raw wire bytes of column col, or none if NULL.
 export Row.Raw(self, col: int): ?[]u8 from self {
-    if col < 0 || col >= self.cells.Len() {
-        return none
-    }
+    if col < 0 || col >= self.cells.Len() { return none }
     return self.cells[col]
 }
 
 // ColOid returns the column's OID or 0 when col is out of range.
 Row.ColOid(&self, col: int): u32 {
-    if col < 0 || col >= self.cols.Len() {
-        return 0
-    }
+    if col < 0 || col >= self.cols.Len() { return 0 }
     return self.cols[col].type_oid
 }
 
 // GetField extracts (desc, raw) when col is in range and non-NULL, else none.
 Row.GetField(self, col: int): ?(desc: ColDesc, raw: []u8) from self {
-    if col < 0 || col >= self.cols.Len() || col >= self.cells.Len() {
-        return none
-    }
+    if col < 0 || col >= self.cols.Len() || col >= self.cells.Len() { return none }
     raw := self.cells[col] else return none
     return some((desc: self.cols[col], raw))
 }
@@ -442,26 +444,18 @@ export Row.Bool(&self, col: int): Error!bool {
         want: "bool",
     )
     if desc.format == 1 {
-        if raw.Len() != 1 {
-            fail TypeMismatch(col, oid: desc.type_oid, want: "bool")
-        }
+        if raw.Len() != 1 { fail TypeMismatch(col, oid: desc.type_oid, want: "bool") }
         return raw[0] != 0
     }
     s := str.From(raw) else fail TypeMismatch(col, oid: desc.type_oid, want: "bool")
-    if s == "t" || s == "true" || s == "1" || s == "y" || s == "yes" {
-        return true
-    }
-    if s == "f" || s == "false" || s == "0" || s == "n" || s == "no" {
-        return false
-    }
+    if s == "t" || s == "true" || s == "1" || s == "y" || s == "yes" { return true }
+    if s == "f" || s == "false" || s == "0" || s == "n" || s == "no" { return false }
     fail TypeMismatch(col, oid: desc.type_oid, want: "bool")
 }
 
 /// Decodes a nullable boolean column.
 export Row.BoolOpt(&self, col: int): Error!?bool {
-    if self.IsNull(col) {
-        return none
-    }
+    if self.IsNull(col) { return none }
     return some(try self.Bool(col))
 }
 
@@ -473,24 +467,18 @@ export Row.I16(&self, col: int): Error!i16 {
         want: "i16",
     )
     if desc.format == 1 {
-        if raw.Len() != 2 {
-            fail TypeMismatch(col, oid: desc.type_oid, want: "i16")
-        }
+        if raw.Len() != 2 { fail TypeMismatch(col, oid: desc.type_oid, want: "i16") }
         return GetBeI16(raw, 0)
     }
     s := str.From(raw) else fail TypeMismatch(col, oid: desc.type_oid, want: "i16")
     v := s.ParseInt() else fail TypeMismatch(col, oid: desc.type_oid, want: "i16")
-    if v < -32768 || v > 32767 {
-        fail TypeMismatch(col, oid: desc.type_oid, want: "i16")
-    }
+    if v < -32768 || v > 32767 { fail TypeMismatch(col, oid: desc.type_oid, want: "i16") }
     return Trunc[i16](v)
 }
 
 /// Decodes a nullable i16 column.
 export Row.I16Opt(&self, col: int): Error!?i16 {
-    if self.IsNull(col) {
-        return none
-    }
+    if self.IsNull(col) { return none }
     return some(try self.I16(col))
 }
 
@@ -506,16 +494,12 @@ export Row.I32(&self, col: int): Error!i32 {
         if raw.Len() == 4 {
             if desc.type_oid == OidOid {
                 u := GetBe32(raw, 0)
-                if u > 0x7FFF_FFFF {
-                    fail TypeMismatch(col, oid: desc.type_oid, want: "i32")
-                }
+                if u > 0x7FFF_FFFF { fail TypeMismatch(col, oid: desc.type_oid, want: "i32") }
                 return Trunc[i32](u)
             }
             return GetBeI32(raw, 0)
         }
-        if raw.Len() == 2 {
-            return i32(GetBeI16(raw, 0))
-        }
+        if raw.Len() == 2 { return i32(GetBeI16(raw, 0)) }
         fail TypeMismatch(col, oid: desc.type_oid, want: "i32")
     }
     s := str.From(raw) else fail TypeMismatch(col, oid: desc.type_oid, want: "i32")
@@ -528,9 +512,7 @@ export Row.I32(&self, col: int): Error!i32 {
 
 /// Decodes a nullable i32 column.
 export Row.I32Opt(&self, col: int): Error!?i32 {
-    if self.IsNull(col) {
-        return none
-    }
+    if self.IsNull(col) { return none }
     return some(try self.I32(col))
 }
 
@@ -542,18 +524,12 @@ export Row.I64(&self, col: int): Error!i64 {
         want: "i64",
     )
     if desc.format == 1 {
-        if raw.Len() == 8 {
-            return GetBeI64(raw, 0)
-        }
+        if raw.Len() == 8 { return GetBeI64(raw, 0) }
         if raw.Len() == 4 {
-            if desc.type_oid == OidOid {
-                return i64(GetBe32(raw, 0))
-            }
+            if desc.type_oid == OidOid { return i64(GetBe32(raw, 0)) }
             return i64(GetBeI32(raw, 0))
         }
-        if raw.Len() == 2 {
-            return i64(GetBeI16(raw, 0))
-        }
+        if raw.Len() == 2 { return i64(GetBeI16(raw, 0)) }
         fail TypeMismatch(col, oid: desc.type_oid, want: "i64")
     }
     s := str.From(raw) else fail TypeMismatch(col, oid: desc.type_oid, want: "i64")
@@ -562,9 +538,7 @@ export Row.I64(&self, col: int): Error!i64 {
 
 /// Decodes a nullable i64 column.
 export Row.I64Opt(&self, col: int): Error!?i64 {
-    if self.IsNull(col) {
-        return none
-    }
+    if self.IsNull(col) { return none }
     return some(try self.I64(col))
 }
 
@@ -575,9 +549,7 @@ export Row.Int(&self, col: int): Error!int {
 
 /// Decodes a nullable integer column as Mk ?int.
 export Row.IntOpt(&self, col: int): Error!?int {
-    if self.IsNull(col) {
-        return none
-    }
+    if self.IsNull(col) { return none }
     return some(try self.Int(col))
 }
 
@@ -589,9 +561,7 @@ export Row.F32(&self, col: int): Error!f32 {
         want: "f32",
     )
     if desc.format == 1 {
-        if raw.Len() != 4 {
-            fail TypeMismatch(col, oid: desc.type_oid, want: "f32")
-        }
+        if raw.Len() != 4 { fail TypeMismatch(col, oid: desc.type_oid, want: "f32") }
         return f32.FromBits(GetBe32(raw, 0))
     }
     s := str.From(raw) else fail TypeMismatch(col, oid: desc.type_oid, want: "f32")
@@ -601,9 +571,7 @@ export Row.F32(&self, col: int): Error!f32 {
 
 /// Decodes a nullable f32 column.
 export Row.F32Opt(&self, col: int): Error!?f32 {
-    if self.IsNull(col) {
-        return none
-    }
+    if self.IsNull(col) { return none }
     return some(try self.F32(col))
 }
 
@@ -615,12 +583,8 @@ export Row.F64(&self, col: int): Error!f64 {
         want: "f64",
     )
     if desc.format == 1 {
-        if raw.Len() == 8 {
-            return f64.FromBits(GetBe64(raw, 0))
-        }
-        if raw.Len() == 4 {
-            return f64(f32.FromBits(GetBe32(raw, 0)))
-        }
+        if raw.Len() == 8 { return f64.FromBits(GetBe64(raw, 0)) }
+        if raw.Len() == 4 { return f64(f32.FromBits(GetBe32(raw, 0))) }
         fail TypeMismatch(col, oid: desc.type_oid, want: "f64")
     }
     s := str.From(raw) else fail TypeMismatch(col, oid: desc.type_oid, want: "f64")
@@ -629,9 +593,7 @@ export Row.F64(&self, col: int): Error!f64 {
 
 /// Decodes a nullable f64 column.
 export Row.F64Opt(&self, col: int): Error!?f64 {
-    if self.IsNull(col) {
-        return none
-    }
+    if self.IsNull(col) { return none }
     return some(try self.F64(col))
 }
 
@@ -654,9 +616,7 @@ export Row.Str(self, col: int): Error!str from self {
 
 /// Decodes a nullable string column zero-copy.
 export Row.StrOpt(self, col: int): Error!?str from self {
-    if self.IsNull(col) {
-        return none
-    }
+    if self.IsNull(col) { return none }
     return some(try self.Str(col))
 }
 
@@ -667,9 +627,7 @@ export Row.Bytes(self, a: &Arena, col: int): Error![]u8 from self, a {
         oid: self.ColOid(col),
         want: "bytes",
     )
-    if desc.format == 1 {
-        return raw
-    }
+    if desc.format == 1 { return raw }
     if raw.Len() >= 2 && raw[0] == b'\\' && raw[1] == b'x' {
         hex_str := str.From(raw[2..]) else fail TypeMismatch(col, oid: desc.type_oid, want: "bytes")
         return encoding.HexDecode(a, hex_str) else e {
@@ -703,8 +661,6 @@ export Row.Bytes(self, a: &Arena, col: int): Error![]u8 from self, a {
 
 /// Decodes a nullable bytea column.
 export Row.BytesOpt(self, a: &Arena, col: int): Error!?[]u8 from self, a {
-    if self.IsNull(col) {
-        return none
-    }
+    if self.IsNull(col) { return none }
     return some(try self.Bytes(a, col))
 }

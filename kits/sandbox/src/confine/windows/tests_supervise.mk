@@ -42,7 +42,7 @@ WatchOf(job: uint, port: uint): Watch {
         processor_ns: 0,
         steady: false,
         start: Zero[Moment](),
-        ending: record.Ending.Ended,
+        ending: .Ended,
         stopped: false,
         empty: false,
         exit_code: 0,
@@ -95,13 +95,13 @@ test "Sandbox supervision adds user and kernel time and ends a run above its lim
     writer.written_limit = some(1)
     Assert(writer.HasCounted())
     over := Weighed(job.value, some(charged - 1), none, 0)
-    Assert(over.stopped && over.ending == record.Ending.ProcessorLimit && over.processor_ns == charged)
+    Assert(over.stopped && over.ending == .ProcessorLimit && over.processor_ns == charged)
     // What ended the run first stays the reason, and the time is still told.
-    late := Weighed(job.value, some(1), some(record.Ending.Deadline), 0)
-    Assert(late.ending == record.Ending.Deadline && late.processor_ns == charged)
+    late := Weighed(job.value, some(1), some(.Deadline), 0)
+    Assert(late.ending == .Deadline && late.processor_ns == charged)
     // Cycles that come to more than the charge show a child that hides.
     hidden := Weighed(job.value, some(charged), none, charged + 1)
-    Assert(hidden.ending == record.Ending.ProcessorLimit && hidden.processor_ns == charged + 1)
+    Assert(hidden.ending == .ProcessorLimit && hidden.processor_ns == charged + 1)
 }
 
 test "Sandbox supervision measures a run until its job is found empty and no longer" {

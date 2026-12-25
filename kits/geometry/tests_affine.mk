@@ -15,9 +15,7 @@ Placed(scale: Vec3): Affine {
 
 SameMatrix(a: &Affine, b: &Affine): bool {
     for i in 0..12 {
-        if a.m[i] != b.m[i] {
-            return false
-        }
+        if a.m[i] != b.m[i] { return false }
     }
     return true
 }

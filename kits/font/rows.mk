@@ -48,9 +48,7 @@ export Face.RowFit(&self, a: &Arena, size: f64): Error!RowFit {
     defer work.Free()
     x := (try self.Reach(&work, 'x')) else return fit
     o := (try self.Reach(&work, 'o')) else return fit
-    if !(size > 0.0) || !(size <= MaxSize) || x.top <= 0.0 {
-        return fit
-    }
+    if !(size > 0.0) || !(size <= MaxSize) || x.top <= 0.0 { return fit }
     em := Cast[f64](self.units)
     fit.k = size / em
     fit.flat = em * 0.02
@@ -76,9 +74,7 @@ export Face.RowFit(&self, a: &Arena, size: f64): Error!RowFit {
 // Add appends a zone, unless it does not lie above those before it.
 RowFit.Add(mut self, a: f64, b: f64, row: f64) {
     low := math.Min(a, b)
-    if self.n > 0 && low <= self.zones[self.n - 1].high {
-        return
-    }
+    if self.n > 0 && low <= self.zones[self.n - 1].high { return }
     self.zones[self.n] = Zone(low, high: math.Max(a, b), row)
     self.n += 1
 }
@@ -87,9 +83,7 @@ RowFit.Add(mut self, a: f64, b: f64, row: f64) {
 Face.Reach(&self, a: &Arena, c: char): Error!?(foot: f64, top: f64) {
     g := self.Glyph(c) else return none
     o := try self.Outline(a, g)
-    if o.points.Len() == 0 {
-        return none
-    }
+    if o.points.Len() == 0 { return none }
     var foot := math.Inf
     var top := -math.Inf
     for p in o.points {
@@ -124,9 +118,7 @@ struct StopList {
 /// at the size the rows were made for. O(points + flat pieces squared); the
 /// result is in a.
 export Outline.Fit(self, a: &Arena, rows: &RowFit): OutOfMemory!Outline from self, a {
-    if rows.n == 0 || self.points.Len() == 0 {
-        return self
-    }
+    if rows.n == 0 || self.points.Len() == 0 { return self }
     var work := try a.Sub()
     defer work.Free()
     stops := rows.Stop(try self.Edges(&work, rows))
@@ -165,9 +157,7 @@ Outline.Edges(&self, a: &Arena, rows: &RowFit): OutOfMemory![]Edge from a {
             if math.Abs(p.y - q.y) * 8.0 > math.Abs(q.x - p.x) || math.Abs(q.x - p.x) < rows.flat {
                 continue
             }
-            if out.Len() == MaxEdges {
-                return out.Done()[..]
-            }
+            if out.Len() == MaxEdges { return out.Done()[..] }
             try out.Push(Edge(
                 y: (p.y + q.y) / 2.0,
                 from: math.Min(p.x, q.x),
@@ -202,9 +192,7 @@ RowFit.Stop(&self, edges: []Edge): StopList {
     // Strokes that touch a shared height come first, for they cannot give way.
     for shared in [true, false] {
         for e in edges {
-            if !e.ink_above {
-                continue
-            }
+            if !e.ink_above { continue }
             top := Above(edges, &e, self.thick) else continue
             // A dot looks small beside letters when it loses a part of a row.
             extra := if e.dot { 0.25 } else { 0.0 }
@@ -217,9 +205,7 @@ RowFit.Stop(&self, edges: []Edge): StopList {
                     foot = z.row
                 }
             }
-            if shared == math.IsNan(foot) {
-                continue
-            }
+            if shared == math.IsNan(foot) { continue }
             if shared {
                 _ = stops.Add(e.y, foot, top, foot + rows, 1.0)
                 continue
@@ -261,9 +247,7 @@ RowFit.Plain(&self, y: f64): f64 {
 // Add takes two heights that belong together, unless they cross one that is
 // there or come nearer to it than apart rows.
 StopList.Add(mut self, y0: f64, row0: f64, y1: f64, row1: f64, apart: f64): bool {
-    if self.n + 2 > Stops {
-        return false
-    }
+    if self.n + 2 > Stops { return false }
     var at := 0
     for at < self.n && self.s[at].y < y0 {
         at += 1
@@ -271,9 +255,7 @@ StopList.Add(mut self, y0: f64, row0: f64, y1: f64, row1: f64, apart: f64): bool
     if at < self.n && (self.s[at].y <= y1 || self.s[at].row < row1 + apart) {
         return self.n > at + 1 && self.s[at].y == y0 && self.s[at + 1].y == y1
     }
-    if at > 0 && self.s[at - 1].row > row0 - apart {
-        return false
-    }
+    if at > 0 && self.s[at - 1].row > row0 - apart { return false }
     var i := self.n
     for i > at {
         i -= 1
@@ -288,12 +270,8 @@ StopList.Add(mut self, y0: f64, row0: f64, y1: f64, row1: f64, apart: f64): bool
 // Row is where a height goes: on a stop, or evenly between two of them, or at
 // the plain scale k outside all.
 StopList.Row(&self, y: f64, k: f64): f64 {
-    if self.n == 0 {
-        return y * k
-    }
-    if y <= self.s[0].y {
-        return self.s[0].row + (y - self.s[0].y) * k
-    }
+    if self.n == 0 { return y * k }
+    if y <= self.s[0].y { return self.s[0].row + (y - self.s[0].y) * k }
     for i in 1..self.n {
         b := self.s[i]
         if y <= b.y {

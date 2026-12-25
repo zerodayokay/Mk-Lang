@@ -4,7 +4,6 @@
 // small images and check the entire RGB output of the larger gradients.
 
 import std.hash
-import std.image
 
 const SampleSolid: [72]u8 = [
     0x52, 0x49, 0x46, 0x46, 0x40, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50,
@@ -24,7 +23,7 @@ const PixelsSolid: [45]u8 = [
 
 test "VP8 reference Solid 5 by 3" (sys: &System) {
     pic := try DecodeWebp(sys.arena, &SampleSolid, DefaultLimits)
-    Assert(pic.width == 5 && pic.height == 3 && pic.pixels == image.Pixels.Rgb8)
+    Assert(pic.width == 5 && pic.height == 3 && pic.pixels == .Rgb8)
     Assert(pic.data.Len() == PixelsSolid.Len())
     for i in 0..pic.data.Len() {
         Assert(pic.data[i] == PixelsSolid[i])
@@ -57,7 +56,7 @@ const PixelsTiles: [105]u8 = [
 
 test "VP8 reference Tiles 7 by 5" (sys: &System) {
     pic := try DecodeWebp(sys.arena, &SampleTiles, DefaultLimits)
-    Assert(pic.width == 7 && pic.height == 5 && pic.pixels == image.Pixels.Rgb8)
+    Assert(pic.width == 7 && pic.height == 5 && pic.pixels == .Rgb8)
     Assert(pic.data.Len() == PixelsTiles.Len())
     for i in 0..pic.data.Len() {
         Assert(pic.data[i] == PixelsTiles[i])
@@ -97,7 +96,7 @@ const SampleBoundary: [328]u8 = [
 
 test "VP8 reference Boundary 35 by 21" (sys: &System) {
     pic := try DecodeWebp(sys.arena, &SampleBoundary, DefaultLimits)
-    Assert(pic.width == 35 && pic.height == 21 && pic.pixels == image.Pixels.Rgb8)
+    Assert(pic.width == 35 && pic.height == 21 && pic.pixels == .Rgb8)
     Assert(hash.Crc32(pic.data) == 0x1CC73253)
 }
 
@@ -158,7 +157,7 @@ const SampleDetail: [616]u8 = [
 
 test "VP8 reference Detail 18 by 19" (sys: &System) {
     pic := try DecodeWebp(sys.arena, &SampleDetail, DefaultLimits)
-    Assert(pic.width == 18 && pic.height == 19 && pic.pixels == image.Pixels.Rgb8)
+    Assert(pic.width == 18 && pic.height == 19 && pic.pixels == .Rgb8)
     Assert(hash.Crc32(pic.data) == 0x1D94EC01)
 }
 

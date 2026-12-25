@@ -34,18 +34,14 @@ export Pipeline.Len(&self): int {
 
 /// Queues an arbitrary command with typed Arg values (zero syscalls).
 export Pipeline.Cmd(mut self, args: []Arg): Error!void {
-    if args.Len() == 0 {
-        fail ProtocolError(detail: "empty Redis command in pipeline")
-    }
+    if args.Len() == 0 { fail ProtocolError(detail: "empty Redis command in pipeline") }
     try EncodeCommand(self.client.heap.Alloc(), mut self.client.tx, args)
     self.count += 1
 }
 
 /// Queues an arbitrary command with string arguments (zero syscalls).
 export Pipeline.CmdStr(mut self, args: []str): Error!void {
-    if args.Len() == 0 {
-        fail ProtocolError(detail: "empty Redis command in pipeline")
-    }
+    if args.Len() == 0 { fail ProtocolError(detail: "empty Redis command in pipeline") }
     try EncodeStrCommand(self.client.heap.Alloc(), mut self.client.tx, args)
     self.count += 1
 }
@@ -65,9 +61,11 @@ export Pipeline.Get(mut self, key: str): OutOfMemory!void {
     alloc := self.client.heap.Alloc()
     mark := self.client.tx.Len()
     onerr self.client.tx.Truncate(mark)
-    try AppendArrayHeader(alloc, mut self.client.tx, 2)
-    try AppendBulkStr(alloc, mut self.client.tx, "GET")
-    try AppendBulkStr(alloc, mut self.client.tx, key)
+    try {
+        AppendArrayHeader(alloc, mut self.client.tx, 2)
+        AppendBulkStr(alloc, mut self.client.tx, "GET")
+        AppendBulkStr(alloc, mut self.client.tx, key)
+    }
     self.count += 1
 }
 
@@ -86,9 +84,7 @@ export Pipeline.SetBytes(mut self, key: str, value: []u8, opts: &SetOpts): Error
 
 /// Queues `DEL keys...`. No-op if keys is empty.
 export Pipeline.Del(mut self, keys: []str): OutOfMemory!void {
-    if keys.Len() == 0 {
-        return
-    }
+    if keys.Len() == 0 { return }
     mark := self.client.tx.Len()
     onerr self.client.tx.Truncate(mark)
     try EncodeCmdKeys(self.client.heap.Alloc(), mut self.client.tx, "DEL", keys)
@@ -100,9 +96,11 @@ export Pipeline.Incr(mut self, key: str): OutOfMemory!void {
     alloc := self.client.heap.Alloc()
     mark := self.client.tx.Len()
     onerr self.client.tx.Truncate(mark)
-    try AppendArrayHeader(alloc, mut self.client.tx, 2)
-    try AppendBulkStr(alloc, mut self.client.tx, "INCR")
-    try AppendBulkStr(alloc, mut self.client.tx, key)
+    try {
+        AppendArrayHeader(alloc, mut self.client.tx, 2)
+        AppendBulkStr(alloc, mut self.client.tx, "INCR")
+        AppendBulkStr(alloc, mut self.client.tx, key)
+    }
     self.count += 1
 }
 
@@ -111,10 +109,12 @@ export Pipeline.IncrBy(mut self, key: str, delta: i64): OutOfMemory!void {
     alloc := self.client.heap.Alloc()
     mark := self.client.tx.Len()
     onerr self.client.tx.Truncate(mark)
-    try AppendArrayHeader(alloc, mut self.client.tx, 3)
-    try AppendBulkStr(alloc, mut self.client.tx, "INCRBY")
-    try AppendBulkStr(alloc, mut self.client.tx, key)
-    try AppendBulkI64(alloc, mut self.client.tx, delta)
+    try {
+        AppendArrayHeader(alloc, mut self.client.tx, 3)
+        AppendBulkStr(alloc, mut self.client.tx, "INCRBY")
+        AppendBulkStr(alloc, mut self.client.tx, key)
+        AppendBulkI64(alloc, mut self.client.tx, delta)
+    }
     self.count += 1
 }
 
@@ -123,10 +123,12 @@ export Pipeline.Expire(mut self, key: str, ttl: time.Duration): OutOfMemory!void
     alloc := self.client.heap.Alloc()
     mark := self.client.tx.Len()
     onerr self.client.tx.Truncate(mark)
-    try AppendArrayHeader(alloc, mut self.client.tx, 3)
-    try AppendBulkStr(alloc, mut self.client.tx, "EXPIRE")
-    try AppendBulkStr(alloc, mut self.client.tx, key)
-    try AppendBulkI64(alloc, mut self.client.tx, DurationSecs(ttl))
+    try {
+        AppendArrayHeader(alloc, mut self.client.tx, 3)
+        AppendBulkStr(alloc, mut self.client.tx, "EXPIRE")
+        AppendBulkStr(alloc, mut self.client.tx, key)
+        AppendBulkI64(alloc, mut self.client.tx, DurationSecs(ttl))
+    }
     self.count += 1
 }
 
@@ -135,10 +137,12 @@ export Pipeline.HGet(mut self, key: str, field: str): OutOfMemory!void {
     alloc := self.client.heap.Alloc()
     mark := self.client.tx.Len()
     onerr self.client.tx.Truncate(mark)
-    try AppendArrayHeader(alloc, mut self.client.tx, 3)
-    try AppendBulkStr(alloc, mut self.client.tx, "HGET")
-    try AppendBulkStr(alloc, mut self.client.tx, key)
-    try AppendBulkStr(alloc, mut self.client.tx, field)
+    try {
+        AppendArrayHeader(alloc, mut self.client.tx, 3)
+        AppendBulkStr(alloc, mut self.client.tx, "HGET")
+        AppendBulkStr(alloc, mut self.client.tx, key)
+        AppendBulkStr(alloc, mut self.client.tx, field)
+    }
     self.count += 1
 }
 
@@ -147,19 +151,19 @@ export Pipeline.HSet(mut self, key: str, field: str, value: str): OutOfMemory!vo
     alloc := self.client.heap.Alloc()
     mark := self.client.tx.Len()
     onerr self.client.tx.Truncate(mark)
-    try AppendArrayHeader(alloc, mut self.client.tx, 4)
-    try AppendBulkStr(alloc, mut self.client.tx, "HSET")
-    try AppendBulkStr(alloc, mut self.client.tx, key)
-    try AppendBulkStr(alloc, mut self.client.tx, field)
-    try AppendBulkStr(alloc, mut self.client.tx, value)
+    try {
+        AppendArrayHeader(alloc, mut self.client.tx, 4)
+        AppendBulkStr(alloc, mut self.client.tx, "HSET")
+        AppendBulkStr(alloc, mut self.client.tx, key)
+        AppendBulkStr(alloc, mut self.client.tx, field)
+        AppendBulkStr(alloc, mut self.client.tx, value)
+    }
     self.count += 1
 }
 
 /// Queues `LPUSH key values...`. No-op if values is empty.
 export Pipeline.LPush(mut self, key: str, values: []str): OutOfMemory!void {
-    if values.Len() == 0 {
-        return
-    }
+    if values.Len() == 0 { return }
     mark := self.client.tx.Len()
     onerr self.client.tx.Truncate(mark)
     try EncodeCmdKeyArgs(self.client.heap.Alloc(), mut self.client.tx, "LPUSH", key, values)
@@ -168,9 +172,7 @@ export Pipeline.LPush(mut self, key: str, values: []str): OutOfMemory!void {
 
 /// Queues `RPUSH key values...`. No-op if values is empty.
 export Pipeline.RPush(mut self, key: str, values: []str): OutOfMemory!void {
-    if values.Len() == 0 {
-        return
-    }
+    if values.Len() == 0 { return }
     mark := self.client.tx.Len()
     onerr self.client.tx.Truncate(mark)
     try EncodeCmdKeyArgs(self.client.heap.Alloc(), mut self.client.tx, "RPUSH", key, values)
@@ -179,9 +181,7 @@ export Pipeline.RPush(mut self, key: str, values: []str): OutOfMemory!void {
 
 /// Queues `SADD key members...`. No-op if members is empty.
 export Pipeline.SAdd(mut self, key: str, members: []str): OutOfMemory!void {
-    if members.Len() == 0 {
-        return
-    }
+    if members.Len() == 0 { return }
     mark := self.client.tx.Len()
     onerr self.client.tx.Truncate(mark)
     try EncodeCmdKeyArgs(self.client.heap.Alloc(), mut self.client.tx, "SADD", key, members)
@@ -195,9 +195,7 @@ export Pipeline.ZAdd(
     members: []ZMember,
     opts: &ZAddOpts,
 ): OutOfMemory!void {
-    if members.Len() == 0 {
-        return
-    }
+    if members.Len() == 0 { return }
     mark := self.client.tx.Len()
     onerr self.client.tx.Truncate(mark)
     try EncodeZAddInto(self.client.heap.Alloc(), mut self.client.tx, key, members, opts)
@@ -213,15 +211,11 @@ export Pipeline.Bytes(&self): int {
 // Every command reply is at least three bytes long. Check this before
 // reserving the result slice or sending the first command.
 CheckAllowance(count: int, limit: int): ReplyLimit!void {
-    if limit < 0 || count > limit / 3 {
-        fail ReplyLimit
-    }
+    if limit < 0 || count > limit / 3 { fail ReplyLimit }
 }
 
 Client.SendBatch(mut self, io: Io, limit: int): Error!void {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.dirty = true
     defer self.tx.Clear()
     try self.transport.WriteAll(io, self.tx.Items())
@@ -239,9 +233,7 @@ Client.ExecPipeline(mut self, count: int, a: &Arena, io: Io, limit: int): Error!
         self.tx.Clear()
         return List[Value].New(a).Done()[..]
     }
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     var out := try List[Value].WithCapacity(a, count)
     try self.SendBatch(io, limit)
     for _ in 0..count {

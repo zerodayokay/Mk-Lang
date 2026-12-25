@@ -71,9 +71,7 @@ RemoveDirectory(a: &Arena, io: Io, path: str): record.Error!int {
     }
     if directory == windows.InvalidHandleValue {
         code := LastError()
-        if IsMissing(code) {
-            return 0
-        }
+        if IsMissing(code) { return 0 }
         fail record.Failed(code, op: "CreateFileW")
     }
     defer CloseRaw(directory)
@@ -95,7 +93,7 @@ RemoveOpened(a: &Arena, io: Io, directory: uint): record.Error!int {
     descriptor := try ParseDescriptor(
         a,
         io,
-        try a.Fmt("D:P(A;OICI;FA;;;{user})(A;OICI;FA;;;SY)", (user)),
+        try a.Fmt("D:P(A;OICI;FA;;;{user})(A;OICI;FA;;;SY)"),
     )
     defer FreeLocal(descriptor)
     var salt: [8]u8 = [0; 8]
@@ -109,7 +107,7 @@ RemoveOpened(a: &Arena, io: Io, directory: uint): record.Error!int {
     }
     list := try a.Slice[u64]((ListBytes + ListSlack) / 8)
     // The last unit counts the passes.
-    pool_name := try Wide(a, try a.Fmt("mk-{number:016x}0", (number)))
+    pool_name := try Wide(a, try a.Fmt("mk-{number:016x}0"))
     var r := Removal(
         directory,
         descriptor,
@@ -129,9 +127,7 @@ RemoveOpened(a: &Arena, io: Io, directory: uint): record.Error!int {
             r.Note(ErrorOperationAborted, "RemoveDirectory")
         }
     }
-    if r.code != 0 {
-        fail record.Failed(code: r.code, op: r.op)
-    }
+    if r.code != 0 { fail record.Failed(code: r.code, op: r.op) }
     return r.locked
 }
 
@@ -154,9 +150,7 @@ Removal.Run(mut self) {
         self.locked = 0
         self.code = 0
         self.Pass()
-        if self.code == 0 {
-            return
-        }
+        if self.code == 0 { return }
     }
 }
 
@@ -172,9 +166,7 @@ Removal.Note(mut self, code: i64, op: str) {
 // next pass finds it there.
 Removal.Pass(mut self) {
     root := self.Open(self.directory, &[], PoolAccess, IsDirectory | Synchronous, OpenIt)
-    if root == 0 {
-        return
-    }
+    if root == 0 { return }
     defer CloseRaw(root)
     // An empty directory and a link go at once.
     code := Dispose(root)
@@ -184,9 +176,7 @@ Removal.Pass(mut self) {
     }
     name := self.pool_name
     pool := self.Open(root, name[..], PoolAccess, IsDirectory | Synchronous, CreateNew)
-    if pool == 0 {
-        return
-    }
+    if pool == 0 { return }
     defer CloseRaw(pool)
     self.Empty(root, pool)
     var n := 0
@@ -257,9 +247,7 @@ Removal.Unlock(&self, pool: uint, name: []u16): bool {
         OpenIt,
         0,
     )
-    if status != 0 {
-        return false
-    }
+    if status != 0 { return false }
     defer CloseRaw(entry)
     return SetAccess(entry, self.descriptor)
 }
@@ -297,9 +285,7 @@ Removal.Empty(mut self, directory: uint, pool: uint) {
                     name,
                     entry.file_attributes & Cast[u32](windows.FileAttributeDirectory) != 0,
                 )
-                if entry.next_entry_offset == 0 {
-                    break
-                }
+                if entry.next_entry_offset == 0 { break }
                 at = raw.Offset(at, Cast[int](entry.next_entry_offset))
             }
         }
@@ -308,9 +294,7 @@ Removal.Empty(mut self, directory: uint, pool: uint) {
 
 // TakeOut takes one entry out of directory.
 Removal.TakeOut(mut self, directory: uint, pool: uint, name: []u16, is_directory: bool) {
-    if IsDots(name) || is_directory && Same(name, self.pool_name[..]) {
-        return
-    }
+    if IsDots(name) || is_directory && Same(name, self.pool_name[..]) { return }
     entry := self.Open(
         directory,
         name,
@@ -318,9 +302,7 @@ Removal.TakeOut(mut self, directory: uint, pool: uint, name: []u16, is_directory
         if is_directory { IsDirectory } else { IsNotDirectory },
         OpenIt,
     )
-    if entry == 0 {
-        return
-    }
+    if entry == 0 { return }
     if is_directory {
         status := self.entries.Move(entry, pool, self.moved)
         if status == 0 {
@@ -364,13 +346,9 @@ IsDots(name: []u16): bool {
 }
 
 Same(x: []u16, y: []u16): bool {
-    if x.Len() != y.Len() {
-        return false
-    }
+    if x.Len() != y.Len() { return false }
     for i in 0..x.Len() {
-        if x[i] != y[i] {
-            return false
-        }
+        if x[i] != y[i] { return false }
     }
     return true
 }

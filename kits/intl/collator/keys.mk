@@ -51,9 +51,9 @@ export Collator.SortKey(
 ): OutOfMemory!SortKey from result_arena {
     ces := try self.BuildCEs(scratch, input)
     cfg := self.settings
-    case_only := cfg.sensitivity == Sensitivity.Case
-    accents := cfg.sensitivity == Sensitivity.Accent || cfg.sensitivity == Sensitivity.Variant
-    cases := case_only || cfg.sensitivity == Sensitivity.Variant
+    case_only := cfg.sensitivity == .Case
+    accents := cfg.sensitivity == .Accent || cfg.sensitivity == .Variant
+    cases := case_only || cfg.sensitivity == .Variant
     var primary := 0
     var secondary := 0
     var tertiary := 0
@@ -99,9 +99,7 @@ export noalloc nosuspend SortKey.Compatible(&self, other: &SortKey): bool {
 /// Returns the same -1, 0 or 1 as `Collator.Compare`, or `none`
 /// before reading any weights. Work is linear in the common prefix.
 export noalloc nosuspend SortKey.Compare(&self, other: &SortKey): ?int {
-    if !self.Compatible(other) {
-        return none
-    }
+    if !self.Compatible(other) { return none }
     n := self.weights.Len()
     m := other.weights.Len()
     var i := 0

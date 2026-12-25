@@ -54,15 +54,11 @@ export SeatbeltProfile.SetNetConnectAnyPort(mut self, allow: bool) {
 
 ValidateSeatbeltPath(path: str): Error!void {
     bs := path.AsBytes()
-    if bs.Len() == 0 {
-        fail InvalidRule(reason: "seatbelt path must not be empty")
-    }
+    if bs.Len() == 0 { fail InvalidRule(reason: "seatbelt path must not be empty") }
     if bs.Len() > SeatbeltMaxPathBytes {
         fail InvalidRule(reason: "seatbelt path exceeds maximum length")
     }
-    if bs[0] != SeatbeltByteSlash {
-        fail InvalidRule(reason: "seatbelt path must be absolute")
-    }
+    if bs[0] != SeatbeltByteSlash { fail InvalidRule(reason: "seatbelt path must be absolute") }
     for b in bs {
         if b == 0 || b <= SeatbeltAsciiControlMax || b == SeatbeltAsciiDel {
             fail InvalidRule(reason: "seatbelt path contains control or NUL byte")
@@ -76,9 +72,7 @@ PushSeatbeltPath(dst: mut List[str], a: &Arena into dst, path: str): Error!void 
         fail InvalidRule(reason: "seatbelt path rule limit exceeded")
     }
     for existing in dst.Items() {
-        if existing == path {
-            return
-        }
+        if existing == path { return }
     }
     copied := try a.Dup(path)
     try dst.Push(copied)
@@ -96,16 +90,12 @@ export SeatbeltProfile.AllowWritePath(mut self, a: &Arena into self, path: str):
 }
 
 PushSeatbeltPort(dst: mut List[u16], port: u16): Error!void {
-    if port == 0 {
-        fail InvalidRule(reason: "seatbelt network port must be > 0")
-    }
+    if port == 0 { fail InvalidRule(reason: "seatbelt network port must be > 0") }
     if dst.Len() >= SeatbeltMaxRules {
         fail InvalidRule(reason: "seatbelt network rule limit exceeded")
     }
     for existing in dst.Items() {
-        if existing == port {
-            return
-        }
+        if existing == port { return }
     }
     try dst.Push(port)
 }
@@ -140,39 +130,45 @@ NeedsMacosPrivateAlias(path: str): bool {
 }
 
 AppendSubpathClause(out: mut List[u8], op: str, path: str): OutOfMemory!void {
-    try AppendSbplStr(out, "(allow ")
-    try AppendSbplStr(out, op)
-    try AppendSbplStr(out, " (subpath \"")
-    try AppendSbplEscaped(out, path)
-    try AppendSbplStr(out, "\"))\n")
+    try {
+        AppendSbplStr(out, "(allow ")
+        AppendSbplStr(out, op)
+        AppendSbplStr(out, " (subpath \"")
+        AppendSbplEscaped(out, path)
+        AppendSbplStr(out, "\"))\n")
+    }
     if NeedsMacosPrivateAlias(path) {
-        try AppendSbplStr(out, "(allow ")
-        try AppendSbplStr(out, op)
-        try AppendSbplStr(out, " (subpath \"/private")
-        try AppendSbplEscaped(out, path)
-        try AppendSbplStr(out, "\"))\n")
+        try {
+            AppendSbplStr(out, "(allow ")
+            AppendSbplStr(out, op)
+            AppendSbplStr(out, " (subpath \"/private")
+            AppendSbplEscaped(out, path)
+            AppendSbplStr(out, "\"))\n")
+        }
     }
 }
 
 AppendPortClause(out: mut List[u8], a: &Arena, op: str, dir: str, port: u16): OutOfMemory!void {
-    line := try a.Fmt("(allow {o} ({d} tcp \"*:{p}\"))\n", (o: op, d: dir, p: port))
+    line := try a.Fmt("(allow {op} ({dir} tcp \"*:{port}\"))\n")
     try AppendSbplStr(out, line)
 }
 
 /// RenderSbpl renders a self-contained macOS Seatbelt SBPL (version 1) policy string.
 export SeatbeltProfile.RenderSbpl(&self, a: &Arena): Error!str from a {
     var out := List[u8].New(a)
-    try AppendSbplStr(mut out, "(version 1)\n")
-    try AppendSbplStr(mut out, "(deny default)\n")
-    try AppendSbplStr(mut out, "(allow process-info* (target self))\n")
-    try AppendSbplStr(mut out, "(allow sysctl-read)\n")
-    try AppendSbplStr(mut out, "(allow signal (target self))\n")
-    try AppendSbplStr(mut out, "(allow file-read-metadata)\n")
-    try AppendSbplStr(
-        mut out,
-        "(allow file-read-data (literal \"/dev/null\") (literal \"/dev/random\") (literal \"/dev/urandom\"))\n",
-    )
-    try AppendSbplStr(mut out, "(allow file-write-data (literal \"/dev/null\"))\n")
+    try {
+        AppendSbplStr(mut out, "(version 1)\n")
+        AppendSbplStr(mut out, "(deny default)\n")
+        AppendSbplStr(mut out, "(allow process-info* (target self))\n")
+        AppendSbplStr(mut out, "(allow sysctl-read)\n")
+        AppendSbplStr(mut out, "(allow signal (target self))\n")
+        AppendSbplStr(mut out, "(allow file-read-metadata)\n")
+        AppendSbplStr(
+            mut out,
+            "(allow file-read-data (literal \"/dev/null\") (literal \"/dev/random\") (literal \"/dev/urandom\"))\n",
+        )
+        AppendSbplStr(mut out, "(allow file-write-data (literal \"/dev/null\"))\n")
+    }
 
     for p in self.read_paths.Items() {
         try AppendSubpathClause(mut out, "file-read-data", p)
@@ -182,12 +178,14 @@ export SeatbeltProfile.RenderSbpl(&self, a: &Arena): Error!str from a {
     }
 
     if self.allow_proc {
-        try AppendSbplStr(mut out, "(allow process-fork)\n")
-        try AppendSbplStr(mut out, "(allow process-exec*)\n")
-        try AppendSbplStr(
-            mut out,
-            "(allow file-read-data (subpath \"/usr/lib\") (subpath \"/System/Library\") (subpath \"/bin\") (subpath \"/usr/bin\"))\n",
-        )
+        try {
+            AppendSbplStr(mut out, "(allow process-fork)\n")
+            AppendSbplStr(mut out, "(allow process-exec*)\n")
+            AppendSbplStr(
+                mut out,
+                "(allow file-read-data (subpath \"/usr/lib\") (subpath \"/System/Library\") (subpath \"/bin\") (subpath \"/usr/bin\"))\n",
+            )
+        }
     } else {
         try AppendSbplStr(mut out, "(deny process-fork)\n")
         try AppendSbplStr(mut out, "(deny process-exec*)\n")
@@ -216,7 +214,5 @@ export SeatbeltProfile.RenderSbpl(&self, a: &Arena): Error!str from a {
 export ApplySeatbelt(a: &Arena, io: Io, profile: &SeatbeltProfile): Error!void {
     sbpl := try Current.PreviewSeatbelt(a, profile)
     res := plat.MacosSandboxInit(a, io, sbpl)
-    if res.code != 0 {
-        fail OsFailed(code: res.code, op: "sandbox_init")
-    }
+    if res.code != 0 { fail OsFailed(code: res.code, op: "sandbox_init") }
 }

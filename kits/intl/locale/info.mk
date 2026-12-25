@@ -51,10 +51,10 @@ export HourCycle.Str(self): str {
 
 /// Parses `"h11"`, `"h12"`, `"h23"`, or `"h24"`.
 export ParseHourCycle(s: str): ?HourCycle {
-    if s == "h11" { return some(HourCycle.H11) }
-    if s == "h12" { return some(HourCycle.H12) }
-    if s == "h23" { return some(HourCycle.H23) }
-    if s == "h24" { return some(HourCycle.H24) }
+    if s == "h11" { return some(.H11) }
+    if s == "h12" { return some(.H12) }
+    if s == "h23" { return some(.H23) }
+    if s == "h24" { return some(.H24) }
     return none
 }
 
@@ -70,14 +70,10 @@ ParseFwDay(s: str): u8 {
 }
 
 LookupWeekEntry(p: &blob.Provider, region: []u8): ?WeekInfo {
-    if p.linf.Len() < 28 {
-        return none
-    }
+    if p.linf.Len() < 28 { return none }
     off := blob.SubOff(p.linf, 0)
     count := blob.TableCount(p.linf, off, 8)
-    if count == 0 {
-        return none
-    }
+    if count == 0 { return none }
     base := off + 4
     var lo := 0
     var hi := count
@@ -126,22 +122,16 @@ export Locale.TextInfo(&self, a: &Arena, p: &blob.Provider): OutOfMemory!TextDir
     maxed := try self.Maximize(a, p)
     if p.linf.Len() >= 28 {
         off_rtl := blob.SubOff(p.linf, 3)
-        if p.ListContains(p.linf, off_rtl, maxed.script.AsBytes()) {
-            return TextDirection.Rtl
-        }
+        if p.ListContains(p.linf, off_rtl, maxed.script.AsBytes()) { return .Rtl }
     }
-    return TextDirection.Ltr
+    return .Ltr
 }
 
 LookupTimeEntry(p: &blob.Provider, key: []u8): ?(pref: u8, mask: u8) {
-    if p.linf.Len() < 28 {
-        return none
-    }
+    if p.linf.Len() < 28 { return none }
     off := blob.SubOff(p.linf, 1)
     count := blob.TableCount(p.linf, off, 8)
-    if count == 0 {
-        return none
-    }
+    if count == 0 { return none }
     base := off + 4
     var lo := 0
     var hi := count
@@ -163,26 +153,26 @@ LookupTimeEntry(p: &blob.Provider, key: []u8): ?(pref: u8, mask: u8) {
 }
 
 CodeToHourCycle(code: u8): HourCycle {
-    if code == 1 { return HourCycle.H12 }
-    if code == 2 { return HourCycle.H11 }
-    if code == 3 { return HourCycle.H24 }
-    return HourCycle.H23
+    if code == 1 { return .H12 }
+    if code == 2 { return .H11 }
+    if code == 3 { return .H24 }
+    return .H23
 }
 
 /// Returns the preferred hour cycle(s) for `self` (respecting `-u-hc-`).
 export Locale.HourCycles(&self, a: &Arena, p: &blob.Provider): OutOfMemory![]HourCycle from a {
-    if hcs := self.HourCycleStr() {
-        if hc := ParseHourCycle(hcs) {
-            out := try a.Slice[HourCycle](1)
-            out[0] = hc
-            return out[..]
-        }
+    if hcs := self.HourCycleStr(), hc := ParseHourCycle(hcs) {
+        out := try a.Slice[HourCycle](1)
+        out[0] = hc
+        return out[..]
     }
     maxed := try self.Maximize(a, p)
     var lr := Text.New(a)
-    try lr.Push(maxed.language)
-    try lr.Push("-")
-    try lr.Push(maxed.region)
+    try {
+        lr.Push(maxed.language)
+        lr.Push("-")
+        lr.Push(maxed.region)
+    }
     var found := LookupTimeEntry(p, lr.Str().AsBytes())
     if found.IsNone() {
         found = LookupTimeEntry(p, maxed.region.AsBytes())
@@ -299,9 +289,7 @@ export Locale.NumberingSystems(&self, a: &Arena, p: &blob.Provider): OutOfMemory
 /// an empty slice. The read-only result uses static storage and the
 /// lookup allocates nothing. The arena parameter is kept for compatibility.
 export Locale.TimeZones(&self, a: &Arena): OutOfMemory!?[]str from a {
-    if self.region.Len() == 0 {
-        return none
-    }
+    if self.region.Len() == 0 { return none }
     names: []str = &TerritoryZones
     key := self.region.AsBytes()
     var lo := 0

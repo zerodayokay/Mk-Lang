@@ -52,9 +52,7 @@ export Child.Confinement(
 }
 
 ContainerOf(a: &Arena, io: Io, token: *void): record.Error!?str from a {
-    if (try TokenWord(token, windows.TokenIsAppContainer)) == 0 {
-        return none
-    }
+    if (try TokenWord(token, windows.TokenIsAppContainer)) == 0 { return none }
     answer := try TokenAnswer(a, token, windows.TokenAppContainerSid)
     unsafe "the answer starts with the pointer to a SID that it also holds" {
         sid := raw.Read(raw.PtrCast[
@@ -78,9 +76,7 @@ HoldsAll(a: &Arena, io: Io, held: []u64, texts: []str): record.Error!bool {
                 found = found || windows.EqualSid(raw.Read(raw.Offset(first, i)).sid, one.sid) != 0
             }
         }
-        if !found {
-            return false
-        }
+        if !found { return false }
     }
     return true
 }

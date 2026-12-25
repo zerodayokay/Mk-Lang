@@ -181,40 +181,28 @@ export linear struct WinJob {
 export CreateJob(a: &Arena, io: Io, name: str, lim: WinJobLimits): Error!WinJob {
     p := try Current.PreviewJob(a, name, lim)
     r := plat.WinCreateJob(a, io, p.extended, p.ui_flags, p.cpu_rate_percent_x100, name)
-    if !r.ok {
-        fail OsFailed(code: r.err, op: "CreateJobObjectW/SetInformationJobObject")
-    }
+    if !r.ok { fail OsFailed(code: r.err, op: "CreateJobObjectW/SetInformationJobObject") }
     return WinJob(handle: r.handle)
 }
 
 /// AssignCurrentProcess assigns the calling process to this Job Object.
 export WinJob.AssignCurrentProcess(&self, io: Io): Error!void {
-    if Target.os != Os.Windows {
-        fail UnsupportedTarget
-    }
+    if Target.os != .Windows { fail UnsupportedTarget }
     try self.AssignProcess(io, plat.WinCurrentProcess(io))
 }
 
 /// AssignProcess assigns an existing Win32 process handle to this Job Object.
 export WinJob.AssignProcess(&self, io: Io, proc_handle: uint): Error!void {
-    if Target.os != Os.Windows {
-        fail UnsupportedTarget
-    }
+    if Target.os != .Windows { fail UnsupportedTarget }
     err := plat.WinAssignJob(io, self.handle, proc_handle)
-    if err != 0 {
-        fail OsFailed(code: err, op: "AssignProcessToJobObject")
-    }
+    if err != 0 { fail OsFailed(code: err, op: "AssignProcessToJobObject") }
 }
 
 /// QueryLimits queries JOBOBJECT_EXTENDED_LIMIT_INFORMATION back from the kernel.
 export WinJob.QueryLimits(&self, a: &Arena, io: Io): Error!WinJobLimits {
-    if Target.os != Os.Windows {
-        fail UnsupportedTarget
-    }
+    if Target.os != .Windows { fail UnsupportedTarget }
     r := plat.WinQueryJob(a, io, self.handle)
-    if !r.ok {
-        fail OsFailed(code: r.err, op: "QueryInformationJobObject")
-    }
+    if !r.ok { fail OsFailed(code: r.err, op: "QueryInformationJobObject") }
     return try DecodeJobExtLimits(r.out_ext_info)
 }
 
@@ -222,34 +210,24 @@ export WinJob.QueryLimits(&self, a: &Arena, io: Io): Error!WinJobLimits {
 /// Object had committed together at any time so far, ended ones included.
 /// Windows may count a request that it refused as well.
 export WinJob.PeakMemory(&self, a: &Arena, io: Io): Error!u64 {
-    if Target.os != Os.Windows {
-        fail UnsupportedTarget
-    }
+    if Target.os != .Windows { fail UnsupportedTarget }
     r := plat.WinQueryJob(a, io, self.handle)
-    if !r.ok {
-        fail OsFailed(code: r.err, op: "QueryInformationJobObject")
-    }
+    if !r.ok { fail OsFailed(code: r.err, op: "QueryInformationJobObject") }
     return ReadU64LEBuf(r.out_ext_info, JobPeakMemoryOffset)
 }
 
 /// Terminate terminates all processes assigned to this Job Object with exit_code.
 export WinJob.Terminate(&self, io: Io, exit_code: u32): Error!void {
-    if Target.os != Os.Windows {
-        fail UnsupportedTarget
-    }
+    if Target.os != .Windows { fail UnsupportedTarget }
     err := plat.WinTerminateJob(io, self.handle, exit_code)
-    if err != 0 {
-        fail OsFailed(code: err, op: "TerminateJobObject")
-    }
+    if err != 0 { fail OsFailed(code: err, op: "TerminateJobObject") }
 }
 
 /// Close consumes the WinJob and closes its Job Object handle; false when
 /// CloseHandle fails or the target is not Windows.
 export WinJob.Close(self, io: Io): bool {
     WinJob(handle) := self
-    if Target.os != Os.Windows || handle == 0 {
-        return false
-    }
+    if Target.os != .Windows || handle == 0 { return false }
     return plat.WinCloseHandle(io, handle)
 }
 
@@ -270,13 +248,9 @@ export CreateRestrictedToken(
     integrity_rid: u32,
     add_restricted_sid: bool,
 ): Error!WinRestrictedToken {
-    if Target.os != Os.Windows {
-        fail UnsupportedTarget
-    }
+    if Target.os != .Windows { fail UnsupportedTarget }
     r := plat.WinCreateRestrictedToken(io, flags, integrity_rid, add_restricted_sid)
-    if !r.ok {
-        fail OsFailed(code: r.err, op: "CreateRestrictedToken")
-    }
+    if !r.ok { fail OsFailed(code: r.err, op: "CreateRestrictedToken") }
     return WinRestrictedToken(
         handle: r.token,
         is_restricted: r.is_restricted,
@@ -288,9 +262,7 @@ export CreateRestrictedToken(
 /// CloseHandle fails or the target is not Windows.
 export WinRestrictedToken.Close(self, io: Io): bool {
     WinRestrictedToken(handle, ..) := self
-    if Target.os != Os.Windows || handle == 0 {
-        return false
-    }
+    if Target.os != .Windows || handle == 0 { return false }
     return plat.WinCloseHandle(io, handle)
 }
 
@@ -301,26 +273,18 @@ MitigationStructSize(policy: i32): int {
 
 /// ApplyMitigationPolicy enforces a Windows Process Mitigation Policy on the current process.
 export ApplyMitigationPolicy(io: Io, policy: i32, flags: u64): Error!void {
-    if Target.os != Os.Windows {
-        fail UnsupportedTarget
-    }
+    if Target.os != .Windows { fail UnsupportedTarget }
     sz := MitigationStructSize(policy)
     r := plat.WinSetMitigationPolicy(io, policy, flags, sz)
-    if !r.ok {
-        fail OsFailed(code: r.err, op: "SetProcessMitigationPolicy")
-    }
+    if !r.ok { fail OsFailed(code: r.err, op: "SetProcessMitigationPolicy") }
 }
 
 /// QueryMitigationPolicy queries a Windows Process Mitigation Policy for the current process.
 export QueryMitigationPolicy(io: Io, policy: i32): Error!u64 {
-    if Target.os != Os.Windows {
-        fail UnsupportedTarget
-    }
+    if Target.os != .Windows { fail UnsupportedTarget }
     sz := MitigationStructSize(policy)
     r := plat.WinGetMitigationPolicy(io, policy, sz)
-    if !r.ok {
-        fail OsFailed(code: r.err, op: "GetProcessMitigationPolicy")
-    }
+    if !r.ok { fail OsFailed(code: r.err, op: "GetProcessMitigationPolicy") }
     return r.flags
 }
 

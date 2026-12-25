@@ -58,9 +58,7 @@ export Face.Kerning(
     if self.gpos.d.Len() > 0 {
         try GatherPairs(&self.gpos, a, ScriptTag(script), mut tables)
     }
-    if tables.Len() > 0 {
-        return Kerning(t: self.gpos, tables: tables.Done()[..])
-    }
+    if tables.Len() > 0 { return Kerning(t: self.gpos, tables: tables.Done()[..]) }
     if self.kern.d.Len() > 0 {
         try GatherKern(&self.kern, mut tables)
     }
@@ -86,9 +84,7 @@ export Kerning.Between(&self, left: int, right: int): Move {
     var sum := Move(advance: 0, shift: 0)
     var done := -1
     for p in self.tables {
-        if p.lookup == done {
-            continue
-        }
+        if p.lookup == done { continue }
         found := self.Look(&p, left, right) else continue
         if m := found {
             done = p.lookup
@@ -142,9 +138,7 @@ ScriptTag(s: text.Script): int {
 // The records are read in turn, for some fonts do not sort them.
 ListItem(t: &Bytes, at: int, want: int): BadFont!?int {
     for i in 0..(try t.U16(at)) {
-        if try t.U32(at + 2 + 6 * i) == want {
-            return some(at + (try t.U16(at + 6 + 6 * i)))
-        }
+        if try t.U32(at + 2 + 6 * i) == want { return some(at + (try t.U16(at + 6 + 6 * i))) }
     }
     return none
 }
@@ -161,20 +155,14 @@ GatherPairs(g: &Bytes, a: &Arena, script: int, tables: mut List[PairTable]): Err
     }
     at := from_ else return
     language := try g.U16(at)
-    if language == 0 {
-        return
-    }
+    if language == 0 { return }
     var used := List[int].New(a)
     for i in 0..(try g.U16(at + language + 4)) {
         f := features + 2 + 6 * (try g.U16(at + language + 6 + 2 * i))
-        if try g.U32(f) != Tag("kern") {
-            continue
-        }
+        if try g.U32(f) != Tag("kern") { continue }
         feature := features + (try g.U16(f + 4))
         for k in 0..(try g.U16(feature + 2)) {
-            if used.Len() == MaxPairTables {
-                fail TooLarge
-            }
+            if used.Len() == MaxPairTables { fail TooLarge }
             try used.Push(try g.U16(feature + 4 + 2 * k))
         }
     }
@@ -184,18 +172,14 @@ GatherPairs(g: &Bytes, a: &Arena, script: int, tables: mut List[PairTable]): Err
     var before := -1
     var seen := 0
     for k in order {
-        if k == before {
-            continue
-        }
+        if k == before { continue }
         before = k
         lookup := lookups + (try g.U16(lookups + 2 + 2 * k))
         kind := try g.U16(lookup)
         n := try g.U16(lookup + 4)
         // Lookups of a wrong file can share the same bytes many times.
         seen += n
-        if seen > MaxSeenTables {
-            fail TooLarge
-        }
+        if seen > MaxSeenTables { fail TooLarge }
         for i in 0..n {
             var sub := lookup + (try g.U16(lookup + 6 + 2 * i))
             var what := kind
@@ -203,12 +187,8 @@ GatherPairs(g: &Bytes, a: &Arena, script: int, tables: mut List[PairTable]): Err
                 what = try g.U16(sub + 2)
                 sub += try g.U32(sub + 4)
             }
-            if what != PairLookup {
-                continue
-            }
-            if tables.Len() == MaxPairTables {
-                fail TooLarge
-            }
+            if what != PairLookup { continue }
+            if tables.Len() == MaxPairTables { fail TooLarge }
             try tables.Push(PairTable(at: sub, lookup: k, pairs: -1, replaces: false))
         }
     }
@@ -252,9 +232,7 @@ GposPair(t: &Bytes, left: int, right: int): BadFont!?Move {
     first := try t.U16(4)
     size := ValueSize(first) + ValueSize(try t.U16(6))
     if form == 1 {
-        if i >= (try t.U16(8)) {
-            return none
-        }
+        if i >= (try t.U16(8)) { return none }
         set := try t.U16(10 + 2 * i)
         var lo := 0
         var hi := try t.U16(set)
@@ -262,9 +240,7 @@ GposPair(t: &Bytes, left: int, right: int): BadFont!?Move {
             mid := (lo + hi) / 2
             at := set + 2 + mid * (2 + size)
             g := try t.U16(at)
-            if g == right {
-                return some(try ReadMove(t, at + 2, first))
-            }
+            if g == right { return some(try ReadMove(t, at + 2, first)) }
             if g < right {
                 lo = mid + 1
             } else {
@@ -273,15 +249,11 @@ GposPair(t: &Bytes, left: int, right: int): BadFont!?Move {
         }
         return none
     }
-    if form != 2 {
-        return none
-    }
+    if form != 2 { return none }
     c1 := try ClassOf(t, try t.U16(8), left)
     c2 := try ClassOf(t, try t.U16(10), right)
     n2 := try t.U16(14)
-    if c1 >= (try t.U16(12)) || c2 >= n2 {
-        return none
-    }
+    if c1 >= (try t.U16(12)) || c2 >= n2 { return none }
     return some(try ReadMove(t, 16 + (c1 * n2 + c2) * size, first))
 }
 
@@ -311,9 +283,7 @@ Covered(t: &Bytes, at: int, glyph: int): BadFont!?int {
 ClassOf(t: &Bytes, at: int, glyph: int): BadFont!int {
     if try t.U16(at) == 1 {
         start := try t.U16(at + 2)
-        if glyph < start || glyph - start >= (try t.U16(at + 4)) {
-            return 0
-        }
+        if glyph < start || glyph - start >= (try t.U16(at + 4)) { return 0 }
         return try t.U16(at + 6 + 2 * (glyph - start))
     }
     var lo := 0
@@ -341,9 +311,7 @@ GatherKern(k: &Bytes, tables: mut List[PairTable]): Error!void {
     var at := if apple { 8 } else { 4 }
     head := if apple { 8 } else { 6 }
     for i in 0..n {
-        if tables.Len() == MaxPairTables {
-            fail TooLarge
-        }
+        if tables.Len() == MaxPairTables { fail TooLarge }
         size := if apple { try k.U32(at) } else { try k.U16(at + 2) }
         how := try k.U16(at + 4)
         form := if apple { how & 0xFF } else { how >> 8 }
@@ -358,9 +326,7 @@ GatherKern(k: &Bytes, tables: mut List[PairTable]): Error!void {
                 replaces: !apple && how & 0x8 != 0,
             ))
         }
-        if size < head {
-            return
-        }
+        if size < head { return }
         at += size
     }
 }
@@ -375,9 +341,7 @@ KernPair(t: &Bytes, pairs: int, left: int, right: int): BadFont!?Move {
         mid := (lo + hi) / 2
         at := 8 + 6 * mid
         pair := try t.U32(at)
-        if pair == want {
-            return some(Move(advance: try t.I16(at + 4), shift: 0))
-        }
+        if pair == want { return some(Move(advance: try t.I16(at + 4), shift: 0)) }
         if pair < want {
             lo = mid + 1
         } else {

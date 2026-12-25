@@ -4,16 +4,16 @@
 // How: preview the same inputs twice. Compare against independent layout
 // constants, known masks and the existing portable renderers.
 
-const LinuxX64 = Platform(os: Os.Linux, arch: Arch.X64)
-const LinuxArm = Platform(os: Os.Linux, arch: Arch.Arm64)
-const WindowsX64 = Platform(os: Os.Windows, arch: Arch.X64)
-const MacArm = Platform(os: Os.Macos, arch: Arch.Arm64)
+const LinuxX64 = Platform(os: .Linux, arch: .X64)
+const LinuxArm = Platform(os: .Linux, arch: .Arm64)
+const WindowsX64 = Platform(os: .Windows, arch: .X64)
+const MacArm = Platform(os: .Macos, arch: .Arm64)
 
 test "Sandbox capability matrix distinguishes compilation from OS calls" {
-    features := [Facility.Seccomp, Facility.Landlock, Facility.Job, Facility.Token,
-        Facility.Mitigation, Facility.Seatbelt, Facility.AppContainer]
-    systems := [Os.Linux, Os.Windows, Os.Macos, Os.Freestanding, Os.Nutshell]
-    cpus := [Arch.X64, Arch.Arm64, Arch.Riscv64]
+    features := [Facility.Seccomp, .Landlock, .Job, .Token,
+        .Mitigation, .Seatbelt, .AppContainer]
+    systems := [Os.Linux, .Windows, .Macos, .Freestanding, .Nutshell]
+    cpus := [Arch.X64, .Arm64, .Riscv64]
     masks := [3, 3, 0, 92, 0, 0, 32, 32, 0, 0, 0, 0, 0, 0, 0]
     Assert(Current.arch == Target.arch && Current.os == Target.os)
     for i, os in systems {
@@ -53,9 +53,11 @@ test "Sandbox projection accounts for omitted and partially represented rules" (
     a := sys.arena
     rights := LandlockFsReadFile | LandlockFsTruncate
     var r := NewLandlockRuleset(a, rights, LandlockNetConnectTcp)
-    try r.AllowPath("/a", rights)
-    try r.AllowPath("/b", LandlockFsTruncate)
-    try r.AllowNetPort(443, LandlockNetConnectTcp)
+    try {
+        r.AllowPath("/a", rights)
+        r.AllowPath("/b", LandlockFsTruncate)
+        r.AllowNetPort(443, LandlockNetConnectTcp)
+    }
     p := try LinuxX64.PreviewLandlock(&r, 1)
     Assert(p.handled_fs == LandlockFsReadFile && p.handled_net == 0)
     Assert(p.paths == 1 && p.skipped_paths == 1 && p.ports == 0 && p.skipped_ports == 1)

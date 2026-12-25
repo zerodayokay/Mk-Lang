@@ -30,9 +30,7 @@ export nosuspend noalloc Camera.New(
     }
     back := eye.Sub(target).Unit()
     side := up.Unit().Cross(back)
-    if !side.IsFinite() || side.Len() <= 1e-14 {
-        return none
-    }
+    if !side.IsFinite() || side.Len() <= 1e-14 { return none }
     right := side.Unit()
     vertical := back.Cross(right)
     aspect := Cast[f64](width) / Cast[f64](height)
@@ -69,9 +67,7 @@ export nosuspend noalloc Camera.Project(&self, p: Vec3): ?(x: f64, y: f64) {
     d := Separation(p, self.eye).part
     back := self.right.Cross(self.up)
     depth := -d.Dot(back)
-    if !(depth > 0.0) {
-        return none
-    }
+    if !(depth > 0.0) { return none }
     focus := -self.corner.Dot(back)
     offset := d.Scale(focus / depth).Sub(self.corner)
     x := offset.Dot(self.right) / self.across.Dot(self.right)

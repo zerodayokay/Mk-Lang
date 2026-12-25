@@ -18,9 +18,7 @@ import std.tls
 // that does not split a multi-byte UTF-8 sequence.
 Utf8PrefixLen(b: []u8, max_len: int): int {
     var n := if b.Len() < max_len { b.Len() } else { max_len }
-    if n == b.Len() {
-        return n
-    }
+    if n == b.Len() { return n }
     // Back up past any UTF-8 continuation bytes (10xxxxxx).
     for n > 0 && (b[n] & 0xC0) == 0x80 {
         n -= 1
@@ -45,7 +43,7 @@ export SqlCode.From(s: str): SqlCode {
 
 /// Views the stored SQLSTATE text.
 export SqlCode.Str(&self): str from self {
-    return str.From(self.buf[0..int(self.len)]) else { "" }
+    return str.From(self.buf[0..self.len]) else { "" }
 }
 
 impl Format for SqlCode {
@@ -71,7 +69,7 @@ export ErrTag.From(s: str): ErrTag {
 
 /// Views the stored tag text.
 export ErrTag.Str(&self): str from self {
-    return str.From(self.buf[0..int(self.len)]) else { "" }
+    return str.From(self.buf[0..self.len]) else { "" }
 }
 
 impl Format for ErrTag {
@@ -97,7 +95,7 @@ export ErrIdent.From(s: str): ErrIdent {
 
 /// Views the stored identifier text.
 export ErrIdent.Str(&self): str from self {
-    return str.From(self.buf[0..int(self.len)]) else { "" }
+    return str.From(self.buf[0..self.len]) else { "" }
 }
 
 impl Format for ErrIdent {
@@ -123,7 +121,7 @@ export ErrHint.From(s: str): ErrHint {
 
 /// Views the stored hint text.
 export ErrHint.Str(&self): str from self {
-    return str.From(self.buf[0..int(self.len)]) else { "" }
+    return str.From(self.buf[0..self.len]) else { "" }
 }
 
 impl Format for ErrHint {
@@ -149,7 +147,7 @@ export ErrDetail.From(s: str): ErrDetail {
 
 /// Views the stored detail text.
 export ErrDetail.Str(&self): str from self {
-    return str.From(self.buf[0..int(self.len)]) else { "" }
+    return str.From(self.buf[0..self.len]) else { "" }
 }
 
 impl Format for ErrDetail {
@@ -175,7 +173,7 @@ export ErrMsg.From(s: str): ErrMsg {
 
 /// Views the stored message text.
 export ErrMsg.Str(&self): str from self {
-    return str.From(self.buf[0..int(self.len)]) else { "" }
+    return str.From(self.buf[0..self.len]) else { "" }
 }
 
 impl Format for ErrMsg {

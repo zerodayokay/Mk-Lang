@@ -13,7 +13,7 @@
 
 const Package = pkg.Package(
     name: "sqlitenative",
-    mk: "0.15",
+    mk: "0.16",
     deps: [pkg.Dep(name: "sqlite", kit: "sqlite")],
     unsafe_modules: ["."],
     c_sources: [

@@ -20,24 +20,14 @@ DateTestColumn(tds_type: u8, data: []u8): Column {
 RefusesDateBytes(a: &Arena, tds_type: u8, data: []u8): bool {
     var r := TokReader(data, pos: 0, feed: none)
     col := DateTestColumn(tds_type, data)
-    _ = DecodeColValue(mut r, a, &col, DefaultLimits) else e {
-        return match e {
-            Protocol(..) { true }
-            _ { false }
-        }
-    }
+    _ = DecodeColValue(mut r, a, &col, DefaultLimits) else e return e is Protocol(..)
     return false
 }
 
 RefusesOffsetParam(a: &Arena, v: SqlDateTimeOffset): bool {
     var buf := List[u8].New(a)
     p := Param.DateTimeOffset(v)
-    AppendRpcParam(a, mut buf, "", 0, &p, 1024) else e {
-        return match e {
-            Protocol(..) { true }
-            _ { false }
-        }
-    }
+    AppendRpcParam(a, mut buf, "", 0, &p, 1024) else e return e is Protocol(..)
     return false
 }
 
@@ -118,7 +108,7 @@ test "TDS calendar DATE wire bytes at the epochs and upper limit" (sys: &System)
     ]
     for i in 0..dates.Len() {
         d := dates[i]
-        CheckRpcDate(a, &Param.Date(v: d), &wire[i])
+        CheckRpcDate(a, &.Date(v: d), &wire[i])
         match ReadDateValue(a, TdsDate, wire[i][3..]) {
             .Date(v) {
                 Assert(v.year == d.year && v.month == d.month && v.day == d.day)
@@ -132,7 +122,7 @@ test "TDS calendar DATETIMEOFFSET wire bytes cross a leap day" (sys: &System) {
     // 2000-03-01 00:30 at +01:00 is February 29 at 23:30:00 UTC.
     v := SqlDateTimeOffset(year: 2000, month: 3, day: 1, minute: 30, offset_minutes: 60, ..zero)
     wire: [13]u8 = [0, 0, 0x2b, 0, 8, 0x78, 0x4a, 1, 0x42, 0x24, 0x0b, 60, 0]
-    CheckRpcDate(sys.arena, &Param.DateTimeOffset(v), &wire)
+    CheckRpcDate(sys.arena, &.DateTimeOffset(v), &wire)
     match ReadDateValue(sys.arena, TdsDateTimeOffset, wire[4..]) {
         .DateTimeOffset(v: got) {
             Assert(got.year == 2000 && got.month == 3 && got.day == 1)

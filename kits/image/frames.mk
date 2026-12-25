@@ -37,9 +37,7 @@ struct FrameRect {
 // GIF rectangles can extend beyond the display. WebP rectangles must
 // already fit it. Retain the source dimensions for decoding either one.
 FrameRect.Clip(self): (w: int, h: int) {
-    if self.left >= self.cw || self.top >= self.ch {
-        return (w: 0, h: 0)
-    }
+    if self.left >= self.cw || self.top >= self.ch { return (w: 0, h: 0) }
     w := self.cw - self.left
     h := self.ch - self.top
     return (w: if w < self.iw { w } else { self.iw }, h: if h < self.ih { h } else { self.ih })
@@ -78,13 +76,9 @@ export FrameReader.New(
     data: []u8,
     limits: Limits,
 ): image.Error!FrameReader from a, data {
-    if !MatchesMagic(data, "RIFF") {
-        return try OpenGif(a, data, limits)
-    }
+    if !MatchesMagic(data, "RIFF") { return try OpenGif(a, data, limits) }
     file := try WebpFile.Open(data, limits)
-    if !file.animated {
-        fail image.Unsupported
-    }
+    if !file.animated { fail image.Unsupported }
     canvas := try a.Slice[u8](file.width * file.height * 4)
     return FrameReader(
         a, data: file.data, limits, canvas,
@@ -110,9 +104,7 @@ export noalloc nosuspend FrameReader.LoopCount(&self): int {
 // even after the last allowed frame. Check before decoding the rectangle.
 FrameReader.CheckCount(&self): image.Error!void {
     limit := if self.limits.max_frames > 0 { self.limits.max_frames } else { DefaultMaxFrames }
-    if self.count >= limit {
-        fail image.TooLarge
-    }
+    if self.count >= limit { fail image.TooLarge }
 }
 
 /// Decode one more frame, borrowing its pixels until the next mutable
@@ -121,18 +113,12 @@ FrameReader.CheckCount(&self): image.Error!void {
 /// Work is proportional to the bytes and pixels processed, including the
 /// disposed rectangle. Temporary storage is released before returning.
 export FrameReader.Next(mut self): image.Error!?Frame from self {
-    if self.ended {
-        return none
-    }
-    if self.failed {
-        fail image.Invalid(why: image.Why.BadImage)
-    }
+    if self.ended { return none }
+    if self.failed { fail image.Invalid(why: .BadImage) }
     self.failed = true
     delay := if self.webp { try self.ReadWebp() } else { try self.ReadGif() }
     ms := delay else {
-        if self.count == 0 {
-            fail image.Invalid(why: image.Why.BadImage)
-        }
+        if self.count == 0 { fail image.Invalid(why: .BadImage) }
         self.ended = true
         self.failed = false
         return none
@@ -146,14 +132,12 @@ export FrameReader.Next(mut self): image.Error!?Frame from self {
 /// Borrow the latest display again, including after a clean end. Returns
 /// none before the first frame or after a failure. No decoding or copying.
 export noalloc nosuspend FrameReader.Current(&self): ?Frame from self {
-    if self.count == 0 || self.failed {
-        return none
-    }
+    if self.count == 0 || self.failed { return none }
     return some(GifFrame(
         image: image.Image(
             width: self.width,
             height: self.height,
-            pixels: image.Pixels.Rgba8,
+            pixels: .Rgba8,
             data: self.canvas[..],
         ),
         delay_ms: self.delay_ms,
@@ -213,9 +197,7 @@ ClearRect(canvas: mut []u8, r: FrameRect) {
 // entirely to the right of the GIF logical screen.
 CopyRect(dst: mut []u8, src: []u8, r: FrameRect) {
     clip := r.Clip()
-    if clip.w == 0 {
-        return
-    }
+    if clip.w == 0 { return }
     for y in 0..clip.h {
         start := ((r.top + y) * r.cw + r.left) * 4
         end := start + clip.w * 4

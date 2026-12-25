@@ -1375,51 +1375,33 @@ const LegNext: []u16 = [
 
 // CanonUnicode returns the canonical representative of c's simple case-fold orbit.
 export CanonUnicode(c: u32): u32 {
-    if c >= 0x61 && c <= 0x7A {
-        return c - 0x20
-    }
-    if c < 0x80 {
-        return c
-    }
+    if c >= 0x61 && c <= 0x7A { return c - 0x20 }
+    if c < 0x80 { return c }
     idx := FindU32(FoldKeys, c)
-    if idx < 0 {
-        return c
-    }
+    if idx < 0 { return c }
     return FoldCanon[idx]
 }
 
 // NextUnicodeFold returns the next scalar in c's simple case-fold orbit, or c if singleton.
 NextUnicodeFold(c: u32): u32 {
     idx := FindU32(FoldKeys, c)
-    if idx < 0 {
-        return c
-    }
+    if idx < 0 { return c }
     return FoldNext[idx]
 }
 
 // CanonLegacy returns ECMA-262 non-Unicode Canonicalize(ch) for UTF-16 unit c.
 export CanonLegacy(c: u32): u32 {
-    if c >= 0x61 && c <= 0x7A {
-        return c - 0x20
-    }
-    if c < 0x80 || c > 0xFFFF {
-        return c
-    }
+    if c >= 0x61 && c <= 0x7A { return c - 0x20 }
+    if c < 0x80 || c > 0xFFFF { return c }
     idx := FindU16(UpperKeys, Trunc[u16](c))
-    if idx < 0 {
-        return c
-    }
+    if idx < 0 { return c }
     return u32(UpperVals[idx])
 }
 
 // Canonicalize applies ECMA-262 Canonicalize according to (ignore_case, unicode_mode).
 export Canonicalize(c: u32, ignore_case: bool, unicode_mode: bool): u32 {
-    if !ignore_case {
-        return c
-    }
-    if unicode_mode {
-        return CanonUnicode(c)
-    }
+    if !ignore_case { return c }
+    if unicode_mode { return CanonUnicode(c) }
     return CanonLegacy(c)
 }
 
@@ -1429,9 +1411,7 @@ FindU32(xs: []u32, target: u32): int {
     for lo < hi {
         mid := lo + (hi - lo) / 2
         v := xs[mid]
-        if v == target {
-            return mid
-        }
+        if v == target { return mid }
         if v < target {
             lo = mid + 1
         } else {
@@ -1447,9 +1427,7 @@ FindU16(xs: []u16, target: u16): int {
     for lo < hi {
         mid := lo + (hi - lo) / 2
         v := xs[mid]
-        if v == target {
-            return mid
-        }
+        if v == target { return mid }
         if v < target {
             lo = mid + 1
         } else {

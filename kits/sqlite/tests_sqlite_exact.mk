@@ -9,11 +9,11 @@
 // How: one row holds one value of each class, in ValueKind's order.
 
 const Kinds: [5]ValueKind = [
-    ValueKind.Int,
-    ValueKind.Float,
-    ValueKind.Text,
-    ValueKind.Blob,
-    ValueKind.Null,
+    .Int,
+    .Float,
+    .Text,
+    .Blob,
+    .Null,
 ]
 
 // Refused is the storage class a WrongType names, after checking the rest of it.
@@ -26,24 +26,24 @@ Refused(e: AnyError, col: int, want: ValueKind): ?ValueKind {
 CheckColumn(q: &Stmt, col: int) {
     kind := Kinds[col]
     match q.ExactInt(col) {
-        ok(v) { Assert(kind == ValueKind.Int && v == 42) }
-        err(e) { Assert(kind != ValueKind.Int && Refused(e, col, ValueKind.Int).Must() == kind) }
+        ok(v) { Assert(kind == .Int && v == 42) }
+        err(e) { Assert(kind != .Int && Refused(e, col, .Int).Must() == kind) }
     }
     match q.ExactFloat(col) {
-        ok(v) { Assert(kind == ValueKind.Float && v == 2.5) }
-        err(e) { Assert(kind != ValueKind.Float && Refused(
+        ok(v) { Assert(kind == .Float && v == 2.5) }
+        err(e) { Assert(kind != .Float && Refused(
             e,
             col,
-            ValueKind.Float,
+            .Float,
         ).Must() == kind) }
     }
     match q.ExactStr(col) {
-        ok(v) { Assert(kind == ValueKind.Text && v == "héllo") }
-        err(e) { Assert(kind != ValueKind.Text && Refused(e, col, ValueKind.Text).Must() == kind) }
+        ok(v) { Assert(kind == .Text && v == "héllo") }
+        err(e) { Assert(kind != .Text && Refused(e, col, .Text).Must() == kind) }
     }
     match q.ExactBlob(col) {
-        ok(v) { Assert(kind == ValueKind.Blob && v.Len() == 2 && v[0] == 0 && v[1] == 0xFF) }
-        err(e) { Assert(kind != ValueKind.Blob && Refused(e, col, ValueKind.Blob).Must() == kind) }
+        ok(v) { Assert(kind == .Blob && v.Len() == 2 && v[0] == 0 && v[1] == 0xFF) }
+        err(e) { Assert(kind != .Blob && Refused(e, col, .Blob).Must() == kind) }
     }
 }
 

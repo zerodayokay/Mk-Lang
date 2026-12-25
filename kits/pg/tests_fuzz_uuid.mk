@@ -10,9 +10,7 @@ import std.testing
 UuidHistory(sys: &System, data: []u8) {
     var value: [16]u8 = Zero()
     for i in 0..16 {
-        if i + 1 >= data.Len() {
-            break
-        }
+        if i + 1 >= data.Len() { break }
         value[i] = data[i + 1]
     }
     s := FormatUuid(sys.arena, value).Must()

@@ -33,15 +33,9 @@ export GrantSddl(
     modify: bool,
 ): OutOfMemory!str from a {
     entries := if modify {
-        try a.Fmt(
-            "(A;;{root};;;{sid})(A;OICIIO;{below};;;{sid})",
-            (root: ModifyRootMask, below: ModifyBelowMask, sid: container),
-        )
+        try a.Fmt("(A;;{ModifyRootMask};;;{container})(A;OICIIO;{ModifyBelowMask};;;{container})")
     } else {
-        try a.Fmt("(A;OICI;{m};;;{sid})", (m: ReadMask, sid: container))
+        try a.Fmt("(A;OICI;{ReadMask};;;{container})")
     }
-    return try a.Fmt(
-        "O:{user}D:P(A;OICI;FA;;;{user})(A;OICI;FA;;;SY){entries}",
-        (user, entries),
-    )
+    return try a.Fmt("O:{user}D:P(A;OICI;FA;;;{user})(A;OICI;FA;;;SY){entries}")
 }

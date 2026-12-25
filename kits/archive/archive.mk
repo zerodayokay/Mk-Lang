@@ -33,12 +33,12 @@ export plain view struct Entry {
 /// A file without optional metadata. Tar needs a size. ZIP can determine
 /// the size while compressing a source of unknown length.
 export Entry.File(name: str, size: ?int): Entry from name {
-    return Entry(name, kind: Kind.File, size, ..zero)
+    return Entry(name, kind: .File, size, ..zero)
 }
 
 /// An empty directory without optional metadata.
 export Entry.Directory(name: str): Entry from name {
-    return Entry(name, kind: Kind.Directory, size: some(0), ..zero)
+    return Entry(name, kind: .Directory, size: some(0), ..zero)
 }
 
 /// Upper bounds for the entire operation. entries counts explicit records.
@@ -94,10 +94,10 @@ Limits.Check(self, format: Format): Invalid!void {
     if self.entries < 0 || self.entries > 65534 || self.name < 0 || self.name > 4096 ||
         self.depth < 0 || self.depth > 128 || self.names < 0 ||
         self.file < 0 || self.total < 0 || self.wire < 0 {
-        fail Invalid(problem: Problem.Limits)
+        fail Invalid(problem: .Limits)
     }
-    if format == Format.Zip && (self.wire > MaxZip || self.file > MaxZip) {
-        fail Invalid(problem: Problem.Limits)
+    if format == .Zip && (self.wire > MaxZip || self.file > MaxZip) {
+        fail Invalid(problem: .Limits)
     }
 }
 
@@ -113,12 +113,12 @@ struct Budget {
 
 Budget.Accept(mut self, name: str, count: int, size: ?int): Invalid!void {
     if count >= self.limits.entries || name.Len() > self.limits.names - self.names {
-        fail Invalid(problem: Problem.Limits)
+        fail Invalid(problem: .Limits)
     }
     if n := size {
-        if n < 0 { fail Invalid(problem: Problem.Size) }
+        if n < 0 { fail Invalid(problem: .Size) }
         if n > self.limits.file || n > self.limits.total - self.total {
-            fail Invalid(problem: Problem.Limits)
+            fail Invalid(problem: .Limits)
         }
     }
     try CheckPath(name, self.limits)
@@ -131,15 +131,13 @@ Budget.Want(&self, count: int, declared: ?int, capacity: int): int {
     var left := self.limits.file - count
     total := self.limits.total - self.total
     if total < left { left = total }
-    if n := declared {
-        if n - count < left { left = n - count }
-    }
+    if n := declared, n - count < left { left = n - count }
     return if left < capacity { left + 1 } else { capacity }
 }
 
 Budget.Charge(mut self, have: int, n: int): Invalid!void {
     if n > self.limits.file - have || n > self.limits.total - self.total {
-        fail Invalid(problem: Problem.Limits)
+        fail Invalid(problem: .Limits)
     }
     self.total += n
 }

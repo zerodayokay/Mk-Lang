@@ -29,7 +29,7 @@ WriteU64LE(dst: mut []u8, off: int, v: u64) {
 }
 
 Syscall6(nr: i64, a0: i64, a1: i64, a2: i64, a3: i64, a4: i64, a5: i64): i64 {
-    if Target.arch == Arch.Arm64 {
+    if Target.arch == .Arm64 {
         var r := a0
         unsafe "Linux AArch64 svc #0 syscall ABI passes nr in x8 and args in x0..x5" {
             asm("svc #0",
@@ -64,27 +64,27 @@ Syscall6(nr: i64, a0: i64, a1: i64, a2: i64, a3: i64, a4: i64, a5: i64): i64 {
 }
 
 NrClose(): i64 {
-    return if Target.arch == Arch.Arm64 { 57 } else { 3 }
+    return if Target.arch == .Arm64 { 57 } else { 3 }
 }
 
 NrOpenAt(): i64 {
-    return if Target.arch == Arch.Arm64 { 56 } else { 257 }
+    return if Target.arch == .Arm64 { 56 } else { 257 }
 }
 
 NrRead(): i64 {
-    return if Target.arch == Arch.Arm64 { 63 } else { 0 }
+    return if Target.arch == .Arm64 { 63 } else { 0 }
 }
 
 NrPrctl(): i64 {
-    return if Target.arch == Arch.Arm64 { 167 } else { 157 }
+    return if Target.arch == .Arm64 { 167 } else { 157 }
 }
 
 NrSeccomp(): i64 {
-    return if Target.arch == Arch.Arm64 { 277 } else { 317 }
+    return if Target.arch == .Arm64 { 277 } else { 317 }
 }
 
 NrGetpid(): i64 {
-    return if Target.arch == Arch.Arm64 { 172 } else { 39 }
+    return if Target.arch == .Arm64 { 172 } else { 39 }
 }
 
 /// LinuxGetpid returns getpid(): the calling process's id (its thread group id).
@@ -105,9 +105,7 @@ export LinuxInstallSeccomp(prog_bytes: []u8, flags: u32): i64 {
         return -22 // -EINVAL
     }
     count := prog_bytes.Len() / 8
-    if count > 4096 {
-        return -22
-    }
+    if count > 4096 { return -22 }
     var fprog: [16]u8 = [0; 16]
     WriteU16LE(mut fprog, 0, Trunc[u16](count))
     unsafe "prog_bytes remains live across the synchronous seccomp syscall" {
@@ -123,9 +121,7 @@ export LinuxLandlockAbiVersion(): i64 {
 
 /// LinuxLandlockCreateRuleset calls landlock_create_ruleset(attr, len, 0).
 export LinuxLandlockCreateRuleset(attr_bytes: []u8): i64 {
-    if attr_bytes.Len() < 8 {
-        return -22
-    }
+    if attr_bytes.Len() < 8 { return -22 }
     unsafe "attr_bytes remains valid for the synchronous landlock_create_ruleset syscall" {
         return Syscall6(
             444,
@@ -159,9 +155,7 @@ export LinuxLandlockAddPathRule(a: &Arena, ruleset_fd: i32, path: str, access_fs
             0,
         )
     }
-    if fd < 0 {
-        return fd
-    }
+    if fd < 0 { return fd }
     defer { _ = Syscall6(NrClose(), fd, 0, 0, 0, 0, 0) }
 
     var attr: [12]u8 = [0; 12]
@@ -196,9 +190,7 @@ export LinuxReadProcSelfStat(buf: mut []u8): i64 {
         // AT_FDCWD (-100), O_RDONLY | O_CLOEXEC (0x80000 on both x86_64 and aarch64).
         fd = Syscall6(NrOpenAt(), -100, Cast[i64](raw.Addr(raw.StrData(path))), 0x80000, 0, 0, 0)
     }
-    if fd < 0 {
-        return fd
-    }
+    if fd < 0 { return fd }
     defer { _ = Syscall6(NrClose(), fd, 0, 0, 0, 0, 0) }
     var got := 0
     for got < buf.Len() {
@@ -217,12 +209,8 @@ export LinuxReadProcSelfStat(buf: mut []u8): i64 {
         if n == -4 {
             continue // EINTR
         }
-        if n < 0 {
-            return n
-        }
-        if n == 0 {
-            break
-        }
+        if n < 0 { return n }
+        if n == 0 { break }
         got += Cast[int](n)
     }
     return Cast[i64](got)
@@ -241,44 +229,26 @@ export WinCreateJob(
     cpu_rate_pct: u32,
     name: str,
 ): (ok: bool, err: i64, handle: uint) {
-    _ = a
-    _ = io
-    _ = ext_info
-    _ = ui_flags
-    _ = cpu_rate_pct
-    _ = name
     return (ok: false, err: 1, handle: 0)
 }
 
 export WinAssignJob(io: Io, job: uint, proc_handle: uint): i64 {
-    _ = io
-    _ = job
-    _ = proc_handle
     return 1
 }
 
 export WinQueryJob(a: &Arena, io: Io, job: uint): (ok: bool, err: i64, out_ext_info: []u8) from a {
-    _ = a
-    _ = io
-    _ = job
     return (ok: false, err: 1, out_ext_info: "".AsBytes())
 }
 
 export WinTerminateJob(io: Io, job: uint, exit_code: u32): i64 {
-    _ = io
-    _ = job
-    _ = exit_code
     return 1
 }
 
 export WinCloseHandle(io: Io, handle: uint): bool {
-    _ = io
-    _ = handle
     return false
 }
 
 export WinCurrentProcess(io: Io): uint {
-    _ = io
     return 0
 }
 
@@ -288,31 +258,17 @@ export WinCreateRestrictedToken(
     integrity_rid: u32,
     add_restricted_sid: bool,
 ): (ok: bool, err: i64, token: uint, is_restricted: bool, actual_rid: u32) {
-    _ = io
-    _ = flags
-    _ = integrity_rid
-    _ = add_restricted_sid
     return (ok: false, err: 1, token: 0, is_restricted: false, actual_rid: 0)
 }
 
 export WinSetMitigationPolicy(io: Io, policy: i32, flags: u64, sz: int): (ok: bool, err: i64) {
-    _ = io
-    _ = policy
-    _ = flags
-    _ = sz
     return (ok: false, err: 1)
 }
 
 export WinGetMitigationPolicy(io: Io, policy: i32, sz: int): (ok: bool, err: i64, flags: u64) {
-    _ = io
-    _ = policy
-    _ = sz
     return (ok: false, err: 1, flags: 0)
 }
 
 export MacosSandboxInit(a: &Arena, io: Io, sbpl: str): (code: i64, detail: str) from a {
-    _ = a
-    _ = io
-    _ = sbpl
     return (code: -1, detail: "unsupported")
 }

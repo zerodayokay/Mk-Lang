@@ -59,9 +59,7 @@ export RegExp.MatchesWtf8(
 }
 
 MatchIter.Search(mut self): Error!?int {
-    if self.done {
-        return none
-    }
+    if self.done { return none }
     start := try self.state.Search(self.prog, self.units, self.start, self.budget)
     self.done = start.IsNone()
     return start
@@ -98,17 +96,13 @@ export RegExp.ExecAllWtf8Bounded(
     budget_per_match: int,
     max_matches: int,
 ): Error|MatchLimitExceeded![]Match from a {
-    if max_matches < 0 {
-        fail MatchLimitExceeded
-    }
+    if max_matches < 0 { fail MatchLimitExceeded }
     var it := try self.MatchesWtf8(a, input, budget_per_match)
     var out := List[Match].New(a)
     for out.Len() < max_matches {
         m := try it.Next(a) else return out.Done()[..]
         try out.Push(m)
     }
-    if (try it.Search()).IsSome() {
-        fail MatchLimitExceeded
-    }
+    if (try it.Search()).IsSome() { fail MatchLimitExceeded }
     return out.Done()[..]
 }

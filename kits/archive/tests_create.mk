@@ -18,7 +18,7 @@ WriteSample(a: &Arena, io: Io, format: Format, w: mut Writer): Error!void {
     try enc.Add(file, mut r)
     var other := Reader.Of(b"123456789")
     second := Entry.File("copy", some(9))
-    if format == Format.Zip {
+    if format == .Zip {
         try enc.Store(second, hash.Crc32(b"123456789"), mut other)
     } else {
         try enc.Add(second, mut other)
@@ -28,13 +28,13 @@ WriteSample(a: &Arena, io: Io, format: Format, w: mut Writer): Error!void {
 
 test "Archive create tar and ZIP without a seek" (sys: &System) {
     var bytes: [4096]u8 = Zero()
-    for format in [Format.Tar, Format.Zip] {
+    for format in [Format.Tar, .Zip] {
         var cap := text.Capped.New(mut bytes)
         var out := cap.Writer()
         try WriteSample(sys.arena, sys.io, format, mut out)
         Assert(cap.Dropped() == 0)
         data := cap.Bytes()
-        if format == Format.Tar {
+        if format == .Tar {
             Assert(data.Len() == 3584)
             Assert(data[156] == b'5' && data[512 + 156] == b'0')
             Assert(str.From(data[1024..1028]).Must() == "data")

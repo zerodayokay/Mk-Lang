@@ -20,7 +20,7 @@ test "Frames WebP composes all pixels and preserves a cloned display" (sys: &Sys
         display := r.Current().Must()
         Assert(display.delay_ms == times[i])
         reference := image.Image(
-            width: 4, height: 3, pixels: image.Pixels.Rgba8,
+            width: 4, height: 3, pixels: .Rgba8,
             data: expected[i * 48..i * 48 + 48],
         )
         Assert((try image.Compare(&display.image, &reference, 0)).max == 0)

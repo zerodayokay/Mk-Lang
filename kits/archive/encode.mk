@@ -48,17 +48,17 @@ export Encoder.Store(mut self, entry: Entry, crc: u32, src: mut Reader): Error!v
 }
 
 Encoder.WriteEntry(mut self, entry: Entry, src: mut Reader, crc: ?u32): Error!void {
-    if self.cursor.failed { fail Invalid(problem: Problem.State) }
+    if self.cursor.failed { fail Invalid(problem: .State) }
     self.cursor.failed = true
     try Checkpoint(self.io)
-    if crc.IsSome() && (self.format != Format.Zip || entry.kind != Kind.File) {
-        fail Invalid(problem: Problem.Unsupported)
+    if crc.IsSome() && (self.format != .Zip || entry.kind != .File) {
+        fail Invalid(problem: .Unsupported)
     }
     try self.index.Register(entry)
     var scratch := try self.a.Sub()
     defer scratch.Free()
     var output := Output(dst: mut self.out, cursor: mut self.cursor)
-    if self.format == Format.Tar {
+    if self.format == .Tar {
         try TarHeader(&scratch, mut output, entry)
         info := try WriteBody(
             &scratch,
@@ -82,9 +82,7 @@ Encoder.WriteEntry(mut self, entry: Entry, src: mut Reader, crc: ?u32): Error!vo
             entry.size,
             r.method == 8,
         )
-        if value := crc {
-            if info.crc != value { fail Invalid(problem: Problem.Checksum) }
-        }
+        if value := crc, info.crc != value { fail Invalid(problem: .Checksum) }
         r.compressed = output.cursor.pos - start
         r.size = info.size
         r.crc = info.crc
@@ -98,11 +96,11 @@ Encoder.WriteEntry(mut self, entry: Entry, src: mut Reader, crc: ?u32): Error!vo
 /// writer. Consumes the encoder on success. On failure call Abandon.
 /// Work is proportional to the final records and names.
 export Encoder.Finish(self): Error!void {
-    if self.cursor.failed { fail Invalid(problem: Problem.State) }
+    if self.cursor.failed { fail Invalid(problem: .State) }
     self.cursor.failed = true
     try Checkpoint(self.io)
     var output := Output(dst: mut self.out, cursor: mut self.cursor)
-    if self.format == Format.Tar {
+    if self.format == .Tar {
         end: [1024]u8 = Zero()
         try output.Send(&end)
     } else {
@@ -130,7 +128,7 @@ WriteBody(
     var empty: [1]u8 = [0]
     var w := (&Sink).Writer(output, mut empty[..0])
     info := Emit(a, io, budget, src, mut w, declared, compressing) else e {
-        if output.cursor.limited { fail Invalid(problem: Problem.Limits) }
+        if output.cursor.limited { fail Invalid(problem: .Limits) }
         fail e
     }
     return info
@@ -141,7 +139,7 @@ Emit(
     w: mut Writer, declared: ?int, compressing: bool,
 ): Error!Summary {
     if compressing {
-        var z := try compress.Encoder.New(a, compress.Framing.Raw, 1)
+        var z := try compress.Encoder.New(a, .Raw, 1)
         onerr z.Abandon()
         var stream := some(mut z)
         info := try PumpBody(io, budget, src, w, declared, mut stream)
@@ -164,9 +162,7 @@ PumpBody(
         want := budget.Want(count, declared, buf.Len())
         n := try src.Read(mut buf[..want])
         if n == 0 { break }
-        if size := declared {
-            if n > size - count { fail Invalid(problem: Problem.Size) }
-        }
+        if size := declared, n > size - count { fail Invalid(problem: .Size) }
         try budget.Charge(count, n)
         count += n
         sum.Bytes(buf[..n])
@@ -176,8 +172,6 @@ PumpBody(
             try w.Bytes(buf[..n])
         }
     }
-    if size := declared {
-        if count != size { fail Invalid(problem: Problem.Size) }
-    }
+    if size := declared, count != size { fail Invalid(problem: .Size) }
     return Summary(size: count, crc: sum.Sum())
 }

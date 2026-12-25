@@ -22,15 +22,11 @@ struct OneByteTransport {
 
 impl net.Transport for OneByteTransport {
     Read(&self, io: Io, buf: mut []u8): net.Error!int {
-        if buf.Len() == 0 {
-            return 0
-        }
+        if buf.Len() == 0 { return 0 }
         var g := try self.state.Lock(io)
         defer g.Unlock()
         st := g.Mut()
-        if st.pos >= st.data.Len() {
-            return 0
-        }
+        if st.pos >= st.data.Len() { return 0 }
         buf[0] = st.data[st.pos]
         st.pos += 1
         return 1
@@ -177,11 +173,11 @@ test "RESP binary safety with NUL and CRLF and zero-interpolation encoder" (sys:
 
     raw_bytes: [8]u8 = [0x00, b'\r', b'\n', 0xFF, 0x00, b'$', b'*', 0x7F]
     args: [5]Arg = [
-        Arg.Str(s: "SET"),
-        Arg.Str(s: "bin\r\nkey"),
-        Arg.Bytes(b: &raw_bytes),
-        Arg.I64(n: -9876543210),
-        Arg.F64(f: 1.25),
+        .Str(s: "SET"),
+        .Str(s: "bin\r\nkey"),
+        .Bytes(b: &raw_bytes),
+        .I64(n: -9876543210),
+        .F64(f: 1.25),
     ]
     try EncodeCommand(alloc, mut tx, &args)
 
@@ -204,9 +200,9 @@ test "RESP binary safety with NUL and CRLF and zero-interpolation encoder" (sys:
     // Verify special float encoding (inf, -inf, nan)
     tx.Clear()
     fargs: [3]Arg = [
-        Arg.F64(f: f64.FromBits(0x7FF0_0000_0000_0000)),
-        Arg.F64(f: f64.FromBits(0xFFF0_0000_0000_0000)),
-        Arg.F64(f: f64.FromBits(0x7FF8_0000_0000_0000)),
+        .F64(f: f64.FromBits(0x7FF0_0000_0000_0000)),
+        .F64(f: f64.FromBits(0xFFF0_0000_0000_0000)),
+        .F64(f: f64.FromBits(0x7FF8_0000_0000_0000)),
     ]
     try EncodeCommand(alloc, mut tx, &fargs)
     fdec := try DecodeResp(&a, tx.Items(), DefaultLimits())
@@ -270,52 +266,31 @@ test "RESP Limits DoS protection rejects oversized and deeply nested frames" (sy
 
     // Oversized line
     _ = DecodeResp(&a, b"+0123456789abcdef\r\n", strict) else e {
-        match e {
-            FrameTooLarge {}
-            _ { Assert(false) }
-        }
+        if !(e is FrameTooLarge) { Assert(false) }
     }
     // Oversized bulk rejected BEFORE allocating
     _ = DecodeResp(&a, b"$999999999\r\n", strict) else e {
-        match e {
-            FrameTooLarge {}
-            _ { Assert(false) }
-        }
+        if !(e is FrameTooLarge) { Assert(false) }
     }
     // Oversized array length
     _ = DecodeResp(&a, b"*4\r\n:1\r\n:2\r\n:3\r\n:4\r\n", strict) else e {
-        match e {
-            FrameTooLarge {}
-            _ { Assert(false) }
-        }
+        if !(e is FrameTooLarge) { Assert(false) }
     }
     // Deep nesting exceeds max_depth = 2
     _ = DecodeResp(&a, b"*1\r\n*1\r\n*1\r\n:1\r\n", strict) else e {
-        match e {
-            NestingTooDeep {}
-            _ { Assert(false) }
-        }
+        if !(e is NestingTooDeep) { Assert(false) }
     }
     // Bare LF without CR
     _ = DecodeResp(&a, b"+OK\n", strict) else e {
-        match e {
-            ProtocolError(..) {}
-            _ { Assert(false) }
-        }
+        if !(e is ProtocolError(..)) { Assert(false) }
     }
     // Unknown prefix
     _ = DecodeResp(&a, b"?bad\r\n", strict) else e {
-        match e {
-            ProtocolError(..) {}
-            _ { Assert(false) }
-        }
+        if !(e is ProtocolError(..)) { Assert(false) }
     }
     // Negative bulk length below -1
     _ = DecodeResp(&a, b"$-2\r\n", strict) else e {
-        match e {
-            ProtocolError(..) {}
-            _ { Assert(false) }
-        }
+        if !(e is ProtocolError(..)) { Assert(false) }
     }
 }
 
@@ -334,7 +309,7 @@ test "ParseUrl handles redis, rediss, unix, credentials, IPv6, and query options
     Assert(c1.username.Must() == "alice@ops")
     Assert(c1.password.Must() == "p@ss:1!")
     Assert(c1.db == 3)
-    Assert(c1.protocol == Protocol.Resp3)
+    Assert(c1.protocol == .Resp3)
     Assert(c1.client_name.Must() == "api-node")
     Assert(c1.connect_timeout.Nanos() == time.Seconds(5).Nanos())
 
@@ -349,7 +324,7 @@ test "ParseUrl handles redis, rediss, unix, credentials, IPv6, and query options
     Assert(c2.username.IsNone())
     Assert(c2.password.Must() == "secret")
     Assert(c2.db == 7)
-    Assert(c2.protocol == Protocol.Resp2)
+    Assert(c2.protocol == .Resp2)
     Assert(c2.tls_skip_verify)
     Assert(c2.tls_server_name.Must() == "redis.local")
 
@@ -360,7 +335,7 @@ test "ParseUrl handles redis, rediss, unix, credentials, IPv6, and query options
     Assert(c3.username.Must() == "default")
     Assert(c3.password.Must() == "pw")
     Assert(c3.db == 2)
-    Assert(c3.protocol == Protocol.Auto)
+    Assert(c3.protocol == .Auto)
 
     // Literal '+' preserved in credentials and query values (never converted to space)
     c4 := try ParseUrl(
@@ -382,10 +357,7 @@ test "ParseUrl handles redis, rediss, unix, credentials, IPv6, and query options
     ]
     for u in bad_urls {
         _ = ParseUrl(&a, u) else e {
-            match e {
-                InvalidUrl(..) {}
-                _ { Assert(false) }
-            }
+            if !(e is InvalidUrl(..)) { Assert(false) }
             continue
         }
         Assert(false)
@@ -464,10 +436,7 @@ test "RESP pre-allocation amplification DoS capped on truncated *1048576 nested 
         defer a1.Free()
         var failed := false
         _ = DecodeResp(&a1, wire, lim) else e {
-            failed = match e {
-                ProtocolError(..) | NestingTooDeep { true }
-                _ { false }
-            }
+            failed = e is ProtocolError(..) | NestingTooDeep
         }
         Assert(failed)
     }
@@ -484,11 +453,8 @@ test "RESP pre-allocation amplification DoS capped on truncated *1048576 nested 
         var rx := try RespReader.New(sys.heap.Alloc(), lim)
         defer rx.Free(sys.heap.Alloc())
         var failed := false
-        _ = rx.ReadValue(sys.heap.Alloc(), &a2, sys.io, TransportRef.Plain(conn: &conn)) else e {
-            failed = match e {
-                Closed | ProtocolError(..) | NestingTooDeep { true }
-                _ { false }
-            }
+        _ = rx.ReadValue(sys.heap.Alloc(), &a2, sys.io, .Plain(conn: &conn)) else e {
+            failed = e is Closed | ProtocolError(..) | NestingTooDeep
         }
         Assert(failed)
     }
@@ -551,7 +517,7 @@ test "ReadNonPushOverRef skips RESP3 attributed push frame before command reply"
     )))
     c_big := try net.NewConn[OneByteTransport](sys.heap, t_big)
     defer c_big.Abandon()
-    v_big := try rx_big.ReadValue(alloc, &a, sys.io, TransportRef.Plain(conn: &c_big))
+    v_big := try rx_big.ReadValue(alloc, &a, sys.io, .Plain(conn: &c_big))
     Assert((try v_big.AsStr()).Len() == 300_000)
     Assert(rx_big.buf.Cap() > MaxIdleBufCap)
     rx_big.ShrinkIfIdle(alloc)
@@ -573,10 +539,7 @@ test "EncodeSetInto validates conflicting and non-positive SetOpts" (sys: &Syste
         dst.Clear()
         var rejected := false
         EncodeSetInto(alloc, mut dst, "k", b"v", &o) else e {
-            rejected = match e {
-                ProtocolError(..) { true }
-                _ { false }
-            }
+            rejected = e is ProtocolError(..)
         }
         Assert(rejected)
     }

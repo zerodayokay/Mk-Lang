@@ -112,7 +112,7 @@ export DefaultConfig(): Config {
         password: "",
         database: "postgres",
         app_name: none,
-        ssl_mode: SslMode.Prefer,
+        ssl_mode: .Prefer,
         ca_pem: none,
         connect_timeout: time.Seconds(10),
         limits: DefaultLimits(),
@@ -169,54 +169,34 @@ EffectiveDatabase(database: str, user: str): str {
 
 // ParseSslMode parses libpq sslmode query values.
 ParseSslMode(v: str): InvalidUrl!SslMode {
-    if v == "disable" {
-        return SslMode.Disable
-    }
-    if v == "prefer" || v == "allow" {
-        return SslMode.Prefer
-    }
-    if v == "require" {
-        return SslMode.Require
-    }
-    if v == "verify-ca" {
-        return SslMode.VerifyCa
-    }
-    if v == "verify-full" {
-        return SslMode.VerifyFull
-    }
+    if v == "disable" { return .Disable }
+    if v == "prefer" || v == "allow" { return .Prefer }
+    if v == "require" { return .Require }
+    if v == "verify-ca" { return .VerifyCa }
+    if v == "verify-full" { return .VerifyFull }
     fail InvalidUrl(detail: "unsupported sslmode value")
 }
 
 // ParsePortStr parses a decimal TCP port in 1..=65535.
 ParsePortStr(s: str): InvalidUrl!u16 {
-    if s.Len() == 0 {
-        fail InvalidUrl(detail: "empty port")
-    }
+    if s.Len() == 0 { fail InvalidUrl(detail: "empty port") }
     v := s.ParseInt() else fail InvalidUrl(detail: "invalid port number")
-    if v < 1 || v > 65535 {
-        fail InvalidUrl(detail: "port out of range 1..65535")
-    }
+    if v < 1 || v > 65535 { fail InvalidUrl(detail: "port out of range 1..65535") }
     return Trunc[u16](v)
 }
 
 // ParseConnectTimeout parses connect_timeout as libpq integer seconds or a Duration (e.g. "5s").
 ParseConnectTimeout(s: str): InvalidUrl!time.Duration {
-    if s.Len() == 0 {
-        fail InvalidUrl(detail: "empty connect_timeout")
-    }
+    if s.Len() == 0 { fail InvalidUrl(detail: "empty connect_timeout") }
     match s.ParseInt() {
         ok(secs) {
-            if secs < 0 {
-                fail InvalidUrl(detail: "negative connect_timeout")
-            }
+            if secs < 0 { fail InvalidUrl(detail: "negative connect_timeout") }
             return time.Seconds(secs)
         }
         err(_) {}
     }
     d := time.ParseDuration(s) else fail InvalidUrl(detail: "invalid connect_timeout")
-    if d.Nanos() < 0 {
-        fail InvalidUrl(detail: "negative connect_timeout")
-    }
+    if d.Nanos() < 0 { fail InvalidUrl(detail: "negative connect_timeout") }
     return d
 }
 
@@ -224,38 +204,28 @@ ParseConnectTimeout(s: str): InvalidUrl!time.Duration {
 DecodePercentUtf8(a: &Arena, s: str): Error!str from a {
     raw := try encoding.PercentDecode(a, s)
     out := str.From(raw) else fail InvalidUrl(detail: "invalid UTF-8 in percent-encoded URI component")
-    if HasNulByte(out) {
-        fail InvalidUrl(detail: "NUL byte in URI component")
-    }
+    if HasNulByte(out) { fail InvalidUrl(detail: "NUL byte in URI component") }
     return out
 }
 
 // HasSchemePrefix checks ASCII case-insensitive prefix match for "postgres://" or "postgresql://".
 StripPgScheme(s: str): ?str from s {
     b := s.AsBytes()
-    if b.Len() >= 11 && EqAsciiLower(b[0..11], "postgres://") {
-        return some(s[11..])
-    }
-    if b.Len() >= 13 && EqAsciiLower(b[0..13], "postgresql://") {
-        return some(s[13..])
-    }
+    if b.Len() >= 11 && EqAsciiLower(b[0..11], "postgres://") { return some(s[11..]) }
+    if b.Len() >= 13 && EqAsciiLower(b[0..13], "postgresql://") { return some(s[13..]) }
     return none
 }
 
 // EqAsciiLower reports whether b equals lower-case ASCII literal target ignoring ASCII case.
 EqAsciiLower(b: []u8, target: str): bool {
     t := target.AsBytes()
-    if b.Len() != t.Len() {
-        return false
-    }
+    if b.Len() != t.Len() { return false }
     for i in 0..b.Len() {
         var c := b[i]
         if c >= b'A' && c <= b'Z' {
             c += 32
         }
-        if c != t[i] {
-            return false
-        }
+        if c != t[i] { return false }
     }
     return true
 }
@@ -265,9 +235,7 @@ EqAsciiLower(b: []u8, target: str): bool {
 /// Unix socket `host=/path`, and query parameters (`sslmode`, `application_name`,
 /// `connect_timeout`, `host`, `port`, `user`, `password`, `dbname`).
 export ParseUrl(a: &Arena, url_str: str): Error!Config from a {
-    if HasNulByte(url_str) {
-        fail InvalidUrl(detail: "NUL byte in URI")
-    }
+    if HasNulByte(url_str) { fail InvalidUrl(detail: "NUL byte in URI") }
     rest := StripPgScheme(url_str) else fail InvalidUrl(detail: "URI must start with postgres:// or postgresql://")
     var cfg := DefaultConfig()
     cfg.host = ""
@@ -340,9 +308,7 @@ export ParseUrl(a: &Arena, url_str: str): Error!Config from a {
     // Parse query parameters with RFC 3986 percent-decoding (preserving '+' literally).
     if query_part.Len() > 0 {
         for raw_pair in query_part.Split("&") {
-            if raw_pair.Len() == 0 {
-                continue
-            }
+            if raw_pair.Len() == 0 { continue }
             var raw_k := raw_pair
             var raw_v: str = ""
             if eq := raw_pair.Find("=") {

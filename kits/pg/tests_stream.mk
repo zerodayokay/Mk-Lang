@@ -60,24 +60,14 @@ MockResult(io: Io, a: &Arena, s: &net.Stream, code: i32, format: i16): bool {
     }
     for i in 0..n {
         if code == -904 && i == 3 {
-            if !MockSendNotification(io, a, s, 23, "import", "progress") {
-                return false
-            }
-            if !MockSendParamStatus(io, a, s, "application_name", "rows") {
-                return false
-            }
+            if !MockSendNotification(io, a, s, 23, "import", "progress") { return false }
+            if !MockSendParamStatus(io, a, s, "application_name", "rows") { return false }
         }
-        if !MockSendFrame(io, a, s, b'D', body) {
-            return false
-        }
+        if !MockSendFrame(io, a, s, b'D', body) { return false }
     }
-    if code == -906 {
-        return MockSendError(io, a, s, "57014", "query canceled", "")
-    }
-    if code == -907 {
-        return false
-    }
-    tag := a.Fmt("SELECT {n}", (n)) else return false
+    if code == -906 { return MockSendError(io, a, s, "57014", "query canceled", "") }
+    if code == -907 { return false }
+    tag := a.Fmt("SELECT {n}") else return false
     return MockSendCommandComplete(io, a, s, tag)
 }
 
@@ -86,7 +76,7 @@ RowsConfig(): Config {
         host: "127.0.0.1",
         port: 15452,
         user: "u", password: "", database: "d",
-        ssl_mode: SslMode.Disable,
+        ssl_mode: .Disable,
         ..zero
     )
 }
@@ -110,10 +100,7 @@ test "PG-Rows QueryOne and QueryOpt check all rows using one row of storage" (sy
         Assert(c.QueryOpt(sys.arena, io, RowsSQL, &empty).Must().IsNone())
         var missing := false
         _ = c.QueryOne(sys.arena, io, RowsSQL, &empty) else e {
-            missing = match e {
-                NoRows { true }
-                _ { false }
-            }
+            missing = e is NoRows
             Row(cols: &NoColumns, cells: &NoValues)
         }
         Assert(missing)
@@ -123,26 +110,20 @@ test "PG-Rows QueryOne and QueryOpt check all rows using one row of storage" (sy
             var a := Arena.NewIn(counted.Alloc()).Must()
             var too_many := false
             _ = c.QueryOne(&a, io, RowsSQL, &params) else e {
-                too_many = match e {
-                    TooManyRows { true }
-                    _ { false }
-                }
+                too_many = e is TooManyRows
                 Row(cols: &NoColumns, cells: &NoValues)
             }
             Assert(too_many && !c.IsTainted())
             a.Reset()
             too_many = false
             _ = c.QueryOpt(&a, io, RowsSQL, &params) else e {
-                too_many = match e {
-                    TooManyRows { true }
-                    _ { false }
-                }
+                too_many = e is TooManyRows
                 none
             }
             Assert(too_many && !c.IsTainted())
             a.Free()
             Assert(counted.Live() == 0)
-            sys.Print("rows code={code} peak={bytes}\n", (code, bytes: counted.Peak())).Must()
+            sys.Print("rows code={code} peak={bytes}\n", (bytes: counted.Peak())).Must()
             Assert(counted.Peak() < 16384)
         }
         p := [Param.I32(v: 5)]
@@ -164,10 +145,7 @@ test "PG-Rows reject bytes past the final DataRow field" (sys: &System) {
         bad := [Param.I32(v: -905)]
         var refused := false
         _ = c.QueryOne(sys.arena, io, RowsSQL, &bad) else e {
-            refused = match e {
-                Protocol(..) { true }
-                _ { false }
-            }
+            refused = e is Protocol(..)
             Row(cols: &NoColumns, cells: &NoValues)
         }
         Assert(refused && c.IsTainted())
@@ -193,10 +171,7 @@ test "PG-Rows batches stop before a byte boundary and retry a larger row" (sys: 
             Assert(rows.Cols().Len() == 2 && rows.Cols()[1].name == "label")
             match rows.NextBatch(&a, io, 0, 10) {
                 ok(_) { Assert(false) }
-                err(e) { Assert(match e {
-                    InvalidBatchLimit { true }
-                    _ { false }
-                }) }
+                err(e) { Assert(e is InvalidBatchLimit) }
             }
             match rows.NextBatch(&a, io, 1, cost - 1) {
                 ok(_) { Assert(false) }
@@ -251,9 +226,7 @@ test "PG-Rows repeated batches fit the same scratch space and close reports a la
         var n := 0
         for {
             batch := rows.NextBatch(&a, io, 32, 800).Must()
-            if batch.Len() == 0 {
-                break
-            }
+            if batch.Len() == 0 { break }
             for i in 0..batch.Len() {
                 Assert(batch.Row(i).I32(0).Must() == 7)
             }
@@ -263,16 +236,13 @@ test "PG-Rows repeated batches fit the same scratch space and close reports a la
         rows.Close(io).Must()
         a.Free()
         Assert(n == 4096 && counted.Live() == 0 && counted.Peak() < 16384)
-        sys.Print("batch rows={n} peak={bytes}\n", (n, bytes: counted.Peak())).Must()
+        sys.Print("batch rows={n} peak={bytes}\n", (bytes: counted.Peak())).Must()
         late := [Param.I32(v: -906)]
         var errors := c.Stream(sys.arena, io, RowsSQL, &late).Must()
         Assert(!errors.Next(sys.arena, io).Must().IsNone())
         var reported := false
         errors.Close(io) else e {
-            reported = match e {
-                ServerError(..) { true }
-                _ { false }
-            }
+            reported = e is ServerError(..)
             errors.Abandon()
         }
         Assert(reported && !c.IsTainted())
@@ -378,10 +348,7 @@ test "PG-Rows refused cell storage ends iteration and frees every partial batch"
                         c.Ping(io).Must()
                     }
                     err(e) {
-                        match e {
-                            OutOfMemory {}
-                            _ { Assert(false) }
-                        }
+                        if !(e is OutOfMemory) { Assert(false) }
                         Assert(failer.Failed() > 0)
                         rows.Abandon()
                         Assert(c.IsTainted())
@@ -405,7 +372,7 @@ test "PG-Rows cache hints preserve LRU, SQL and parameter identity across slot r
     // with a different parameter OID. The small hint table must alias.
     var names: [32]str = [""; 32]
     for k in 0..names.Len() {
-        names[k] = sys.arena.Fmt("SELECT $1, {k}", (k)).Must()
+        names[k] = sys.arena.Fmt("SELECT $1, {k}").Must()
     }
     counted := mem.Counting.New(sys.heap.Alloc())
     alloc := counted.Alloc()

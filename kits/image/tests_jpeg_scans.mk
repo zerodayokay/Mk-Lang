@@ -150,9 +150,11 @@ JpegParts.Unchanged(mut self, blocks: int): OutOfMemory!void {
 // 192, and behind the scan that says so as many that change nothing.
 FlatProgressive(a: &Arena, width: int, height: int, empty: int): OutOfMemory![]u8 from a {
     var parts := try NewJpegParts(a)
-    try parts.Tables()
-    try parts.Frame(0xC2, width, height, 1)
-    try parts.Scan(1, 0, 0, 0x01)
+    try {
+        parts.Tables()
+        parts.Frame(0xC2, width, height, 1)
+        parts.Scan(1, 0, 0, 0x01)
+    }
     blocks := ((width + 7) / 8) * ((height + 7) / 8)
     try parts.Mean(32)
     for _ in 1..blocks {
@@ -258,7 +260,7 @@ test "a JPEG scan that ends before its blocks is refused" (sys: &System) {
             file := try CutScans(a, cut, whole - missing * 8)
             _ = DecodeJpeg(a, file, DefaultLimits) else err {
                 match err {
-                    image.Invalid(why) { Assert(why == image.Why.Truncated) }
+                    image.Invalid(why) { Assert(why == .Truncated) }
                     _ { Panic("refused for another reason") }
                 }
                 continue
@@ -271,16 +273,18 @@ test "a JPEG scan that ends before its blocks is refused" (sys: &System) {
 test "restart intervals do not give a JPEG scan more data" (sys: &System) {
     // A new interval behind every block, and not one bit of data.
     var parts := try NewJpegParts(sys.arena)
-    try parts.Tables()
-    try parts.Frame(0xC2, 64, 32, 1)
-    try parts.Segment(0xDD, &[0, 1])
-    try parts.Scan(1, 0, 0, 0x01)
+    try {
+        parts.Tables()
+        parts.Frame(0xC2, 64, 32, 1)
+        parts.Segment(0xDD, &[0, 1])
+        parts.Scan(1, 0, 0, 0x01)
+    }
     for i in 0..31 {
         try parts.out.Extend(&[0xFF, 0xD0 + Trunc[u8](i % 8)])
     }
     _ = DecodeJpeg(sys.arena, try parts.Done(), DefaultLimits) else err {
         match err {
-            image.Invalid(why) { Assert(why == image.Why.Truncated) }
+            image.Invalid(why) { Assert(why == .Truncated) }
             _ { Panic("refused for another reason") }
         }
         return

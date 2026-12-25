@@ -4,12 +4,12 @@
 // Keep one numeric record per entry until Finish.
 
 NameSize(entry: Entry): u16 {
-    return Cast[u16](entry.name.Len() + if entry.kind == Kind.Directory { 1 } else { 0 })
+    return Cast[u16](entry.name.Len() + if entry.kind == .Directory { 1 } else { 0 })
 }
 
 WriteName(output: mut Output, entry: Entry, extra: []u8): Error!void {
     try output.Send(entry.name.AsBytes())
-    if entry.kind == Kind.Directory { try output.Send(b"/") }
+    if entry.kind == .Directory { try output.Send(b"/") }
     try output.Send(extra)
 }
 
@@ -28,9 +28,9 @@ PutCommon(b: mut []u8, r: Record, entry: Entry, extra: int) {
 ZipHeader(output: mut Output, entry: Entry, crc: ?u32): Error!Record {
     var r := Record(offset: output.cursor.pos, version: 20, flags: UtfName,
         stamp: try PackedDate(entry.modified), ..zero)
-    if entry.kind == Kind.File {
+    if entry.kind == .File {
         if value := crc {
-            r.size = entry.size else fail Invalid(problem: Problem.Size)
+            r.size = entry.size else fail Invalid(problem: .Size)
             r.compressed = r.size
             r.crc = value
         } else {
@@ -69,7 +69,7 @@ ZipEnd(io: Io, output: mut Output, index: &Index, records: []Record): Error!void
         SetWord(mut h, 0, Central)
         SetShort(mut h, 4, 0x0314)
         PutCommon(mut h[6..], r, entry, n)
-        attr: u32 = if entry.kind == Kind.Directory { 0x40000010 } else { 0x80000000 }
+        attr: u32 = if entry.kind == .Directory { 0x40000010 } else { 0x80000000 }
         SetWord(mut h, 38, attr | u32(Mode(entry)) << 16)
         SetWord(mut h, 42, Cast[u32](r.offset))
         try output.Send(&h)

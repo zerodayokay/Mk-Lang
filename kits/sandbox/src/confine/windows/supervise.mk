@@ -150,7 +150,7 @@ export Child.Supervise(
         processor_ns: 0,
         steady: HasSteadyCounter(),
         start: Zero[Moment](),
-        ending: record.Ending.Ended,
+        ending: .Ended,
         stopped: false,
         empty: false,
         exit_code: 0,
@@ -177,9 +177,7 @@ export Child.Supervise(
             ended.wake.NotifyOne()
         }
     }
-    if w.code != 0 {
-        fail record.Failed(code: w.code, op: w.op)
-    }
+    if w.code != 0 { fail record.Failed(code: w.code, op: w.op) }
     return record.Outcome(
         ending: w.ending,
         exit_code: w.exit_code,
@@ -240,7 +238,7 @@ Watch.Run(mut self) {
                     self.Fail(i64(windows.WaitTimeout), "TerminateJobObject")
                     break
                 }
-                self.Stop(record.Ending.Deadline)
+                self.Stop(.Deadline)
             }
             if self.stopped && limit == self.wall_ns {
                 limit = now + ReapMs * NanosPerMs
@@ -249,9 +247,7 @@ Watch.Run(mut self) {
         // An empty job starts no transfer, so a port with nothing more to
         // say has said everything.
         event := self.Next(if self.empty { 0 } else { WaitMs(limit - now, idle_ms) }) else {
-            if self.empty {
-                break
-            }
+            if self.empty { break }
             self.Look()
             continue
         }
@@ -288,7 +284,7 @@ Watch.Resume(mut self) {
     unsafe "kernel32; the suspended thread belongs to the child" {
         if windows.ResumeThread(Address(self.thread)) == ResumeFailed {
             self.Fail(LastError(), "ResumeThread")
-            self.Stop(record.Ending.Ended)
+            self.Stop(.Ended)
         }
     }
 }
@@ -297,12 +293,8 @@ Watch.Resume(mut self) {
 // than idle_ms. The time to run can be the greatest i64, so nothing is added
 // to it.
 WaitMs(left_ns: i64, idle_ms: i64): u32 {
-    if left_ns <= 0 {
-        return 0
-    }
-    if left_ns >= idle_ms * NanosPerMs {
-        return Cast[u32](idle_ms)
-    }
+    if left_ns <= 0 { return 0 }
+    if left_ns >= idle_ms * NanosPerMs { return Cast[u32](idle_ms) }
     return Cast[u32]((left_ns + NanosPerMs - 1) / NanosPerMs)
 }
 
@@ -318,9 +310,7 @@ Watch.Next(&self, wait_ms: u32): ?Event {
             raw.OfMut(mut call),
             wait_ms,
         ) != 0
-        if !ok && raw.IsNull(call) {
-            return none
-        }
+        if !ok && raw.IsNull(call) { return none }
         return some(Event(key, count, code: if ok { 0 } else { LastError() }))
     }
 }
@@ -338,19 +328,19 @@ Watch.Take(mut self, event: Event) {
     } else if event.key == KeyOutput {
         self.Check(Drain(mut self.output, event, self.stopped), "ReadFile")
         if self.output.used == self.output.len {
-            self.Stop(record.Ending.OutputLimit)
+            self.Stop(.OutputLimit)
         }
     } else if event.key == KeyErrors {
         self.Check(Drain(mut self.errors, event, self.stopped), "ReadFile")
         if self.errors.used == self.errors.len {
-            self.Stop(record.Ending.ErrorLimit)
+            self.Stop(.ErrorLimit)
         }
     } else if event.key == KeyCancel {
-        self.Stop(record.Ending.Canceled)
+        self.Stop(.Canceled)
     } else if event.key == KeyJob {
         message := Cast[i32](event.count)
         if message == windows.JobObjectMsgJobMemoryLimit || message == windows.JobObjectMsgProcessMemoryLimit {
-            self.Stop(record.Ending.Memory)
+            self.Stop(.Memory)
         } else if message == windows.JobObjectMsgActiveProcessZero {
             self.Look()
         }
@@ -362,9 +352,7 @@ Watch.Take(mut self, event: Event) {
 // arrives after the end is not counted.
 Drain(s: mut Stream, event: Event, stopped: bool): i64 {
     s.pending = false
-    if event.code != 0 || stopped {
-        return event.code
-    }
+    if event.code != 0 || stopped { return event.code }
     s.used += Cast[int](event.count)
     return if s.used == s.len { 0 } else { s.Begin(false) }
 }
@@ -374,21 +362,17 @@ Drain(s: mut Stream, event: Event, stopped: bool): i64 {
 Watch.Check(mut self, code: i64, op: str) {
     if code != 0 && !IsClosed(code) {
         self.Fail(code, op)
-        self.Stop(record.Ending.Ended)
+        self.Stop(.Ended)
     }
 }
 
 // Feed writes what is left of the input, or closes the pipe so that the
 // child reads its end.
 Watch.Feed(mut self) {
-    if self.input.pending || self.input.pipe == 0 {
-        return
-    }
+    if self.input.pending || self.input.pipe == 0 { return }
     if self.input.used < self.input.len && !self.stopped {
         self.Check(self.input.Begin(true), "WriteFile")
-        if self.input.pending {
-            return
-        }
+        if self.input.pending { return }
     }
     CloseRaw(self.input.pipe)
     self.input.pipe = 0
@@ -396,9 +380,7 @@ Watch.Feed(mut self) {
 
 // Stop ends every process of the job. The first reason stands.
 Watch.Stop(mut self, ending: record.Ending) {
-    if self.stopped {
-        return
-    }
+    if self.stopped { return }
     self.stopped = true
     self.ending = ending
     unsafe "kernel32; the job is open, and ending an empty job does nothing" {
@@ -424,7 +406,7 @@ Watch.Look(mut self) {
             raw.Null[u32](),
         ) == 0 {
             self.Fail(LastError(), "QueryInformationJobObject")
-            self.Stop(record.Ending.Ended)
+            self.Stop(.Ended)
             return
         }
     }
@@ -432,7 +414,7 @@ Watch.Look(mut self) {
     if self.steady {
         cycles := CyclesOf(self.process) else {
             self.Fail(LastError(), "QueryProcessCycleTime")
-            self.Stop(record.Ending.Ended)
+            self.Stop(.Ended)
             return
         }
         spent_ns = SpentNs(cycles, self.start, MomentNow())
@@ -460,15 +442,11 @@ Watch.Weigh(
     units := i64(basic.total_user_time.QuadPart()) + i64(basic.total_kernel_time.QuadPart())
     charged_ns := units * NanosPerUnit
     self.processor_ns = if spent_ns > charged_ns { spent_ns } else { charged_ns }
-    if limit := self.written_limit {
-        if self.written > limit {
-            self.Stop(record.Ending.WriteLimit)
-        }
+    if limit := self.written_limit, self.written > limit {
+        self.Stop(.WriteLimit)
     }
-    if limit := self.processor_limit_ns {
-        if self.processor_ns > limit {
-            self.Stop(record.Ending.ProcessorLimit)
-        }
+    if limit := self.processor_limit_ns, self.processor_ns > limit {
+        self.Stop(.ProcessorLimit)
     }
 }
 

@@ -12,16 +12,16 @@ view struct Pax {
 }
 
 PaxNumber(s: str): Invalid!i64 {
-    if s.Len() == 0 { fail Invalid(problem: Problem.Header) }
+    if s.Len() == 0 { fail Invalid(problem: .Header) }
     for c in s.AsBytes() {
-        if !ascii.IsDigit(c) { fail Invalid(problem: Problem.Header) }
+        if !ascii.IsDigit(c) { fail Invalid(problem: .Header) }
     }
-    return s.ParseInt() else fail Invalid(problem: Problem.Header)
+    return s.ParseInt() else fail Invalid(problem: .Header)
 }
 
 ReadPax(a: &Arena, input: mut Input, size: int, gnu: bool): Error!Pax from a {
-    if size > 65536 { fail Invalid(problem: Problem.Limits) }
-    if size == 0 { fail Invalid(problem: Problem.Header) }
+    if size > 65536 { fail Invalid(problem: .Limits) }
+    if size == 0 { fail Invalid(problem: .Header) }
     data := try a.Slice[u8](size)
     try input.Exact(data)
     try ReadPad(input, size)
@@ -36,41 +36,41 @@ ReadPax(a: &Arena, input: mut Input, size: int, gnu: bool): Error!Pax from a {
         var n := 0
         for j < size && ascii.IsDigit(data[j]) {
             n = n * 10 + int(data[j] - b'0')
-            if n > size - i { fail Invalid(problem: Problem.Header) }
+            if n > size - i { fail Invalid(problem: .Header) }
             j += 1
         }
         if j == i || n <= j - i + 2 || data[j] != 32 || data[i + n - 1] != 10 {
-            fail Invalid(problem: Problem.Header)
+            fail Invalid(problem: .Header)
         }
-        field := str.From(data[j + 1..i + n - 1]) else fail Invalid(problem: Problem.Header)
-        pair := field.SplitOnce("=") else fail Invalid(problem: Problem.Header)
+        field := str.From(data[j + 1..i + n - 1]) else fail Invalid(problem: .Header)
+        pair := field.SplitOnce("=") else fail Invalid(problem: .Header)
         value := pair.after
         match pair.before {
             "path" {
-                if p.path.IsSome() { fail Invalid(problem: Problem.Header) }
+                if p.path.IsSome() { fail Invalid(problem: .Header) }
                 p.path = some(value)
             }
             "size" {
-                if p.size.IsSome() { fail Invalid(problem: Problem.Header) }
+                if p.size.IsSome() { fail Invalid(problem: .Header) }
                 amount := try PaxNumber(value)
-                if amount > i64(TarMax) { fail Invalid(problem: Problem.Unsupported) }
+                if amount > i64(TarMax) { fail Invalid(problem: .Unsupported) }
                 p.size = some(Cast[int](amount))
             }
             "mtime" {
-                if p.modified.IsSome() { fail Invalid(problem: Problem.Header) }
+                if p.modified.IsSome() { fail Invalid(problem: .Header) }
                 whole := if frac := value.SplitOnce(".") {
-                    if frac.after.Len() == 0 { fail Invalid(problem: Problem.Header) }
+                    if frac.after.Len() == 0 { fail Invalid(problem: .Header) }
                     for c in frac.after.AsBytes() {
-                        if !ascii.IsDigit(c) { fail Invalid(problem: Problem.Header) }
+                        if !ascii.IsDigit(c) { fail Invalid(problem: .Header) }
                     }
                     frac.before
                 } else { value }
                 stamp := try PaxNumber(whole)
-                if stamp > i64(TarMax) { fail Invalid(problem: Problem.Unsupported) }
+                if stamp > i64(TarMax) { fail Invalid(problem: .Unsupported) }
                 p.modified = some(stamp)
             }
             "uid" | "gid" | "uname" | "gname" | "comment" | "atime" | "ctime" {}
-            _ { fail Invalid(problem: Problem.Unsupported) }
+            _ { fail Invalid(problem: .Unsupported) }
         }
         i += n
     }
@@ -85,10 +85,12 @@ WritePax(a: &Arena, output: mut Output, path: str): Error!void {
         n += 1
         next *= 10
     }
-    record := try a.Fmt("{n} path={path}\n", (n, path))
+    record := try a.Fmt("{n} path={path}\n")
     var h: [TarBlock]u8 = Zero()
     _ = TarName(mut h, "PaxHeader")
-    try TarFields(output, mut h, b'x', 0o644, n, 0)
-    try output.Send(record.AsBytes())
-    try WritePad(output, n)
+    try {
+        TarFields(output, mut h, b'x', 0o644, n, 0)
+        output.Send(record.AsBytes())
+        WritePad(output, n)
+    }
 }

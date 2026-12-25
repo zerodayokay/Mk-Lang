@@ -63,7 +63,7 @@ test "SIM RESP3 HELLO 3, ACL auth, push-frame skipping, and all command families
         )
         var cl := try Connect(sys.heap, sys.arena, io, &cfg)
         defer cl.Close(io)
-        Assert(cl.Protocol() == Protocol.Resp3)
+        Assert(cl.Protocol() == .Resp3)
         Assert(cl.Db() == 2)
 
         // Server commands (PING skips injected RESP3 '>' push frame!)
@@ -204,7 +204,7 @@ test "SIM RESP3 HELLO 3, ACL auth, push-frame skipping, and all command families
         // Lua EvalOrLoad: first EVALSHA hits NOSCRIPT -> auto SCRIPT LOAD -> retries & succeeds!
         script := "return ARGV[1]"
         empty_keys: [0]str = []
-        sargs: [1]Arg = [Arg.Str(s: "lua-ok")]
+        sargs: [1]Arg = [.Str(s: "lua-ok")]
         ev := try cl.EvalOrLoad(sys.arena, io, script, &empty_keys, &sargs)
         Assert(try ev.AsStr() == "lua-ok")
         ev2 := try cl.EvalOrLoad(sys.arena, io, script, &empty_keys, &sargs)
@@ -240,13 +240,13 @@ test "SIM RESP2 automatic fallback from HELLO error and RESP2 container decoding
         )
         var cl := try Connect(sys.heap, sys.arena, io, &cfg)
         defer cl.Close(io)
-        Assert(cl.Protocol() == Protocol.Resp2)
+        Assert(cl.Protocol() == .Resp2)
 
         cfg3 := Config(
             host: "127.0.0.1",
             port: 6381,
             password: some("legacy-pw"),
-            protocol: Protocol.Resp3,
+            protocol: .Resp3,
             ..zero
         )
         match Connect(sys.heap, sys.arena, io, &cfg3) {
@@ -388,7 +388,7 @@ RunSimPubSubTest(sys: &System, seed: u64, port: int, resp3: bool): Error!void {
     defer sm.Free()
     io := sm.Io()
     alloc := sys.heap.Alloc()
-    addr := try sys.arena.Fmt("127.0.0.1:{port}", (port))
+    addr := try sys.arena.Fmt("127.0.0.1:{port}")
     ch := try Chan[MockPubMsg].New(alloc, 8)
     ctx := SimServerCtx(
         db: Mutex[SimDb].New(SimDb.New(alloc, resp3, "", "", false)),
@@ -404,7 +404,7 @@ RunSimPubSubTest(sys: &System, seed: u64, port: int, resp3: bool): Error!void {
         cfg := Config(host: "127.0.0.1", port, ..zero)
         var sub := try ConnectPubSub(sys.heap, sys.arena, io, &cfg)
         defer sub.Close(io)
-        Assert(sub.Protocol() == (if resp3 { Protocol.Resp3 } else { Protocol.Resp2 }))
+        Assert(sub.Protocol() == (if resp3 { .Resp3 } else { .Resp2 }))
 
         var pub := try Connect(sys.heap, sys.arena, io, &cfg)
         defer pub.Close(io)
@@ -498,10 +498,7 @@ test "SIM mid-flight cancellation taints connection with DirtyConn" (sys: &Syste
         }
         Assert(cl.IsDirty())
         cl.Ping(io) else e {
-            match e {
-                DirtyConn {}
-                _ { Assert(false) }
-            }
+            if !(e is DirtyConn) { Assert(false) }
         }
 
         srv.Cancel()
@@ -574,10 +571,7 @@ test "SIM concurrent multi-task Pool bounds connections, reuses idle, and discar
                     Assert(false)
                 }
                 err(e) {
-                    match e {
-                        PoolExhausted {}
-                        _ { Assert(false) }
-                    }
+                    if !(e is PoolExhausted) { Assert(false) }
                 }
             }
             c3.Discard()

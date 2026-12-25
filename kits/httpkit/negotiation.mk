@@ -7,18 +7,16 @@ import std.ascii
 import std.http
 
 Weight(s: str): Invalid!int {
-    if s.Len() == 0 || s.Len() > 5 { fail Invalid(problem: Problem.Quality) }
+    if s.Len() == 0 || s.Len() > 5 { fail Invalid(problem: .Quality) }
     first := s.Byte(0)
-    if first != b'0' && first != b'1' { fail Invalid(problem: Problem.Quality) }
-    if s.Len() > 1 && s.Byte(1) != b'.' { fail Invalid(problem: Problem.Quality) }
+    if first != b'0' && first != b'1' { fail Invalid(problem: .Quality) }
+    if s.Len() > 1 && s.Byte(1) != b'.' { fail Invalid(problem: .Quality) }
     var value := if first == b'1' { 1000 } else { 0 }
     if s.Len() == 1 { return value }
     var unit := 100
     for i in 2..s.Len() {
         c := s.Byte(i)
-        if !ascii.IsDigit(c) || (first == b'1' && c != b'0') {
-            fail Invalid(problem: Problem.Quality)
-        }
+        if !ascii.IsDigit(c) || (first == b'1' && c != b'0') { fail Invalid(problem: .Quality) }
         value += int(c - b'0') * unit
         unit /= 10
     }
@@ -30,11 +28,11 @@ CodingEntry(item: str): Invalid!(name: str, q: int) from item {
         name := syntax.TrimOWS(pair.before)
         opt := syntax.TrimOWS(pair.after)
         if !syntax.IsToken(name) || opt.Len() < 2 || ascii.Lower(opt.Byte(0)) != b'q' || opt.Byte(1) != b'=' {
-            fail Invalid(problem: Problem.Coding)
+            fail Invalid(problem: .Coding)
         }
         return (name, q: try Weight(opt[2..]))
     }
-    if !syntax.IsToken(item) { fail Invalid(problem: Problem.Coding) }
+    if !syntax.IsToken(item) { fail Invalid(problem: .Coding) }
     return (name: item, q: 1000)
 }
 
@@ -44,7 +42,7 @@ CodingEntry(item: str): Invalid!(name: str, q: int) from item {
 /// the lowest weight for duplicates. Malformed tokens or weights fail.
 /// Reads all lines once without allocation. Values are never combined.
 export EncodingQuality(headers: []http.Header, name: str): Invalid!int {
-    if !syntax.IsToken(name) || name == "*" { fail Invalid(problem: Problem.Coding) }
+    if !syntax.IsToken(name) || name == "*" { fail Invalid(problem: .Coding) }
     var present := false
     var exact := -1
     var any := -1
@@ -56,9 +54,7 @@ export EncodingQuality(headers: []http.Header, name: str): Invalid!int {
             (name: token, q) := try CodingEntry(item)
             if token == "*" {
                 if any < 0 || q < any { any = q }
-            } else if syntax.Equal(name, token) {
-                if exact < 0 || q < exact { exact = q }
-            }
+            } else if syntax.Equal(name, token) && (exact < 0 || q < exact) { exact = q }
         }
     }
     if exact >= 0 { return exact }

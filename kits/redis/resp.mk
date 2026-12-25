@@ -86,17 +86,14 @@ export enum Arg {
 
 /// Reports whether self is Null. O(1).
 export Value.IsNull(&self): bool {
-    return match self {
-        .Null { true }
-        _ { false }
-    }
+    return self is .Null
 }
 
 /// Reports whether self is the Redis "+OK" (or bulk "OK") acknowledgement. O(1).
 export Value.IsOk(&self): bool {
     return match self {
         .SimpleStr(s) { *s == "OK" }
-        .Bulk(b) { (*b).Len() == 2 && (*b)[0] == b'O' && (*b)[1] == b'K' }
+        .Bulk(b) { b.Len() == 2 && (*b)[0] == b'O' && (*b)[1] == b'K' }
         _ { false }
     }
 }
@@ -147,12 +144,7 @@ export Value.KindName(&self): str {
 
 /// Fails with the classified redis.Error if self is ServerErr; otherwise returns ok.
 export Value.Check(&self): Error!void {
-    match self {
-        .ServerErr(kind, message) {
-            fail ClassifyServerError(*kind, *message)
-        }
-        _ {}
-    }
+    if self is .ServerErr(kind, message) { fail ClassifyServerError(*kind, *message) }
 }
 
 /// Extracts self as a UTF-8 string (SimpleStr, valid-UTF-8 Bulk, Verbatim, or BigNum).
@@ -279,9 +271,7 @@ export Value.AsMapOrPairs(self into a, a: &Arena): Error![]MapEntry from a, self
 // ParseRespDouble parses RESP3 doubles and Redis float bulk strings, including
 // "inf", "+inf", "-inf", "infinity", "-infinity", and "nan" (any ASCII case).
 ParseRespDouble(s: str): ParseError!f64 {
-    if s.Len() == 0 {
-        fail ParseError
-    }
+    if s.Len() == 0 { fail ParseError }
     return try s.ParseFloat()
 }
 
@@ -317,18 +307,22 @@ AppendAsciiI64(alloc: &Alloc, dst: mut HeapList[u8], n: i64): OutOfMemory!void {
 
 // AppendArrayHeader writes "*<count>\r\n" into dst.
 AppendArrayHeader(alloc: &Alloc, dst: mut HeapList[u8], count: int): OutOfMemory!void {
-    try dst.Push(alloc, b'*')
-    try AppendAsciiI64(alloc, dst, i64(count))
-    try dst.Extend(alloc, b"\r\n")
+    try {
+        dst.Push(alloc, b'*')
+        AppendAsciiI64(alloc, dst, i64(count))
+        dst.Extend(alloc, b"\r\n")
+    }
 }
 
 // AppendBulkBytes writes "$<len>\r\n<bytes>\r\n" verbatim (binary-safe).
 AppendBulkBytes(alloc: &Alloc, dst: mut HeapList[u8], data: []u8): OutOfMemory!void {
-    try dst.Push(alloc, b'$')
-    try AppendAsciiI64(alloc, dst, i64(data.Len()))
-    try dst.Extend(alloc, b"\r\n")
-    try dst.Extend(alloc, data)
-    try dst.Extend(alloc, b"\r\n")
+    try {
+        dst.Push(alloc, b'$')
+        AppendAsciiI64(alloc, dst, i64(data.Len()))
+        dst.Extend(alloc, b"\r\n")
+        dst.Extend(alloc, data)
+        dst.Extend(alloc, b"\r\n")
+    }
 }
 
 // AppendBulkStr writes "$<len>\r\n<s>\r\n" verbatim.
@@ -382,7 +376,7 @@ AppendBulkF64(alloc: &Alloc, dst: mut HeapList[u8], f: f64): OutOfMemory!void {
     var buf: [64]u8 = [0; 64]
     var cap := text.Capped.New(mut buf)
     var w := cap.Writer()
-    Print(mut w, "{f}", (f)) else {}
+    Print(mut w, "{f}") else {}
     try AppendBulkBytes(alloc, dst, cap.Bytes())
 }
 
@@ -439,22 +433,22 @@ enum TransportRef {
 
 RedisTransport.Ref(&self): TransportRef from self {
     return match self {
-        .Plain(conn) { TransportRef.Plain(conn) }
-        .Tls(conn) { TransportRef.Tls(conn) }
+        .Plain(conn) { .Plain(conn) }
+        .Tls(conn) { .Tls(conn) }
     }
 }
 
 TransportRef.Read(&self, io: Io, buf: mut []u8): Error!int {
     return match self {
-        .Plain(conn) { try (*conn).Read(io, buf) }
-        .Tls(conn) { try (*conn).Read(io, buf) }
+        .Plain(conn) { try conn.Read(io, buf) }
+        .Tls(conn) { try conn.Read(io, buf) }
     }
 }
 
 TransportRef.WriteAll(&self, io: Io, data: []u8): Error!void {
     match self {
-        .Plain(conn) { try (*conn).WriteAll(io, data) }
-        .Tls(conn) { try (*conn).WriteAll(io, data) }
+        .Plain(conn) { try conn.WriteAll(io, data) }
+        .Tls(conn) { try conn.WriteAll(io, data) }
     }
 }
 
@@ -565,20 +559,14 @@ RespReader.FillOnce(
             self.Compact()
         }
         if self.end == self.buf.Len() {
-            if self.buf.Len() >= max_buf {
-                fail FrameTooLarge
-            }
+            if self.buf.Len() >= max_buf { fail FrameTooLarge }
             next := if self.buf.Len() <= max_buf / 2 { self.buf.Len() * 2 } else { max_buf }
-            if next <= self.buf.Len() {
-                fail FrameTooLarge
-            }
+            if next <= self.buf.Len() { fail FrameTooLarge }
             try self.buf.Resize(alloc, next, 0)
         }
     }
     n := try tr.Read(io, mut self.buf.ItemsMut()[self.end..])
-    if n == 0 {
-        fail Closed
-    }
+    if n == 0 { fail Closed }
     self.end += n
 }
 
@@ -587,9 +575,7 @@ RespReader.FillOnce(
 const MaxPayload: int = 9223372036854775805
 
 LineSpace(limit: int): int {
-    if limit > MaxPayload {
-        return MaxPayload + 2
-    }
+    if limit > MaxPayload { return MaxPayload + 2 }
     return limit + 2
 }
 
@@ -615,9 +601,7 @@ RespReader.ReadLineRange(
     line_cap := LineSpace(self.limits.max_line_bytes)
     capped := self.left >= 0 && self.left < line_cap
     max_raw := if capped { self.left } else { line_cap }
-    if max_raw < 3 {
-        fail self.ExceedAllowance()
-    }
+    if max_raw < 3 { fail self.ExceedAllowance() }
     var scan := self.pos
     for {
         bytes := self.buf.Items()
@@ -628,18 +612,14 @@ RespReader.ReadLineRange(
             }
             line_start := self.pos
             line_end := idx - 1
-            if line_end - line_start > self.limits.max_line_bytes {
-                fail FrameTooLarge
-            }
+            if line_end - line_start > self.limits.max_line_bytes { fail FrameTooLarge }
             try self.Charge(idx + 1 - line_start)
             self.pos = idx + 1
             return (start: line_start, end: line_end)
         }
         avail := self.end - self.pos
         if avail >= max_raw {
-            if capped {
-                fail self.ExceedAllowance()
-            }
+            if capped { fail self.ExceedAllowance() }
             fail FrameTooLarge
         }
         // Keep the last byte in scan range in case '\r' landed at end-1 and '\n' arrives next.
@@ -672,9 +652,7 @@ RespReader.ReadExactInto(
     }
     for filled < want {
         n := try tr.Read(io, mut dst[filled..want])
-        if n == 0 {
-            fail Closed
-        }
+        if n == 0 { fail Closed }
         filled += n
     }
 }
@@ -688,9 +666,7 @@ RespReader.ReadBulkPayload(
     tr: TransportRef,
     len: int,
 ): Error![]u8 from a {
-    if len > MaxPayload || len > self.limits.max_bulk_bytes {
-        fail FrameTooLarge
-    }
+    if len > MaxPayload || len > self.limits.max_bulk_bytes { fail FrameTooLarge }
     try self.Charge(len + 2)
     out := try a.BytesUninit(len)
     if len > 0 {
@@ -726,20 +702,14 @@ ParseHeaderInt(bytes: []u8): Error!i64 {
 
 // ValidBigNum reports whether b is a valid RESP3 BigNum (optional sign + ASCII digits).
 ValidBigNum(b: []u8): bool {
-    if b.Len() == 0 {
-        return false
-    }
+    if b.Len() == 0 { return false }
     var i := 0
     if b[0] == b'-' || b[0] == b'+' {
         i = 1
     }
-    if i >= b.Len() {
-        return false
-    }
+    if i >= b.Len() { return false }
     for i < b.Len() {
-        if b[i] < b'0' || b[i] > b'9' {
-            return false
-        }
+        if b[i] < b'0' || b[i] > b'9' { return false }
         i += 1
     }
     return true
@@ -757,44 +727,34 @@ DupUtf8(a: &Arena, b: []u8): Error!str from a {
 DecodeScalarFrame(a: &Arena, prefix: u8, body: []u8): Error!?Value from a {
     return match prefix {
         b'+' {
-            some(Value.SimpleStr(s: try DupUtf8(a, body)))
+            some(.SimpleStr(s: try DupUtf8(a, body)))
         }
         b'-' {
             raw := try DupUtf8(a, body)
             parts := ParseServerErrorLine(raw)
-            some(Value.ServerErr(kind: parts.kind, message: parts.message))
+            some(.ServerErr(kind: parts.kind, message: parts.message))
         }
         b':' {
-            some(Value.Int(n: try ParseHeaderInt(body)))
+            some(.Int(n: try ParseHeaderInt(body)))
         }
         b'_' {
-            if body.Len() != 0 {
-                fail ProtocolError(detail: "non-empty RESP3 null payload")
-            }
-            some(Value.Null)
+            if body.Len() != 0 { fail ProtocolError(detail: "non-empty RESP3 null payload") }
+            some(.Null)
         }
         b'#' {
-            if body.Len() != 1 {
-                fail ProtocolError(detail: "invalid RESP3 bool payload")
-            }
-            if body[0] == b't' {
-                return some(Value.Bool(b: true))
-            }
-            if body[0] == b'f' {
-                return some(Value.Bool(b: false))
-            }
+            if body.Len() != 1 { fail ProtocolError(detail: "invalid RESP3 bool payload") }
+            if body[0] == b't' { return some(.Bool(b: true)) }
+            if body[0] == b'f' { return some(.Bool(b: false)) }
             fail ProtocolError(detail: "invalid RESP3 bool character")
         }
         b',' {
             s := str.From(body) else fail ProtocolError(detail: "invalid UTF-8 in double")
             f := ParseRespDouble(s) else fail ProtocolError(detail: "invalid RESP3 double")
-            some(Value.Double(f))
+            some(.Double(f))
         }
         b'(' {
-            if !ValidBigNum(body) {
-                fail ProtocolError(detail: "invalid RESP3 bignum")
-            }
-            some(Value.BigNum(s: try DupUtf8(a, body)))
+            if !ValidBigNum(body) { fail ProtocolError(detail: "invalid RESP3 bignum") }
+            some(.BigNum(s: try DupUtf8(a, body)))
         }
         _ { none }
     }
@@ -804,7 +764,7 @@ DecodeScalarFrame(a: &Arena, prefix: u8, body: []u8): Error!?Value from a {
 DecodeBlobError(data: []u8): Error!Value from data {
     raw := str.From(data) else fail ProtocolError(detail: "invalid UTF-8 in blob error")
     parts := ParseServerErrorLine(raw)
-    return Value.ServerErr(kind: parts.kind, message: parts.message)
+    return .ServerErr(kind: parts.kind, message: parts.message)
 }
 
 // DecodeVerbatim parses a RESP3 `=` verbatim payload (`<3-byte fmt>:<data>`).
@@ -813,7 +773,7 @@ DecodeVerbatim(data: []u8): Error!Value from data {
         fail ProtocolError(detail: "verbatim string missing 'fmt:' prefix")
     }
     fmt: [3]u8 = [data[0], data[1], data[2]]
-    return Value.Verbatim(fmt, data: data[4..])
+    return .Verbatim(fmt, data: data[4..])
 }
 
 // ReadValue reads one complete RESP2/RESP3 value into a, transparently skipping
@@ -853,9 +813,7 @@ RespReader.ReadHeader(
     var attrs_seen := 0
     for {
         line := try self.ReadLineRange(alloc, io, tr)
-        if line.end <= line.start {
-            fail ProtocolError(detail: "empty RESP frame header")
-        }
+        if line.end <= line.start { fail ProtocolError(detail: "empty RESP frame header") }
         prefix := self.buf.Items()[line.start]
         body_start := line.start + 1
         body_end := line.end
@@ -865,16 +823,10 @@ RespReader.ReadHeader(
             if attrs_seen > MaxConsecutiveAttrs {
                 fail ProtocolError(detail: "too many consecutive RESP3 attribute frames")
             }
-            if depth >= self.limits.max_depth {
-                fail NestingTooDeep
-            }
+            if depth >= self.limits.max_depth { fail NestingTooDeep }
             n := try ParseHeaderInt(self.buf.Items()[body_start..body_end])
-            if n < 0 {
-                fail ProtocolError(detail: "negative RESP3 attribute length")
-            }
-            if n > i64(self.limits.max_collection_len) {
-                fail FrameTooLarge
-            }
+            if n < 0 { fail ProtocolError(detail: "negative RESP3 attribute length") }
+            if n > i64(self.limits.max_collection_len) { fail FrameTooLarge }
             try self.CheckChildren(int(n), 6)
             var scratch := try a.Sub()
             defer scratch.Free()
@@ -900,57 +852,33 @@ RespReader.ReadBody(
     prefix := self.buf.Items()[line.start]
     body_start := line.start + 1
     body_end := line.end
-    if v := try DecodeScalarFrame(a, prefix, self.buf.Items()[body_start..body_end]) {
-        return v
-    }
+    if v := try DecodeScalarFrame(a, prefix, self.buf.Items()[body_start..body_end]) { return v }
     if prefix != b'$' && prefix != b'!' && prefix != b'=' && prefix != b'*' && prefix != b'~' && prefix != b'>' && prefix != b'%' {
         fail ProtocolError(detail: "unknown RESP type prefix")
     }
     n := try ParseHeaderInt(self.buf.Items()[body_start..body_end])
     match prefix {
         b'$' {
-            if n == -1 {
-                return Value.Null
-            }
-            if n < -1 {
-                fail ProtocolError(detail: "invalid negative bulk length")
-            }
-            if n > i64(self.limits.max_bulk_bytes) {
-                fail FrameTooLarge
-            }
-            return Value.Bulk(b: try self.ReadBulkPayload(alloc, a, io, tr, int(n)))
+            if n == -1 { return .Null }
+            if n < -1 { fail ProtocolError(detail: "invalid negative bulk length") }
+            if n > i64(self.limits.max_bulk_bytes) { fail FrameTooLarge }
+            return .Bulk(b: try self.ReadBulkPayload(alloc, a, io, tr, int(n)))
         }
         b'!' {
-            if n < 0 {
-                fail ProtocolError(detail: "negative RESP3 blob error length")
-            }
-            if n > i64(self.limits.max_bulk_bytes) {
-                fail FrameTooLarge
-            }
+            if n < 0 { fail ProtocolError(detail: "negative RESP3 blob error length") }
+            if n > i64(self.limits.max_bulk_bytes) { fail FrameTooLarge }
             return try DecodeBlobError(try self.ReadBulkPayload(alloc, a, io, tr, int(n)))
         }
         b'=' {
-            if n < 4 {
-                fail ProtocolError(detail: "verbatim string shorter than 4 bytes")
-            }
-            if n > i64(self.limits.max_bulk_bytes) {
-                fail FrameTooLarge
-            }
+            if n < 4 { fail ProtocolError(detail: "verbatim string shorter than 4 bytes") }
+            if n > i64(self.limits.max_bulk_bytes) { fail FrameTooLarge }
             return try DecodeVerbatim(try self.ReadBulkPayload(alloc, a, io, tr, int(n)))
         }
         b'*' | b'~' | b'>' {
-            if prefix == b'*' && n == -1 {
-                return Value.Null
-            }
-            if n < 0 {
-                fail ProtocolError(detail: "invalid negative collection length")
-            }
-            if n > i64(self.limits.max_collection_len) {
-                fail FrameTooLarge
-            }
-            if depth >= self.limits.max_depth {
-                fail NestingTooDeep
-            }
+            if prefix == b'*' && n == -1 { return .Null }
+            if n < 0 { fail ProtocolError(detail: "invalid negative collection length") }
+            if n > i64(self.limits.max_collection_len) { fail FrameTooLarge }
+            if depth >= self.limits.max_depth { fail NestingTooDeep }
             count := int(n)
             try self.CheckChildren(count, 3)
             var items := try List[Value].WithCapacity(a, BoundedInitCap(count, MaxInitListCap))
@@ -958,24 +886,14 @@ RespReader.ReadBody(
                 try items.Push(try self.ReadValueDepth(alloc, a, io, tr, depth + 1))
             }
             slice := items.Done()[..]
-            if prefix == b'~' {
-                return Value.Set(items: slice)
-            }
-            if prefix == b'>' {
-                return Value.Push(items: slice)
-            }
-            return Value.Array(items: slice)
+            if prefix == b'~' { return .Set(items: slice) }
+            if prefix == b'>' { return .Push(items: slice) }
+            return .Array(items: slice)
         }
         b'%' {
-            if n < 0 {
-                fail ProtocolError(detail: "negative RESP3 map length")
-            }
-            if n > i64(self.limits.max_collection_len) {
-                fail FrameTooLarge
-            }
-            if depth >= self.limits.max_depth {
-                fail NestingTooDeep
-            }
+            if n < 0 { fail ProtocolError(detail: "negative RESP3 map length") }
+            if n > i64(self.limits.max_collection_len) { fail FrameTooLarge }
+            if depth >= self.limits.max_depth { fail NestingTooDeep }
             count := int(n)
             try self.CheckChildren(count, 6)
             var entries := try List[MapEntry].WithCapacity(
@@ -987,7 +905,7 @@ RespReader.ReadBody(
                 v := try self.ReadValueDepth(alloc, a, io, tr, depth + 1)
                 try entries.Push(MapEntry(key: k, value: v))
             }
-            return Value.Map(entries: entries.Done()[..])
+            return .Map(entries: entries.Done()[..])
         }
         _ {
             fail ProtocolError(detail: "unknown RESP type prefix")
@@ -1012,18 +930,14 @@ SliceCursor.ReadLine(mut self): Error!(start: int, end: int) {
         fail ProtocolError(detail: "bare LF without CR in RESP line")
     }
     line_len := nl - 1
-    if line_len > self.limits.max_line_bytes {
-        fail FrameTooLarge
-    }
+    if line_len > self.limits.max_line_bytes { fail FrameTooLarge }
     start := self.pos
     self.pos += nl + 1
     return (start, end: start + line_len)
 }
 
 SliceCursor.ReadBulk(mut self, a: &Arena, len: int): Error![]u8 from a {
-    if len > MaxPayload || len > self.limits.max_bulk_bytes {
-        fail FrameTooLarge
-    }
+    if len > MaxPayload || len > self.limits.max_bulk_bytes { fail FrameTooLarge }
     if self.data.Len() - self.pos - 2 < len {
         fail ProtocolError(detail: "truncated RESP bulk payload")
     }
@@ -1042,9 +956,7 @@ SliceCursor.DecodeDepth(mut self, a: &Arena, depth: int): Error!Value from a {
     var attrs_seen := 0
     for {
         line := try self.ReadLine()
-        if line.end <= line.start {
-            fail ProtocolError(detail: "empty RESP frame header")
-        }
+        if line.end <= line.start { fail ProtocolError(detail: "empty RESP frame header") }
         prefix := self.data[line.start]
         body := self.data[line.start + 1..line.end]
         if prefix == b'|' {
@@ -1052,16 +964,10 @@ SliceCursor.DecodeDepth(mut self, a: &Arena, depth: int): Error!Value from a {
             if attrs_seen > MaxConsecutiveAttrs {
                 fail ProtocolError(detail: "too many consecutive RESP3 attribute frames")
             }
-            if depth >= self.limits.max_depth {
-                fail NestingTooDeep
-            }
+            if depth >= self.limits.max_depth { fail NestingTooDeep }
             n := try ParseHeaderInt(body)
-            if n < 0 {
-                fail ProtocolError(detail: "negative RESP3 attribute length")
-            }
-            if n > i64(self.limits.max_collection_len) {
-                fail FrameTooLarge
-            }
+            if n < 0 { fail ProtocolError(detail: "negative RESP3 attribute length") }
+            if n > i64(self.limits.max_collection_len) { fail FrameTooLarge }
             var scratch := try a.Sub()
             defer scratch.Free()
             for _ in 0..int(n) {
@@ -1070,57 +976,33 @@ SliceCursor.DecodeDepth(mut self, a: &Arena, depth: int): Error!Value from a {
             }
             continue
         }
-        if v := try DecodeScalarFrame(a, prefix, body) {
-            return v
-        }
+        if v := try DecodeScalarFrame(a, prefix, body) { return v }
         if prefix != b'$' && prefix != b'!' && prefix != b'=' && prefix != b'*' && prefix != b'~' && prefix != b'>' && prefix != b'%' {
             fail ProtocolError(detail: "unknown RESP type prefix")
         }
         n := try ParseHeaderInt(body)
         match prefix {
             b'$' {
-                if n == -1 {
-                    return Value.Null
-                }
-                if n < -1 {
-                    fail ProtocolError(detail: "invalid negative bulk length")
-                }
-                if n > i64(self.limits.max_bulk_bytes) {
-                    fail FrameTooLarge
-                }
-                return Value.Bulk(b: try self.ReadBulk(a, int(n)))
+                if n == -1 { return .Null }
+                if n < -1 { fail ProtocolError(detail: "invalid negative bulk length") }
+                if n > i64(self.limits.max_bulk_bytes) { fail FrameTooLarge }
+                return .Bulk(b: try self.ReadBulk(a, int(n)))
             }
             b'!' {
-                if n < 0 {
-                    fail ProtocolError(detail: "negative RESP3 blob error length")
-                }
-                if n > i64(self.limits.max_bulk_bytes) {
-                    fail FrameTooLarge
-                }
+                if n < 0 { fail ProtocolError(detail: "negative RESP3 blob error length") }
+                if n > i64(self.limits.max_bulk_bytes) { fail FrameTooLarge }
                 return try DecodeBlobError(try self.ReadBulk(a, int(n)))
             }
             b'=' {
-                if n < 4 {
-                    fail ProtocolError(detail: "verbatim string shorter than 4 bytes")
-                }
-                if n > i64(self.limits.max_bulk_bytes) {
-                    fail FrameTooLarge
-                }
+                if n < 4 { fail ProtocolError(detail: "verbatim string shorter than 4 bytes") }
+                if n > i64(self.limits.max_bulk_bytes) { fail FrameTooLarge }
                 return try DecodeVerbatim(try self.ReadBulk(a, int(n)))
             }
             b'*' | b'~' | b'>' {
-                if prefix == b'*' && n == -1 {
-                    return Value.Null
-                }
-                if n < 0 {
-                    fail ProtocolError(detail: "invalid negative collection length")
-                }
-                if n > i64(self.limits.max_collection_len) {
-                    fail FrameTooLarge
-                }
-                if depth >= self.limits.max_depth {
-                    fail NestingTooDeep
-                }
+                if prefix == b'*' && n == -1 { return .Null }
+                if n < 0 { fail ProtocolError(detail: "invalid negative collection length") }
+                if n > i64(self.limits.max_collection_len) { fail FrameTooLarge }
+                if depth >= self.limits.max_depth { fail NestingTooDeep }
                 count := int(n)
                 rem_bound := (self.data.Len() - self.pos) / 2
                 var items := try List[Value].WithCapacity(a, BoundedInitCap(count, rem_bound))
@@ -1128,24 +1010,14 @@ SliceCursor.DecodeDepth(mut self, a: &Arena, depth: int): Error!Value from a {
                     try items.Push(try self.DecodeDepth(a, depth + 1))
                 }
                 slice := items.Done()[..]
-                if prefix == b'~' {
-                    return Value.Set(items: slice)
-                }
-                if prefix == b'>' {
-                    return Value.Push(items: slice)
-                }
-                return Value.Array(items: slice)
+                if prefix == b'~' { return .Set(items: slice) }
+                if prefix == b'>' { return .Push(items: slice) }
+                return .Array(items: slice)
             }
             b'%' {
-                if n < 0 {
-                    fail ProtocolError(detail: "negative RESP3 map length")
-                }
-                if n > i64(self.limits.max_collection_len) {
-                    fail FrameTooLarge
-                }
-                if depth >= self.limits.max_depth {
-                    fail NestingTooDeep
-                }
+                if n < 0 { fail ProtocolError(detail: "negative RESP3 map length") }
+                if n > i64(self.limits.max_collection_len) { fail FrameTooLarge }
+                if depth >= self.limits.max_depth { fail NestingTooDeep }
                 count := int(n)
                 rem_bound := (self.data.Len() - self.pos) / 2
                 var entries := try List[MapEntry].WithCapacity(a, BoundedInitCap(count, rem_bound))
@@ -1154,7 +1026,7 @@ SliceCursor.DecodeDepth(mut self, a: &Arena, depth: int): Error!Value from a {
                     v := try self.DecodeDepth(a, depth + 1)
                     try entries.Push(MapEntry(key: k, value: v))
                 }
-                return Value.Map(entries: entries.Done()[..])
+                return .Map(entries: entries.Done()[..])
             }
             _ {
                 fail ProtocolError(detail: "unknown RESP type prefix")

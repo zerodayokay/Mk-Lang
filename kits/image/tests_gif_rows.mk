@@ -54,13 +54,15 @@ const GrPalette: [12]u8 = [1, 2, 3, 255, 0, 0, 0, 255, 0, 0, 0, 255]
 GrGif(a: &Arena, cw: int, ch: int, frames: []GrFrame): OutOfMemory![]u8 from a {
     var b := List[u8].New(a)
     sig: [6]u8 = [0x47, 0x49, 0x46, 0x38, 0x39, 0x61]
-    try b.Extend(&sig)
-    try GrLe16(mut b, cw)
-    try GrLe16(mut b, ch)
-    try b.Push(0x81)
-    try b.Push(0)
-    try b.Push(0)
-    try b.Extend(&GrPalette)
+    try {
+        b.Extend(&sig)
+        GrLe16(mut b, cw)
+        GrLe16(mut b, ch)
+        b.Push(0x81)
+        b.Push(0)
+        b.Push(0)
+        b.Extend(&GrPalette)
+    }
     for fi in 0..frames.Len() {
         f := &frames[fi]
         if f.disposal > 0 {
@@ -68,13 +70,15 @@ GrGif(a: &Arena, cw: int, ch: int, frames: []GrFrame): OutOfMemory![]u8 from a {
             try b.Extend(&gce)
             b[b.Len() - 5] = Trunc[u8](f.disposal << 2)
         }
-        try b.Push(0x2C)
-        try GrLe16(mut b, f.left)
-        try GrLe16(mut b, f.top)
-        try GrLe16(mut b, f.iw)
-        try GrLe16(mut b, f.ih)
-        try b.Push(if f.interlaced { 0x40 } else { 0 })
-        try b.Push(2)
+        try {
+            b.Push(0x2C)
+            GrLe16(mut b, f.left)
+            GrLe16(mut b, f.top)
+            GrLe16(mut b, f.iw)
+            GrLe16(mut b, f.ih)
+            b.Push(if f.interlaced { 0x40 } else { 0 })
+            b.Push(2)
+        }
         lzw := try GrLzw(a, f.src)
         var at := 0
         for at < lzw.Len() {
@@ -92,17 +96,13 @@ GrGif(a: &Arena, cw: int, ch: int, frames: []GrFrame): OutOfMemory![]u8 from a {
 // GrDestRow is the canvas row, relative to the frame, of the frame's r-th
 // row in stream order.
 GrDestRow(r: int, ih: int, interlaced: bool): int {
-    if !interlaced {
-        return r
-    }
+    if !interlaced { return r }
     starts: [4]int = [0, 4, 2, 1]
     steps: [4]int = [8, 8, 4, 2]
     var k := r
     for p in 0..4 {
         n := if starts[p] < ih { (ih - 1 - starts[p]) / steps[p] + 1 } else { 0 }
-        if k < n {
-            return starts[p] + k * steps[p]
-        }
+        if k < n { return starts[p] + k * steps[p] }
         k -= n
     }
     return -1

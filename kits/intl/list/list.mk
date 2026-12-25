@@ -89,9 +89,7 @@ export ListFormat.New(
                 if s1.Len() > 0 { mid_pat = s1 }
                 if s2.Len() > 0 { end_pat = s2 }
                 if s3.Len() > 0 { pair_pat = s3 }
-                if s0.Len() > 0 && s2.Len() > 0 {
-                    break
-                }
+                if s0.Len() > 0 && s2.Len() > 0 { break }
             }
             cur = p.ParentOf(cur)
         }
@@ -124,25 +122,23 @@ SplitBinaryPattern(pat: str): (pre: str, mid: str, post: str) from pat {
 export ListFormat.FormatToParts(&self, a: &Arena, items: []str): OutOfMemory![]ListPart from a {
     var out := List[ListPart].New(a)
     n := items.Len()
-    if n == 0 {
-        return out.Done()[..]
-    }
+    if n == 0 { return out.Done()[..] }
     if n == 1 {
-        try out.Push(ListPart(kind: ListPartKind.Element, value: try a.Dup(items[0])))
+        try out.Push(ListPart(kind: .Element, value: try a.Dup(items[0])))
         return out.Done()[..]
     }
     if n == 2 {
         sp := SplitBinaryPattern(self.pair_pat)
         if sp.pre.Len() > 0 {
-            try out.Push(ListPart(kind: ListPartKind.Literal, value: try a.Dup(sp.pre)))
+            try out.Push(ListPart(kind: .Literal, value: try a.Dup(sp.pre)))
         }
-        try out.Push(ListPart(kind: ListPartKind.Element, value: try a.Dup(items[0])))
+        try out.Push(ListPart(kind: .Element, value: try a.Dup(items[0])))
         if sp.mid.Len() > 0 {
-            try out.Push(ListPart(kind: ListPartKind.Literal, value: try a.Dup(sp.mid)))
+            try out.Push(ListPart(kind: .Literal, value: try a.Dup(sp.mid)))
         }
-        try out.Push(ListPart(kind: ListPartKind.Element, value: try a.Dup(items[1])))
+        try out.Push(ListPart(kind: .Element, value: try a.Dup(items[1])))
         if sp.post.Len() > 0 {
-            try out.Push(ListPart(kind: ListPartKind.Literal, value: try a.Dup(sp.post)))
+            try out.Push(ListPart(kind: .Literal, value: try a.Dup(sp.post)))
         }
         return out.Done()[..]
     }
@@ -151,27 +147,27 @@ export ListFormat.FormatToParts(&self, a: &Arena, items: []str): OutOfMemory![]L
     m_sp := SplitBinaryPattern(self.mid_pat)
     e_sp := SplitBinaryPattern(self.end_pat)
     if s_sp.pre.Len() > 0 {
-        try out.Push(ListPart(kind: ListPartKind.Literal, value: try a.Dup(s_sp.pre)))
+        try out.Push(ListPart(kind: .Literal, value: try a.Dup(s_sp.pre)))
     }
-    try out.Push(ListPart(kind: ListPartKind.Element, value: try a.Dup(items[0])))
+    try out.Push(ListPart(kind: .Element, value: try a.Dup(items[0])))
     if s_sp.mid.Len() > 0 {
-        try out.Push(ListPart(kind: ListPartKind.Literal, value: try a.Dup(s_sp.mid)))
+        try out.Push(ListPart(kind: .Literal, value: try a.Dup(s_sp.mid)))
     }
     for i in 1..n - 1 {
-        try out.Push(ListPart(kind: ListPartKind.Element, value: try a.Dup(items[i])))
+        try out.Push(ListPart(kind: .Element, value: try a.Dup(items[i])))
         if i < n - 2 {
             if m_sp.mid.Len() > 0 {
-                try out.Push(ListPart(kind: ListPartKind.Literal, value: try a.Dup(m_sp.mid)))
+                try out.Push(ListPart(kind: .Literal, value: try a.Dup(m_sp.mid)))
             }
         } else {
             if e_sp.mid.Len() > 0 {
-                try out.Push(ListPart(kind: ListPartKind.Literal, value: try a.Dup(e_sp.mid)))
+                try out.Push(ListPart(kind: .Literal, value: try a.Dup(e_sp.mid)))
             }
         }
     }
-    try out.Push(ListPart(kind: ListPartKind.Element, value: try a.Dup(items[n - 1])))
+    try out.Push(ListPart(kind: .Element, value: try a.Dup(items[n - 1])))
     if e_sp.post.Len() > 0 {
-        try out.Push(ListPart(kind: ListPartKind.Literal, value: try a.Dup(e_sp.post)))
+        try out.Push(ListPart(kind: .Literal, value: try a.Dup(e_sp.post)))
     }
     return out.Done()[..]
 }

@@ -89,9 +89,7 @@ ParseWith(a: &Arena, units: []u16, flags: Flags, named_k: bool, saw_k: mut bool)
         flags.multiline,
         flags.dot_all,
     )
-    if p.pos < p.units.Len() {
-        fail InvalidPattern(reason: "unexpected ')' in pattern", at: p.pos)
-    }
+    if p.pos < p.units.Len() { fail InvalidPattern(reason: "unexpected ')' in pattern", at: p.pos) }
     ast.root = root
     try p.FinalizeNamedGroups(mut ast)
     try ResolveBackrefs(mut ast, p.units, p.pending_refs.Items(), p.flags)
@@ -128,12 +126,10 @@ Parser.ParseDisjunction(
     }
     _ = self.branch_stack.Pop()
 
-    if branches.Len() == 1 {
-        return branches[0]
-    }
+    if branches.Len() == 1 { return branches[0] }
     off := ast.kids.Len()
     try ast.kids.Extend(branches.Items())
-    var nd := MakeNode(NodeKind.Alt)
+    var nd := MakeNode(.Alt)
     nd.a = off
     nd.b = branches.Len()
     return try ast.AddNode(nd)
@@ -151,12 +147,8 @@ Parser.ParseAlternative(
     var terms := List[int].New(a)
     for self.pos < self.units.Len() {
         u := self.units[self.pos]
-        if u == u16(b'|') {
-            break
-        }
-        if stop_paren && u == u16(b')') {
-            break
-        }
+        if u == u16(b'|') { break }
+        if stop_paren && u == u16(b')') { break }
         if !stop_paren && u == u16(b')') {
             if self.flags.IsUnicode() {
                 fail InvalidPattern(reason: "unmatched ')' in pattern", at: self.pos)
@@ -168,9 +160,7 @@ Parser.ParseAlternative(
         }
         if u == u16(b'{') {
             qprobe := self.ProbeQuantifier(self.pos)
-            if qprobe.ok {
-                fail InvalidPattern(reason: "nothing to repeat", at: self.pos)
-            }
+            if qprobe.ok { fail InvalidPattern(reason: "nothing to repeat", at: self.pos) }
             if self.flags.IsUnicode() {
                 fail InvalidPattern(
                     reason: "lonely quantifier bracket '{' in u/v mode",
@@ -184,15 +174,11 @@ Parser.ParseAlternative(
         term := try self.ParseTerm(ast, cur_i, cur_m, cur_s)
         try terms.Push(term)
     }
-    if terms.Len() == 0 {
-        return try ast.AddNode(MakeNode(NodeKind.Empty))
-    }
-    if terms.Len() == 1 {
-        return terms[0]
-    }
+    if terms.Len() == 0 { return try ast.AddNode(MakeNode(.Empty)) }
+    if terms.Len() == 1 { return terms[0] }
     off := ast.kids.Len()
     try ast.kids.Extend(terms.Items())
-    var nd := MakeNode(NodeKind.Cat)
+    var nd := MakeNode(.Cat)
     nd.a = off
     nd.b = terms.Len()
     return try ast.AddNode(nd)
@@ -203,9 +189,7 @@ Parser.ParseTerm(mut self, ast: mut Ast, cur_i: bool, cur_m: bool, cur_s: bool):
     atom := try self.ParseAtom(ast, cur_i, cur_m, cur_s)
     cap_after := ast.cap_count
 
-    if self.pos >= self.units.Len() {
-        return atom
-    }
+    if self.pos >= self.units.Len() { return atom }
     qpos := self.pos
     u := self.units[self.pos]
     var has_q := false
@@ -240,28 +224,22 @@ Parser.ParseTerm(mut self, ast: mut Ast, cur_i: bool, cur_m: bool, cur_s: bool):
             fail InvalidPattern(reason: "incomplete quantifier in u/v mode", at: qpos)
         }
     }
-    if !has_q {
-        return atom
-    }
+    if !has_q { return atom }
 
     nd := ast.nodes[atom]
-    if nd.kind == NodeKind.Assert {
-        fail InvalidPattern(reason: "cannot quantify assertion", at: qpos)
-    }
-    if nd.kind == NodeKind.Look {
-        if self.flags.IsUnicode() || nd.flag2 {
-            fail InvalidPattern(
-                reason: "cannot quantify lookaround in u/v mode or lookbehind",
-                at: qpos,
-            )
-        }
+    if nd.kind == .Assert { fail InvalidPattern(reason: "cannot quantify assertion", at: qpos) }
+    if nd.kind == .Look && (self.flags.IsUnicode() || nd.flag2) {
+        fail InvalidPattern(
+            reason: "cannot quantify lookaround in u/v mode or lookbehind",
+            at: qpos,
+        )
     }
     var greedy := true
     if self.pos < self.units.Len() && self.units[self.pos] == u16(b'?') {
         greedy = false
         self.pos += 1
     }
-    var qnode := MakeNode(NodeKind.Quant)
+    var qnode := MakeNode(.Quant)
     qnode.a = atom
     qnode.b = min_rep
     qnode.c = max_rep
@@ -277,33 +255,23 @@ Parser.ProbeQuantifier(&self, i: int): (ok: bool, min: int, max: int, end: int) 
     no := (ok: false, min: 0, max: 0, end: i)
     var j := i + 1
     r1 := ReadDecInt(self.units, j)
-    if r1.end == j {
-        return no
-    }
+    if r1.end == j { return no }
     j = r1.end
-    if j >= self.units.Len() {
-        return no
-    }
+    if j >= self.units.Len() { return no }
     var max_v := r1.val
     if self.units[j] == u16(b',') {
         j += 1
-        if j >= self.units.Len() {
-            return no
-        }
+        if j >= self.units.Len() { return no }
         if self.units[j] == u16(b'}') {
             max_v = -1
         } else {
             r2 := ReadDecInt(self.units, j)
-            if r2.end == j {
-                return no
-            }
+            if r2.end == j { return no }
             max_v = r2.val
             j = r2.end
         }
     }
-    if j >= self.units.Len() || self.units[j] != u16(b'}') {
-        return no
-    }
+    if j >= self.units.Len() || self.units[j] != u16(b'}') { return no }
     return (ok: true, min: r1.val, max: max_v, end: j + 1)
 }
 
@@ -323,21 +291,21 @@ Parser.ParseAtom(mut self, ast: mut Ast, cur_i: bool, cur_m: bool, cur_s: bool):
     u := self.units[self.pos]
     if u == u16(b'^') {
         self.pos += 1
-        var nd := MakeNode(NodeKind.Assert)
+        var nd := MakeNode(.Assert)
         nd.a = AssertStart
         nd.flag = cur_m
         return try ast.AddNode(nd)
     }
     if u == u16(b'$') {
         self.pos += 1
-        var nd := MakeNode(NodeKind.Assert)
+        var nd := MakeNode(.Assert)
         nd.a = AssertEnd
         nd.flag = cur_m
         return try ast.AddNode(nd)
     }
     if u == u16(b'.') {
         self.pos += 1
-        var nd := MakeNode(NodeKind.Any)
+        var nd := MakeNode(.Any)
         nd.flag = cur_s
         return try ast.AddNode(nd)
     }
@@ -345,12 +313,8 @@ Parser.ParseAtom(mut self, ast: mut Ast, cur_i: bool, cur_m: bool, cur_s: bool):
         self.pos += 1
         return try self.ParseCharClass(ast, cur_i)
     }
-    if u == u16(b'(') {
-        return try self.ParseGroup(ast, cur_i, cur_m, cur_s)
-    }
-    if u == u16(b'\\') {
-        return try self.ParseAtomEscape(ast, cur_i)
-    }
+    if u == u16(b'(') { return try self.ParseGroup(ast, cur_i, cur_m, cur_s) }
+    if u == u16(b'\\') { return try self.ParseAtomEscape(ast, cur_i) }
     r := ReadScalarFwd(self.units, self.pos, self.flags.IsUnicode())
     self.pos = r.next
     return try MakeLitNode(ast, r.cp, cur_i, self.flags.IsUnicode())
@@ -380,9 +344,7 @@ Parser.ParseGroupBody(
     cur_s: bool,
 ): Error!int {
     self.pos += 1 // skip '('
-    if self.pos >= self.units.Len() {
-        fail InvalidPattern(reason: "unterminated group", at: gpos)
-    }
+    if self.pos >= self.units.Len() { fail InvalidPattern(reason: "unterminated group", at: gpos) }
     if self.units[self.pos] == u16(b'?') {
         self.pos += 1
         if self.pos >= self.units.Len() {
@@ -410,7 +372,7 @@ Parser.ParseGroupBody(
             slot := try self.AllocNamedCap(ast, name, gpos)
             body := try self.ParseDisjunction(ast, true, cur_i, cur_m, cur_s)
             try self.ExpectCloseParen(gpos)
-            var cap := MakeNode(NodeKind.Cap)
+            var cap := MakeNode(.Cap)
             cap.a = body
             cap.b = slot
             return try ast.AddNode(cap)
@@ -424,7 +386,7 @@ Parser.ParseGroupBody(
     slot := ast.cap_count
     body := try self.ParseDisjunction(ast, true, cur_i, cur_m, cur_s)
     try self.ExpectCloseParen(gpos)
-    var cap := MakeNode(NodeKind.Cap)
+    var cap := MakeNode(.Cap)
     cap.a = body
     cap.b = slot
     return try ast.AddNode(cap)
@@ -444,7 +406,7 @@ Parser.ParseLook(
     body := try self.ParseDisjunction(ast, true, cur_i, cur_m, cur_s)
     try self.ExpectCloseParen(gpos)
     cap_after := ast.cap_count
-    var lk := MakeNode(NodeKind.Look)
+    var lk := MakeNode(.Look)
     lk.a = body
     lk.flag = positive
     lk.flag2 = lookbehind
@@ -556,20 +518,16 @@ IsIdentStart(cp: u32): bool {
     if (cp >= 0x41 && cp <= 0x5A) || (cp >= 0x61 && cp <= 0x7A) || cp == 0x5F || cp == 0x24 {
         return true
     }
-    if cp < 0x80 || (cp >= 0xD800 && cp <= 0xDFFF) || cp > 0x10FFFF {
-        return false
-    }
-    return text.Has(Cast[char](cp), text.Property.IdStart)
+    if cp < 0x80 || (cp >= 0xD800 && cp <= 0xDFFF) || cp > 0x10FFFF { return false }
+    return text.Has(Cast[char](cp), .IdStart)
 }
 
 IsIdentPart(cp: u32): bool {
     if IsIdentStart(cp) || (cp >= 0x30 && cp <= 0x39) || cp == 0x200C || cp == 0x200D {
         return true
     }
-    if cp < 0x80 || (cp >= 0xD800 && cp <= 0xDFFF) || cp > 0x10FFFF {
-        return false
-    }
-    return text.Has(Cast[char](cp), text.Property.IdContinue)
+    if cp < 0x80 || (cp >= 0xD800 && cp <= 0xDFFF) || cp > 0x10FFFF { return false }
+    return text.Has(Cast[char](cp), .IdContinue)
 }
 
 UnitsToUtf8(a: &Arena, units: []u16): OutOfMemory!str from a {
@@ -610,9 +568,7 @@ Parser.HasDistinctAlt(&self, off: int, plen: int, cur: []BranchMark): bool {
     for i in 0..lim {
         pm := self.def_paths[off + i]
         cm := cur[i]
-        if pm.alt_id == cm.alt_id && pm.branch_idx != cm.branch_idx {
-            return true
-        }
+        if pm.alt_id == cm.alt_id && pm.branch_idx != cm.branch_idx { return true }
     }
     return false
 }
@@ -627,14 +583,14 @@ Parser.ParseAtomEscape(mut self, ast: mut Ast, cur_i: bool): Error!int {
     self.pos += 1
     u_mode := self.flags.IsUnicode()
     if e == u16(b'b') || e == u16(b'B') {
-        var nd := MakeNode(NodeKind.Assert)
+        var nd := MakeNode(.Assert)
         nd.a = if e == u16(b'b') { AssertWordBound } else { AssertNotWordBound }
         nd.flag2 = cur_i && u_mode
         return try ast.AddNode(nd)
     }
     if e == u16(b'd') || e == u16(b'D') || e == u16(b'w') || e == u16(b'W') || e == u16(b's') || e == u16(b'S') {
         pred := try BuildBuiltinClassPred(ast, e, cur_i, u_mode)
-        var nd := MakeNode(NodeKind.CharClass)
+        var nd := MakeNode(.CharClass)
         nd.a = pred
         return try ast.AddNode(nd)
     }
@@ -642,7 +598,7 @@ Parser.ParseAtomEscape(mut self, ast: mut Ast, cur_i: bool): Error!int {
         self.pos -= 2
         ca := try self.ParsePropEscapeAtom(ast, e == u16(b'P'), self.flags.unicode_sets, cur_i)
         if ca.has_strings {
-            var nd := MakeNode(NodeKind.StringClass)
+            var nd := MakeNode(.StringClass)
             nd.a = ca.pred_id
             nd.b = ca.str_id
             nd.flag = true
@@ -651,21 +607,19 @@ Parser.ParseAtomEscape(mut self, ast: mut Ast, cur_i: bool): Error!int {
         }
         var pred := ca.pred_id
         if cur_i && !self.flags.unicode_sets {
-            pred = try ast.AddPred(MakePred(PredKind.Fold, pred, 0, true))
+            pred = try ast.AddPred(MakePred(.Fold, pred, 0, true))
         }
-        var nd := MakeNode(NodeKind.CharClass)
+        var nd := MakeNode(.CharClass)
         nd.a = pred
         return try ast.AddNode(nd)
     }
     if e == u16(b'k') {
         self.saw_k = true
-        if !self.named_k {
-            return try ast.AddNode(MakeLitCopy(u32(b'k'), cur_i, false))
-        }
+        if !self.named_k { return try ast.AddNode(MakeLitCopy(u32(b'k'), cur_i, false)) }
         if self.pos < self.units.Len() && self.units[self.pos] == u16(b'<') {
             self.pos += 1
             name := try self.ParseGroupName(ast.arena, esc_pos)
-            var nd := MakeNode(NodeKind.Backref)
+            var nd := MakeNode(.Backref)
             nd.flag = cur_i
             nd.flag2 = u_mode
             idx := try ast.AddNode(nd)
@@ -680,9 +634,7 @@ Parser.ParseAtomEscape(mut self, ast: mut Ast, cur_i: bool): Error!int {
             ))
             return idx
         }
-        if u_mode {
-            fail InvalidPattern(reason: "invalid \\k escape in u/v mode", at: esc_pos)
-        }
+        if u_mode { fail InvalidPattern(reason: "invalid \\k escape in u/v mode", at: esc_pos) }
         fail InvalidPattern(reason: "invalid \\k escape without group name", at: esc_pos)
     }
     if e >= u16(b'1') && e <= u16(b'9') {
@@ -695,7 +647,7 @@ Parser.ParseAtomEscape(mut self, ast: mut Ast, cur_i: bool): Error!int {
             dlen += 1
             self.pos += 1
         }
-        var nd := MakeNode(NodeKind.Backref)
+        var nd := MakeNode(.Backref)
         nd.flag = cur_i
         nd.flag2 = u_mode
         idx := try ast.AddNode(nd)
@@ -731,21 +683,11 @@ Parser.ParseAtomEscape(mut self, ast: mut Ast, cur_i: bool): Error!int {
         }
         return try MakeLitNode(ast, 0, cur_i, u_mode)
     }
-    if e == u16(b'f') {
-        return try MakeLitNode(ast, 0x0C, cur_i, u_mode)
-    }
-    if e == u16(b'n') {
-        return try MakeLitNode(ast, 0x0A, cur_i, u_mode)
-    }
-    if e == u16(b'r') {
-        return try MakeLitNode(ast, 0x0D, cur_i, u_mode)
-    }
-    if e == u16(b't') {
-        return try MakeLitNode(ast, 0x09, cur_i, u_mode)
-    }
-    if e == u16(b'v') {
-        return try MakeLitNode(ast, 0x0B, cur_i, u_mode)
-    }
+    if e == u16(b'f') { return try MakeLitNode(ast, 0x0C, cur_i, u_mode) }
+    if e == u16(b'n') { return try MakeLitNode(ast, 0x0A, cur_i, u_mode) }
+    if e == u16(b'r') { return try MakeLitNode(ast, 0x0D, cur_i, u_mode) }
+    if e == u16(b't') { return try MakeLitNode(ast, 0x09, cur_i, u_mode) }
+    if e == u16(b'v') { return try MakeLitNode(ast, 0x0B, cur_i, u_mode) }
     if e == u16(b'c') {
         if self.pos < self.units.Len() {
             cc := self.units[self.pos]
@@ -754,26 +696,20 @@ Parser.ParseAtomEscape(mut self, ast: mut Ast, cur_i: bool): Error!int {
                 return try MakeLitNode(ast, u32(cc) % 32, cur_i, u_mode)
             }
         }
-        if u_mode {
-            fail InvalidPattern(reason: "invalid \\c control escape", at: esc_pos)
-        }
+        if u_mode { fail InvalidPattern(reason: "invalid \\c control escape", at: esc_pos) }
         l1 := try MakeLitNode(ast, u32(b'\\'), cur_i, u_mode)
         l2 := try MakeLitNode(ast, u32(b'c'), cur_i, u_mode)
         var arr: [2]int = [l1, l2]
         off := ast.kids.Len()
         try ast.kids.Extend(&arr)
-        var cat := MakeNode(NodeKind.Cat)
+        var cat := MakeNode(.Cat)
         cat.a = off
         cat.b = 2
         return try ast.AddNode(cat)
     }
     if e == u16(b'x') {
-        if hx := self.TryHexFixed(2) {
-            return try MakeLitNode(ast, hx, cur_i, u_mode)
-        }
-        if u_mode {
-            fail InvalidPattern(reason: "invalid \\x hex escape", at: esc_pos)
-        }
+        if hx := self.TryHexFixed(2) { return try MakeLitNode(ast, hx, cur_i, u_mode) }
+        if u_mode { fail InvalidPattern(reason: "invalid \\x hex escape", at: esc_pos) }
         return try MakeLitNode(ast, u32(b'x'), cur_i, u_mode)
     }
     if e == u16(b'u') {
@@ -799,9 +735,7 @@ Parser.FinalizeNamedGroups(&self, ast: mut Ast): OutOfMemory!void {
                 break
             }
         }
-        if found {
-            continue
-        }
+        if found { continue }
         off := ast.group_slots.Len()
         for j in i..self.named_defs.Len() {
             if self.named_defs[j].name == d.name {
@@ -833,7 +767,7 @@ ResolveBackrefs(ast: mut Ast, units: []u16, refs: []PendingBackref, flags: Flags
                 )
             }
             ng := ast.named_groups[gidx]
-            var bn := MakeNode(NodeKind.Backref)
+            var bn := MakeNode(.Backref)
             bn.a = ng.slots_off
             bn.b = ng.slots_len
             bn.flag = pr.cur_i
@@ -844,7 +778,7 @@ ResolveBackrefs(ast: mut Ast, units: []u16, refs: []PendingBackref, flags: Flags
         if pr.raw_digits <= ast.cap_count {
             off := ast.group_slots.Len()
             try ast.group_slots.Push(pr.raw_digits)
-            var bn := MakeNode(NodeKind.Backref)
+            var bn := MakeNode(.Backref)
             bn.a = off
             bn.b = 1
             bn.flag = pr.cur_i
@@ -870,9 +804,7 @@ RewriteLegacyDecimalEscape(ast: mut Ast, units: []u16, pr: PendingBackref): OutO
         var j := start + 1
         for j < end && units[j] >= u16(b'0') && units[j] <= u16(b'7') {
             next_v := val * 8 + u32(units[j] - u16(b'0'))
-            if next_v > 255 {
-                break
-            }
+            if next_v > 255 { break }
             val = next_v
             j += 1
         }
@@ -892,14 +824,14 @@ RewriteLegacyDecimalEscape(ast: mut Ast, units: []u16, pr: PendingBackref): OutO
     }
     off := ast.kids.Len()
     try ast.kids.Extend(parts.Items())
-    var cat := MakeNode(NodeKind.Cat)
+    var cat := MakeNode(.Cat)
     cat.a = off
     cat.b = parts.Len()
     ast.nodes[pr.node_idx] = cat
 }
 
 MakeLitCopy(cp: u32, cur_i: bool, unicode_mode: bool): AstNode {
-    var nd := MakeNode(NodeKind.Lit)
+    var nd := MakeNode(.Lit)
     nd.u = cp
     nd.flag = cur_i
     nd.flag2 = unicode_mode

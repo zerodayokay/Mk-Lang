@@ -13,19 +13,25 @@ export struct Part {
 }
 
 Header.Emit(&self, w: mut Writer): WriteError!void {
-    try w.Str("Content-Disposition: form-data; name=\"")
-    try w.Str(self.name)
-    try w.Str("\"")
+    try {
+        w.Str("Content-Disposition: form-data; name=\"")
+        w.Str(self.name)
+        w.Str("\"")
+    }
     if file := self.filename {
-        try w.Str("; filename=\"")
-        try w.Str(file)
-        try w.Str("\"")
+        try {
+            w.Str("; filename=\"")
+            w.Str(file)
+            w.Str("\"")
+        }
     }
     try w.Str("\r\n")
     if kind := self.content_type {
-        try w.Str("Content-Type: ")
-        try w.Str(kind)
-        try w.Str("\r\n")
+        try {
+            w.Str("Content-Type: ")
+            w.Str(kind)
+            w.Str("\r\n")
+        }
     }
     try w.Str("\r\n")
 }
@@ -52,7 +58,7 @@ CheckData(io: Io, data: []u8, boundary: str): Invalid|Canceled!void {
                 break
             }
         }
-        if same { fail Invalid(problem: Problem.Boundary) }
+        if same { fail Invalid(problem: .Boundary) }
     }
 }
 
@@ -61,24 +67,26 @@ CheckData(io: Io, data: []u8, boundary: str): Invalid|Canceled!void {
 /// O(input bytes) for a fixed boundary, constant space, no allocation or
 /// output. Check cancellation at each part and during large payload scans.
 export Size(io: Io, boundary: str, parts: []Part, limits: Limits): Canceled|Invalid!int {
-    try limits.Check()
-    try CheckBoundary(boundary)
-    try Checkpoint(io)
+    try {
+        limits.Check()
+        CheckBoundary(boundary)
+        Checkpoint(io)
+    }
     var size := boundary.Len() + 6
     var total := 0
-    if size > limits.wire || parts.Len() > limits.parts { fail Invalid(problem: Problem.Limit) }
+    if size > limits.wire || parts.Len() > limits.parts { fail Invalid(problem: .Limit) }
     for part in parts {
         try Checkpoint(io)
         try part.header.Check(limits.headers)
         n := part.header.Length()
         count := part.data.Len()
         if n > limits.headers || count > limits.part || count > limits.total - total {
-            fail Invalid(problem: Problem.Limit)
+            fail Invalid(problem: .Limit)
         }
         // Opening delimiter, metadata, trailing CRLF.
         overhead := boundary.Len() + 6 + n
         if overhead > limits.wire - size || count > limits.wire - size - overhead {
-            fail Invalid(problem: Problem.Limit)
+            fail Invalid(problem: .Limit)
         }
         try CheckData(io, part.data, boundary)
         size += overhead + count
@@ -96,11 +104,13 @@ export Write(
 ): Canceled|Invalid|WriteError!int {
     n := try Size(io, boundary, parts, limits)
     for part in parts {
-        try Checkpoint(io)
-        try w.Str("--")
-        try w.Str(boundary)
-        try w.Str("\r\n")
-        try part.header.Emit(w)
+        try {
+            Checkpoint(io)
+            w.Str("--")
+            w.Str(boundary)
+            w.Str("\r\n")
+            part.header.Emit(w)
+        }
         var offset := 0
         for offset < part.data.Len() {
             try Checkpoint(io)
@@ -111,9 +121,11 @@ export Write(
         }
         try w.Str("\r\n")
     }
-    try Checkpoint(io)
-    try w.Str("--")
-    try w.Str(boundary)
-    try w.Str("--\r\n")
+    try {
+        Checkpoint(io)
+        w.Str("--")
+        w.Str(boundary)
+        w.Str("--\r\n")
+    }
     return n
 }

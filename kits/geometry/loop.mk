@@ -17,9 +17,7 @@
 /// O(n), no allocation.
 export nosuspend noalloc AreaVector(points: []Vec3): Vec3 {
     var sum := Splat(0.0)
-    if points.Len() < 3 {
-        return sum
-    }
+    if points.Len() < 3 { return sum }
     first := points[0]
     var from := points[1].Sub(first)
     for p in points[2..] {

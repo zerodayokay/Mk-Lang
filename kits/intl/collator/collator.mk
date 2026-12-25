@@ -48,7 +48,7 @@ export plain view struct CollatorOptions {
 /// Returns default ECMA-402 `CollatorOptions` (`Sort`, `Variant`, `caseFirst: False`).
 export CollatorOptions.Default(): CollatorOptions {
     return CollatorOptions(
-        sensitivity: Sensitivity.Variant,
+        sensitivity: .Variant,
         collation: "",
         ..zero
     )
@@ -85,14 +85,10 @@ Collator.MayContract(&self, cp: u32): bool {
 
 // Searches UCA subtable 3 (tailorings) for `key`, returning (flags, rule_off, rule_cnt).
 FindTailoring(p: &blob.Provider, key: []u8): ?(flags: u8, rule_off: int, rule_cnt: int) {
-    if p.uca.Len() < 20 {
-        return none
-    }
+    if p.uca.Len() < 20 { return none }
     toff := blob.SubOff(p.uca, 3)
     cnt := blob.TableCount(p.uca, toff, 16)
-    if cnt == 0 {
-        return none
-    }
+    if cnt == 0 { return none }
     base := toff + 4
     var lo := 0
     var hi := cnt
@@ -130,21 +126,17 @@ export Collator.New(
     var opts := opts_in
     // Merge -u- extension defaults when not overridden.
     var co := opts.collation
-    if co.Len() == 0 {
-        if ext_co := res.requested.Collation() {
-            co = ext_co
-        }
+    if co.Len() == 0, ext_co := res.requested.Collation() {
+        co = ext_co
     }
     if !opts.numeric && res.requested.Numeric() {
         opts.numeric = true
     }
-    if opts.case_first == CaseFirst.False {
-        if kf := res.requested.CaseFirst() {
-            if kf == "upper" {
-                opts.case_first = CaseFirst.Upper
-            } else if kf == "lower" {
-                opts.case_first = CaseFirst.Lower
-            }
+    if opts.case_first == .False, kf := res.requested.CaseFirst() {
+        if kf == "upper" {
+            opts.case_first = .Upper
+        } else if kf == "lower" {
+            opts.case_first = .Lower
         }
     }
     // Lookup tailoring: try lang-co, lang-region, lang-script, lang.
@@ -154,9 +146,11 @@ export Collator.New(
     var found := false
     if co.Len() > 0 && co != "default" && co != "standard" && co != "search" {
         var k := Text.New(a)
-        try k.Push(res.requested.language)
-        try k.Push("-")
-        try k.Push(co)
+        try {
+            k.Push(res.requested.language)
+            k.Push("-")
+            k.Push(co)
+        }
         if tl := FindTailoring(p, k.Str().AsBytes()) {
             t_off = tl.rule_off
             t_cnt = tl.rule_cnt
@@ -166,9 +160,11 @@ export Collator.New(
     }
     if !found && res.requested.region.Len() > 0 {
         var k := Text.New(a)
-        try k.Push(res.requested.language)
-        try k.Push("-")
-        try k.Push(res.requested.region)
+        try {
+            k.Push(res.requested.language)
+            k.Push("-")
+            k.Push(res.requested.region)
+        }
         if tl := FindTailoring(p, k.Str().AsBytes()) {
             t_off = tl.rule_off
             t_cnt = tl.rule_cnt
@@ -178,9 +174,11 @@ export Collator.New(
     }
     if !found && res.requested.script.Len() > 0 {
         var k := Text.New(a)
-        try k.Push(res.requested.language)
-        try k.Push("-")
-        try k.Push(res.requested.script)
+        try {
+            k.Push(res.requested.language)
+            k.Push("-")
+            k.Push(res.requested.script)
+        }
         if tl := FindTailoring(p, k.Str().AsBytes()) {
             t_off = tl.rule_off
             t_cnt = tl.rule_cnt
@@ -188,12 +186,10 @@ export Collator.New(
             found = true
         }
     }
-    if !found {
-        if tl := FindTailoring(p, res.requested.language.AsBytes()) {
-            t_off = tl.rule_off
-            t_cnt = tl.rule_cnt
-            back_sec = (tl.flags & 1) != 0
-        }
+    if !found, tl := FindTailoring(p, res.requested.language.AsBytes()) {
+        t_off = tl.rule_off
+        t_cnt = tl.rule_cnt
+        back_sec = (tl.flags & 1) != 0
     }
     return Collator(
         prov: p,
@@ -253,17 +249,11 @@ DecodeCodePoints(a: &Arena, s: str): OutOfMemory![]u32 from a {
 
 // Binary-searches active tailoring rules for `(cp0, cp1)`.
 LookupTailorRule(p: &blob.Provider, rule_off: int, rule_cnt: int, cp0: u32, cp1: u32): ?ColElem {
-    if rule_off < 0 || rule_cnt <= 0 || p.uca.Len() < 20 {
-        return none
-    }
+    if rule_off < 0 || rule_cnt <= 0 || p.uca.Len() < 20 { return none }
     rules_sec := blob.SubOff(p.uca, 4)
-    if rules_sec < 0 || rules_sec > p.uca.Len() {
-        return none
-    }
+    if rules_sec < 0 || rules_sec > p.uca.Len() { return none }
     max_rules := (p.uca.Len() - rules_sec) / 16
-    if rule_off > max_rules || rule_cnt > max_rules - rule_off {
-        return none
-    }
+    if rule_off > max_rules || rule_cnt > max_rules - rule_off { return none }
     rbase := rules_sec + rule_off * 16
     var lo := 0
     var hi := rule_cnt
@@ -355,9 +345,7 @@ LookupSingle(p: &blob.Provider, cp: u32): ?Mapping {
     base := soff + 4
     if int(cp) < cnt {
         entry := base + int(cp) * 12
-        if blob.U32(p.uca, entry) == cp {
-            return some(Mapping.At(p.uca, entry + 4, 1))
-        }
+        if blob.U32(p.uca, entry) == cp { return some(Mapping.At(p.uca, entry + 4, 1)) }
     }
     var lo := 0
     var hi := cnt
@@ -387,7 +375,7 @@ PushImplicitCEs(out: mut List[ColElem], cp: u32): OutOfMemory!void {
 }
 
 Collator.BuildCEs(&self, a: &Arena, s: str): OutOfMemory![]ColElem from a {
-    norm := try text.Normalize(a, s, text.Form.Nfd)
+    norm := try text.Normalize(a, s, .Nfd)
     cps := try DecodeCodePoints(a, norm)
     n := cps.Len()
     var out := List[ColElem].New(a)
@@ -498,18 +486,14 @@ AdjustTertiary(ce: ColElem, cf: CaseFirst, case_only: bool): u16 {
         return 0
     }
     t := ce.t
-    if t == 0 {
-        return 0
-    }
+    if t == 0 { return 0 }
     // In DUCET, lowercase is 0x0002..0x0007 and uppercase/titlecase is 0x0008..0x001D.
     is_upper := t >= 0x0008 && t <= 0x001D
     if case_only {
-        if cf == CaseFirst.Upper {
-            return if is_upper { 1 } else { 2 }
-        }
+        if cf == .Upper { return if is_upper { 1 } else { 2 } }
         return if is_upper { 2 } else { 1 }
     }
-    if cf == CaseFirst.Upper {
+    if cf == .Upper {
         if is_upper {
             return t - 0x0007 // maps 0x0008..0x001D -> 0x0001..0x0016
         }
@@ -521,9 +505,7 @@ AdjustTertiary(ce: ColElem, cf: CaseFirst, case_only: bool): u16 {
 /// Compares `x` and `y` under the resolved UCA 16 + CLDR collation settings,
 /// returning `-1` (`x < y`), `0` (`x == y`), or `1` (`x > y`).
 export Collator.Compare(&self, a: &Arena, x: str, y: str): OutOfMemory!int {
-    if x == y {
-        return 0
-    }
+    if x == y { return 0 }
     cx := try self.BuildCEs(a, x)
     cy := try self.BuildCEs(a, y)
 
@@ -538,19 +520,15 @@ export Collator.Compare(&self, a: &Arena, x: str, y: str): OutOfMemory!int {
             if iy < cy.Len() { return -1 }
             break
         }
-        if cx[ix].p != cy[iy].p {
-            return if cx[ix].p < cy[iy].p { -1 } else { 1 }
-        }
+        if cx[ix].p != cy[iy].p { return if cx[ix].p < cy[iy].p { -1 } else { 1 } }
         ix += 1
         iy += 1
     }
 
-    if self.settings.sensitivity == Sensitivity.Base {
-        return 0
-    }
+    if self.settings.sensitivity == .Base { return 0 }
 
     // Level 2: Secondary weights (accents) for Accent and Variant sensitivity.
-    if self.settings.sensitivity == Sensitivity.Accent || self.settings.sensitivity == Sensitivity.Variant {
+    if self.settings.sensitivity == .Accent || self.settings.sensitivity == .Variant {
         if self.settings.backwards_secondary {
             // French (fr-CA) backwards secondary ordering: scan non-zero secondary weights from end to start.
             var bx := cx.Len() - 1
@@ -563,9 +541,7 @@ export Collator.Compare(&self, a: &Arena, x: str, y: str): OutOfMemory!int {
                     if by >= 0 { return -1 }
                     break
                 }
-                if cx[bx].s != cy[by].s {
-                    return if cx[bx].s < cy[by].s { -1 } else { 1 }
-                }
+                if cx[bx].s != cy[by].s { return if cx[bx].s < cy[by].s { -1 } else { 1 } }
                 bx -= 1
                 by -= 1
             }
@@ -580,21 +556,17 @@ export Collator.Compare(&self, a: &Arena, x: str, y: str): OutOfMemory!int {
                     if iy < cy.Len() { return -1 }
                     break
                 }
-                if cx[ix].s != cy[iy].s {
-                    return if cx[ix].s < cy[iy].s { -1 } else { 1 }
-                }
+                if cx[ix].s != cy[iy].s { return if cx[ix].s < cy[iy].s { -1 } else { 1 } }
                 ix += 1
                 iy += 1
             }
         }
     }
 
-    if self.settings.sensitivity == Sensitivity.Accent {
-        return 0
-    }
+    if self.settings.sensitivity == .Accent { return 0 }
 
     // Level 3: Tertiary weights (case & compatibility variants) for Case and Variant sensitivity.
-    case_only := self.settings.sensitivity == Sensitivity.Case
+    case_only := self.settings.sensitivity == .Case
     ix = 0
     iy = 0
     for {
@@ -610,12 +582,8 @@ export Collator.Compare(&self, a: &Arena, x: str, y: str): OutOfMemory!int {
             iy += 1
             if ty != 0 { break }
         }
-        if tx == 0 && ty == 0 {
-            break
-        }
-        if tx != ty {
-            return if tx < ty { -1 } else { 1 }
-        }
+        if tx == 0 && ty == 0 { break }
+        if tx != ty { return if tx < ty { -1 } else { 1 } }
     }
     return 0
 }

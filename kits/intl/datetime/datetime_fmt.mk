@@ -25,9 +25,7 @@ FormatOffsetName(
     off_sec: i32,
     long_fmt: bool,
 ): OutOfMemory!str from a {
-    if off_sec == 0 && !long_fmt {
-        return "GMT"
-    }
+    if off_sec == 0 && !long_fmt { return "GMT" }
     var t := Text.New(a)
     try t.Push("GMT")
     abs_s := if off_sec < 0 { -i64(off_sec) } else { i64(off_sec) }
@@ -37,9 +35,11 @@ FormatOffsetName(
     if long_fmt {
         h_raw := try number.DecVal.FromI64(hh).RawDecimalStr(a, 2)
         m_raw := try number.DecVal.FromI64(mm).RawDecimalStr(a, 2)
-        try t.Push(try number.TransliterateDigits(a, p, ns, h_raw))
-        try t.Push(":")
-        try t.Push(try number.TransliterateDigits(a, p, ns, m_raw))
+        try {
+            t.Push(try number.TransliterateDigits(a, p, ns, h_raw))
+            t.Push(":")
+            t.Push(try number.TransliterateDigits(a, p, ns, m_raw))
+        }
     } else {
         h_raw := try number.DecVal.FromI64(hh).RawDecimalStr(a, 1)
         try t.Push(try number.TransliterateDigits(a, p, ns, h_raw))
@@ -55,9 +55,7 @@ FormatOffsetName(
 // Looks up localized metazone name from Provider.tzn:
 // field_idx: 1=longStd, 2=longDst, 3=longGen, 4=shortStd, 5=shortDst, 6=shortGen.
 LookupMetaZoneName(p: &blob.Provider, start_idx: int, tz_iana: str, field_idx: int): str from p {
-    if p.tzn.Len() < 8 {
-        return ""
-    }
+    if p.tzn.Len() < 8 { return "" }
     z2m_off := blob.SubOff(p.tzn, 0)
     mz_sid := p.KvLookup(p.tzn, z2m_off, tz_iana.AsBytes()) else {
         // CLDR 47 indexes the metazone by the former spelling.
@@ -86,9 +84,7 @@ LookupMetaZoneName(p: &blob.Provider, start_idx: int, tz_iana: str, field_idx: i
                 c := blob.CompareBytes(p.StrBytes(ksid), mz_bytes)
                 if c == 0 {
                     s := p.Str(blob.U32(p.tzn, eoff + field_idx * 4))
-                    if s.Len() > 0 {
-                        return s
-                    }
+                    if s.Len() > 0 { return s }
                     break
                 }
                 if c < 0 {
@@ -110,12 +106,8 @@ DateTimeFormat.FormatTimeZoneName(
     off_sec: i32,
     is_dst: bool,
 ): OutOfMemory!str from a {
-    if style == TimeZoneNameStyle.ShortOffset {
-        return try FormatOffsetName(a, self.prov, self.ns, off_sec, false)
-    }
-    if style == TimeZoneNameStyle.LongOffset {
-        return try FormatOffsetName(a, self.prov, self.ns, off_sec, true)
-    }
+    if style == .ShortOffset { return try FormatOffsetName(a, self.prov, self.ns, off_sec, false) }
+    if style == .LongOffset { return try FormatOffsetName(a, self.prov, self.ns, off_sec, true) }
     if self.tz_canonical == "UTC" || self.tz_canonical == "Etc/UTC" {
         return match style {
             .Long { "Coordinated Universal Time" }
@@ -131,14 +123,12 @@ DateTimeFormat.FormatTimeZoneName(
         _ { 4 }
     }
     name := LookupMetaZoneName(self.prov, self.locale_idx, self.tz_canonical, fidx)
-    if name.Len() > 0 {
-        return try a.Dup(name)
-    }
+    if name.Len() > 0 { return try a.Dup(name) }
     // Fallback for generic: try standard name.
-    if style == TimeZoneNameStyle.LongGeneric {
+    if style == .LongGeneric {
         s := LookupMetaZoneName(self.prov, self.locale_idx, self.tz_canonical, 1)
         if s.Len() > 0 { return try a.Dup(s) }
-    } else if style == TimeZoneNameStyle.ShortGeneric {
+    } else if style == .ShortGeneric {
         s := LookupMetaZoneName(self.prov, self.locale_idx, self.tz_canonical, 4)
         if s.Len() > 0 { return try a.Dup(s) }
     }
@@ -147,7 +137,7 @@ DateTimeFormat.FormatTimeZoneName(
         self.prov,
         self.ns,
         off_sec,
-        style == TimeZoneNameStyle.Long || style == TimeZoneNameStyle.LongGeneric,
+        style == .Long || style == .LongGeneric,
     )
 }
 
@@ -224,7 +214,7 @@ DateTimeFormat.MonthPart(
     cd: &calendar.CalendarDate,
     count: int,
 ): OutOfMemory!str from a {
-    lunar := self.cal == calendar.CalendarId.Chinese || self.cal == calendar.CalendarId.Dangi
+    lunar := self.cal == .Chinese || self.cal == .Dangi
     num := if lunar { i64(cd.cldr_month_idx) + 1 } else { i64(cd.month) }
     var value := ""
     if count <= 2 {
@@ -251,9 +241,11 @@ DateTimeFormat.MonthPart(
         }
         if sides := pat.SplitOnce("{0}") {
             var t := Text.New(a)
-            try t.Push(sides.before)
-            try t.Push(value)
-            try t.Push(sides.after)
+            try {
+                t.Push(sides.before)
+                t.Push(value)
+                t.Push(sides.after)
+            }
             return t.Done()
         }
     }
@@ -299,7 +291,7 @@ DateTimeFormat.FormatPatternTokens(
             }
             if lit.Len() > 0 {
                 try out.Push(DateTimePart(
-                    kind: DateTimePartKind.Literal,
+                    kind: .Literal,
                     value: lit.Done(),
                     source: src,
                 ))
@@ -313,13 +305,11 @@ DateTimeFormat.FormatPatternTokens(
             i += 1
             for i < n {
                 ch := pb[i]
-                if ch == b'\'' || (ch >= b'A' && ch <= b'Z') || (ch >= b'a' && ch <= b'z') {
-                    break
-                }
+                if ch == b'\'' || (ch >= b'A' && ch <= b'Z') || (ch >= b'a' && ch <= b'z') { break }
                 i += 1
             }
             try out.Push(DateTimePart(
-                kind: DateTimePartKind.Literal,
+                kind: .Literal,
                 value: try a.Dup(pat[start..i]),
                 source: src,
             ))
@@ -334,13 +324,13 @@ DateTimeFormat.FormatPatternTokens(
         if c == b'G' {
             w := if cnt >= 5 { 2 } else if cnt == 4 { 0 } else { 1 }
             var en := CalEraName(self.prov, rec, inst.cd.era_idx, w)
-            if en.Len() == 0 && self.cal == calendar.CalendarId.Japanese && inst.cd.era_idx >= 5 {
+            if en.Len() == 0 && self.cal == .Japanese && inst.cd.era_idx >= 5 {
                 // A minimal or older table has only the Gregorian names.
                 greg := FindCalRecord(self.prov, self.locale_idx, "gregory")
                 en = CalEraName(self.prov, greg, inst.cd.era_idx - 5, w)
             }
             val := if en.Len() > 0 { try a.Dup(en) } else { try a.Dup(inst.cd.era) }
-            try out.Push(DateTimePart(kind: DateTimePartKind.Era, value: val, source: src))
+            try out.Push(DateTimePart(kind: .Era, value: val, source: src))
         } else if c == b'y' || c == b'Y' || c == b'u' || c == b'r' || c == b'U' {
             // Era years are positive. ISO years and explicit extended
             // years keep their arithmetic sign, including in a range.
@@ -354,11 +344,11 @@ DateTimeFormat.FormatPatternTokens(
                 try signed.Push(s)
                 s = signed.Done()
             }
-            pk := if c == b'r' { DateTimePartKind.RelatedYear } else { DateTimePartKind.Year }
+            pk := if c == b'r' { DateTimePartKind.RelatedYear } else { .Year }
             try out.Push(DateTimePart(kind: pk, value: s, source: src))
         } else if c == b'M' || c == b'L' {
             value := try self.MonthPart(a, rec, &inst.cd, cnt)
-            try out.Push(DateTimePart(kind: DateTimePartKind.Month, value, source: src))
+            try out.Push(DateTimePart(kind: .Month, value, source: src))
         } else if c == b'd' {
             s := try FormatDigitsPadded(
                 a,
@@ -367,12 +357,12 @@ DateTimeFormat.FormatPatternTokens(
                 i64(inst.cd.day),
                 if cnt >= 2 { 2 } else { 1 },
             )
-            try out.Push(DateTimePart(kind: DateTimePartKind.Day, value: s, source: src))
+            try out.Push(DateTimePart(kind: .Day, value: s, source: src))
         } else if c == b'E' || c == b'c' || c == b'e' {
             w := if cnt >= 5 { 2 } else if cnt == 4 { 0 } else { 1 }
             wn := CalWeekday(self.prov, rec, inst.cd.day_of_week, w)
             try out.Push(DateTimePart(
-                kind: DateTimePartKind.Weekday,
+                kind: .Weekday,
                 value: try a.Dup(wn),
                 source: src,
             ))
@@ -380,7 +370,7 @@ DateTimeFormat.FormatPatternTokens(
             w := if cnt >= 5 { 2 } else if cnt == 4 { 0 } else { 1 }
             dp := CalAmPm(self.prov, rec, inst.hour >= 12, w)
             try out.Push(DateTimePart(
-                kind: DateTimePartKind.DayPeriod,
+                kind: .DayPeriod,
                 value: try a.Dup(dp),
                 source: src,
             ))
@@ -394,7 +384,7 @@ DateTimeFormat.FormatPatternTokens(
                 i64(h12),
                 if cnt >= 2 { 2 } else { 1 },
             )
-            try out.Push(DateTimePart(kind: DateTimePartKind.Hour, value: s, source: src))
+            try out.Push(DateTimePart(kind: .Hour, value: s, source: src))
         } else if c == b'K' {
             h11 := int(inst.hour) % 12
             s := try FormatDigitsPadded(
@@ -404,7 +394,7 @@ DateTimeFormat.FormatPatternTokens(
                 i64(h11),
                 if cnt >= 2 { 2 } else { 1 },
             )
-            try out.Push(DateTimePart(kind: DateTimePartKind.Hour, value: s, source: src))
+            try out.Push(DateTimePart(kind: .Hour, value: s, source: src))
         } else if c == b'H' {
             s := try FormatDigitsPadded(
                 a,
@@ -413,7 +403,7 @@ DateTimeFormat.FormatPatternTokens(
                 i64(inst.hour),
                 if cnt >= 2 { 2 } else { 1 },
             )
-            try out.Push(DateTimePart(kind: DateTimePartKind.Hour, value: s, source: src))
+            try out.Push(DateTimePart(kind: .Hour, value: s, source: src))
         } else if c == b'k' {
             h24 := if inst.hour == 0 { 24 } else { int(inst.hour) }
             s := try FormatDigitsPadded(
@@ -423,7 +413,7 @@ DateTimeFormat.FormatPatternTokens(
                 i64(h24),
                 if cnt >= 2 { 2 } else { 1 },
             )
-            try out.Push(DateTimePart(kind: DateTimePartKind.Hour, value: s, source: src))
+            try out.Push(DateTimePart(kind: .Hour, value: s, source: src))
         } else if c == b'm' {
             s := try FormatDigitsPadded(
                 a,
@@ -432,7 +422,7 @@ DateTimeFormat.FormatPatternTokens(
                 i64(inst.minute),
                 if cnt >= 2 { 2 } else { 1 },
             )
-            try out.Push(DateTimePart(kind: DateTimePartKind.Minute, value: s, source: src))
+            try out.Push(DateTimePart(kind: .Minute, value: s, source: src))
         } else if c == b's' {
             s := try FormatDigitsPadded(
                 a,
@@ -441,28 +431,28 @@ DateTimeFormat.FormatPatternTokens(
                 i64(inst.second),
                 if cnt >= 2 { 2 } else { 1 },
             )
-            try out.Push(DateTimePart(kind: DateTimePartKind.Second, value: s, source: src))
+            try out.Push(DateTimePart(kind: .Second, value: s, source: src))
         } else if c == b'S' {
             fc := if cnt > 3 { 3 } else { cnt }
             scaled := if fc == 1 { int(inst.ms) / 100 } else if fc == 2 { int(inst.ms) / 10 } else { int(inst.ms) }
             s := try FormatDigitsPadded(a, self.prov, self.ns, i64(scaled), fc)
             try out.Push(DateTimePart(
-                kind: DateTimePartKind.FractionalSecond,
+                kind: .FractionalSecond,
                 value: s,
                 source: src,
             ))
         } else if c == b'z' || c == b'Z' || c == b'O' || c == b'v' || c == b'V' {
             tstyle := if c == b'O' {
-                if cnt >= 4 { TimeZoneNameStyle.LongOffset } else { TimeZoneNameStyle.ShortOffset }
+                if cnt >= 4 { TimeZoneNameStyle.LongOffset } else { .ShortOffset }
             } else if c == b'v' || c == b'V' {
-                if cnt >= 4 { TimeZoneNameStyle.LongGeneric } else { TimeZoneNameStyle.ShortGeneric }
+                if cnt >= 4 { .LongGeneric } else { .ShortGeneric }
             } else if c == b'Z' {
                 TimeZoneNameStyle.LongOffset
             } else {
-                if cnt >= 4 { TimeZoneNameStyle.Long } else { TimeZoneNameStyle.Short }
+                if cnt >= 4 { .Long } else { .Short }
             }
             tzs := try self.FormatTimeZoneName(a, tstyle, inst.off_sec, inst.is_dst)
-            try out.Push(DateTimePart(kind: DateTimePartKind.TimeZoneName, value: tzs, source: src))
+            try out.Push(DateTimePart(kind: .TimeZoneName, value: tzs, source: src))
         }
     }
     return out.Done()[..]
@@ -483,7 +473,7 @@ export DateTimeFormat.FormatEpochMsToParts(
     epoch_ms: i64,
 ): OutOfMemory![]DateTimePart from a {
     inst := self.DecomposeEpochMs(epoch_ms)
-    return try self.FormatPatternTokens(a, self.pattern, inst, number.PartSource.Shared)
+    return try self.FormatPatternTokens(a, self.pattern, inst, .Shared)
 }
 
 /// Formats UTC milliseconds since Unix epoch into a localized date/time string.
@@ -505,8 +495,8 @@ export DateTimeFormat.FormatRangeToParts(
 ): OutOfMemory![]DateTimePart from a {
     i1 := self.DecomposeEpochMs(start_ms)
     i2 := self.DecomposeEpochMs(end_ms)
-    p1 := try self.FormatPatternTokens(a, self.pattern, i1, number.PartSource.StartRange)
-    p2 := try self.FormatPatternTokens(a, self.pattern, i2, number.PartSource.EndRange)
+    p1 := try self.FormatPatternTokens(a, self.pattern, i1, .StartRange)
+    p2 := try self.FormatPatternTokens(a, self.pattern, i2, .EndRange)
     s1 := try JoinDtParts(a, p1)
     s2 := try JoinDtParts(a, p2)
     if s1 == s2 {
@@ -515,7 +505,7 @@ export DateTimeFormat.FormatRangeToParts(
             try out.Push(DateTimePart(
                 kind: p.kind,
                 value: p.value,
-                source: number.PartSource.Shared,
+                source: .Shared,
             ))
         }
         return out.Done()[..]
@@ -537,9 +527,11 @@ export DateTimeFormat.FormatRangeToParts(
             "m"
         }
         var ik := Text.New(a)
-        try ik.Push(self.skeleton)
-        try ik.Push("|")
-        try ik.Push(diff)
+        try {
+            ik.Push(self.skeleton)
+            ik.Push("|")
+            ik.Push(diff)
+        }
         var ipat_opt := CalLookupInterval(self.prov, rec, ik.Str().AsBytes())
         var expand_mmm := false
         if ipat_opt.IsNone() && self.skeleton == "yMMMMd" {
@@ -581,11 +573,11 @@ export DateTimeFormat.FormatRangeToParts(
                     continue
                 }
                 if !in_q && ((ch >= b'A' && ch <= b'Z') || (ch >= b'a' && ch <= b'z')) {
-                    if seen[int(ch)] {
+                    if seen[ch] {
                         split_at = k
                         break
                     }
-                    seen[int(ch)] = true
+                    seen[ch] = true
                     for k < ib.Len() && ib[k] == ch {
                         k += 1
                     }
@@ -598,30 +590,28 @@ export DateTimeFormat.FormatRangeToParts(
                 var sep_start := split_at
                 for sep_start > 0 {
                     ch := ib[sep_start - 1]
-                    if (ch >= b'A' && ch <= b'Z') || (ch >= b'a' && ch <= b'z') {
-                        break
-                    }
+                    if (ch >= b'A' && ch <= b'Z') || (ch >= b'a' && ch <= b'z') { break }
                     sep_start -= 1
                 }
                 fp1 := try self.FormatPatternTokens(
                     a,
                     ipat[0..sep_start],
                     i1,
-                    number.PartSource.StartRange,
+                    .StartRange,
                 )
                 fp2 := try self.FormatPatternTokens(
                     a,
                     ipat[split_at..ib.Len()],
                     i2,
-                    number.PartSource.EndRange,
+                    .EndRange,
                 )
                 var out := List[DateTimePart].New(a)
                 for p in fp1 { try out.Push(p) }
                 if sep_start < split_at {
                     try out.Push(DateTimePart(
-                        kind: DateTimePartKind.Literal,
+                        kind: .Literal,
                         value: try a.Dup(ipat[sep_start..split_at]),
-                        source: number.PartSource.Shared,
+                        source: .Shared,
                     ))
                 }
                 for p in fp2 { try out.Push(p) }
@@ -660,9 +650,9 @@ export DateTimeFormat.FormatRangeToParts(
             i += 1
         }
         try out.Push(DateTimePart(
-            kind: DateTimePartKind.Literal,
+            kind: .Literal,
             value: try a.Dup(fb[ls..i]),
-            source: number.PartSource.Shared,
+            source: .Shared,
         ))
     }
     return out.Done()[..]

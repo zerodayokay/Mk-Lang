@@ -45,9 +45,7 @@ export Pipeline.PushQuery(mut self, a: &Arena, sql: str, params: []Param): Error
 }
 
 Conn.PushPipeOp(mut self, a: &Arena, sql: str, params: []Param, want_rows: bool): Error!void {
-    if self.tainted {
-        fail Closed
-    }
+    if self.tainted { fail Closed }
     alloc := self.heap.Alloc()
     var scratch := try a.Sub()
     defer scratch.Free()
@@ -204,9 +202,7 @@ ResolvePipeCols(
     if name.Len() > 0 {
         if idx := stmt_cache.FindByName(name) {
             entry := &stmt_cache.entries.Items()[idx]
-            if entry.described {
-                return try CopyCachedCols(a, entry, use_cached_formats)
-            }
+            if entry.described { return try CopyCachedCols(a, entry, use_cached_formats) }
         }
         ev_items := pipe_evicted.Items()
         for i in 0..ev_items.Len() {
@@ -279,9 +275,7 @@ Conn.FinishPipeline(mut self, a: &Arena, io: Io): Error![]PipelineResult from a 
 
         for !op_done {
             (tag: mtag, body) := try self.NextMsg(io)
-            if mtag == b'1' || mtag == b'2' || mtag == b'3' || mtag == b't' {
-                continue
-            }
+            if mtag == b'1' || mtag == b'2' || mtag == b'3' || mtag == b't' { continue }
             if mtag == b'n' {
                 if op.did_describe && op.stmt_name.len > 0 {
                     var empty_cols: [0]ColDesc = []
@@ -338,14 +332,14 @@ Conn.FinishPipeline(mut self, a: &Arena, io: Io): Error![]PipelineResult from a 
             }
         }
         if op.want_rows {
-            try results.Push(PipelineResult.Query(rows: Rows(
+            try results.Push(.Query(rows: Rows(
                 cols,
                 cells: cells.Done()[..],
                 num_rows,
                 tag,
             )))
         } else {
-            try results.Push(PipelineResult.Exec(tag))
+            try results.Push(.Exec(tag))
         }
     }
 

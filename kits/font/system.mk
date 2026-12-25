@@ -64,10 +64,8 @@ export SystemFont(
     a: &Arena,
     io: Io,
 ): NoSystemFont|Canceled|OutOfMemory!FontFile from a {
-    if f := try chosen.Chosen(a) {
-        if try Usable(a, f.data, f.index) {
-            return FontFile(data: f.data, index: f.index)
-        }
+    if f := try chosen.Chosen(a), try Usable(a, f.data, f.index) {
+        return FontFile(data: f.data, index: f.index)
     }
     match Target.os {
         .Linux { return try Search(h, a, io, LinuxRoots, LinuxNames) }
@@ -112,9 +110,7 @@ Search(
                 }
             }
             entry := next else break
-            if entry.kind == fs.Kind.Dir {
-                continue
-            }
+            if entry.kind == .Dir { continue }
             path := entry.path.Str() else continue
             name := entry.path.Base().Str() else continue
             for i in 0..names.Len() {
@@ -131,9 +127,7 @@ Search(
                 path = hit.path
             }
         }
-        if path == "" {
-            continue
-        }
+        if path == "" { continue }
         data := fs.ReadBytes(a, io, path) else e {
             match e {
                 OutOfMemory { fail OutOfMemory }
@@ -141,9 +135,7 @@ Search(
                 _ { continue }
             }
         }
-        if try Usable(a, data, 0) {
-            return FontFile(data, index: 0)
-        }
+        if try Usable(a, data, 0) { return FontFile(data, index: 0) }
     }
     fail NoSystemFont
 }

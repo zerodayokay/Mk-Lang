@@ -83,24 +83,24 @@ export CalendarId.CldrKey(self): str {
 
 /// Parses any canonical or legacy-alias BCP-47 calendar identifier.
 export ParseCalendarId(s: str): ?CalendarId {
-    if s == "iso8601" { return some(CalendarId.Iso8601) }
-    if s == "gregory" || s == "gregorian" { return some(CalendarId.Gregory) }
-    if s == "buddhist" { return some(CalendarId.Buddhist) }
-    if s == "chinese" { return some(CalendarId.Chinese) }
-    if s == "coptic" { return some(CalendarId.Coptic) }
-    if s == "dangi" { return some(CalendarId.Dangi) }
-    if s == "ethioaa" || s == "ethiopic-amete-alem" { return some(CalendarId.Ethioaa) }
-    if s == "ethiopic" { return some(CalendarId.Ethiopic) }
-    if s == "hebrew" { return some(CalendarId.Hebrew) }
-    if s == "indian" { return some(CalendarId.Indian) }
-    if s == "islamic-civil" || s == "islamicc" { return some(CalendarId.IslamicCivil) }
-    if s == "islamic-tbla" { return some(CalendarId.IslamicTbla) }
-    if s == "islamic-umalqura" { return some(CalendarId.IslamicUmalqura) }
-    if s == "japanese" { return some(CalendarId.Japanese) }
-    if s == "persian" { return some(CalendarId.Persian) }
-    if s == "roc" { return some(CalendarId.Roc) }
-    if s == "islamic" { return some(CalendarId.Islamic) }
-    if s == "islamic-rgsa" { return some(CalendarId.IslamicRgsa) }
+    if s == "iso8601" { return some(.Iso8601) }
+    if s == "gregory" || s == "gregorian" { return some(.Gregory) }
+    if s == "buddhist" { return some(.Buddhist) }
+    if s == "chinese" { return some(.Chinese) }
+    if s == "coptic" { return some(.Coptic) }
+    if s == "dangi" { return some(.Dangi) }
+    if s == "ethioaa" || s == "ethiopic-amete-alem" { return some(.Ethioaa) }
+    if s == "ethiopic" { return some(.Ethiopic) }
+    if s == "hebrew" { return some(.Hebrew) }
+    if s == "indian" { return some(.Indian) }
+    if s == "islamic-civil" || s == "islamicc" { return some(.IslamicCivil) }
+    if s == "islamic-tbla" { return some(.IslamicTbla) }
+    if s == "islamic-umalqura" { return some(.IslamicUmalqura) }
+    if s == "japanese" { return some(.Japanese) }
+    if s == "persian" { return some(.Persian) }
+    if s == "roc" { return some(.Roc) }
+    if s == "islamic" { return some(.Islamic) }
+    if s == "islamic-rgsa" { return some(.IslamicRgsa) }
     return none
 }
 
@@ -161,12 +161,8 @@ export IsIsoLeapYear(year: i32): bool {
 
 /// Returns the number of days in proleptic Gregorian `(year, month)`.
 export IsoDaysInMonth(year: i32, month: u8): u8 {
-    if month == 2 {
-        return if IsIsoLeapYear(year) { 29 } else { 28 }
-    }
-    if month == 4 || month == 6 || month == 9 || month == 11 {
-        return 30
-    }
+    if month == 2 { return if IsIsoLeapYear(year) { 29 } else { 28 } }
+    if month == 4 || month == 6 || month == 9 || month == 11 { return 30 }
     return 31
 }
 
@@ -220,9 +216,7 @@ export WeekdayFromEpochDays(epoch_days: i64): u8 {
 FloorDiv(a: i64, b: i64): i64 {
     q := a / b
     r := a % b
-    if r < 0 {
-        return q - 1
-    }
+    if r < 0 { return q - 1 }
     return q
 }
 
@@ -267,20 +261,12 @@ export MonthCodeStr(num: u8, leap: bool): str {
 /// Parses a Temporal `monthCode` (`"M01"`..`"M13"`, `"M01L"`..`"M12L"`) into `(num, is_leap)`.
 export ParseMonthCode(mc: str): ?(num: u8, leap: bool) {
     b := mc.AsBytes()
-    if (b.Len() != 3 && b.Len() != 4) || b[0] != b'M' {
-        return none
-    }
-    if b[1] < b'0' || b[1] > b'9' || b[2] < b'0' || b[2] > b'9' {
-        return none
-    }
+    if (b.Len() != 3 && b.Len() != 4) || b[0] != b'M' { return none }
+    if b[1] < b'0' || b[1] > b'9' || b[2] < b'0' || b[2] > b'9' { return none }
     num := (b[1] - b'0') * 10 + (b[2] - b'0')
-    if num < 1 || num > 13 {
-        return none
-    }
+    if num < 1 || num > 13 { return none }
     if b.Len() == 4 {
-        if b[3] != b'L' {
-            return none
-        }
+        if b[3] != b'L' { return none }
         return some((num, leap: true))
     }
     return some((num, leap: false))
@@ -353,17 +339,13 @@ export ToIso(cal: CalendarId, year: i32, month: u8, day: u8): IsoDate {
 /// Converts `(year, month_code, day)` in `cal` to an `IsoDate`, resolving leap
 /// month codes (`"M05L"` in Hebrew, `"M01L"`..`"M12L"` in Chinese/Dangi).
 export ToIsoFromMonthCode(cal: CalendarId, year: i32, month_code: str, day: u8): ?IsoDate {
-    if cal == CalendarId.Persian && year == 0 {
-        return none
-    }
+    if cal == .Persian && year == 0 { return none }
     mc := ParseMonthCode(month_code) else return none
     return match cal {
         .Hebrew {
             leap := IsHebrewLeapYear(year)
             if mc.leap {
-                if !leap || mc.num != 5 {
-                    return none
-                }
+                if !leap || mc.num != 5 { return none }
                 return some(IsoFromEpochDays(ToEpochHebrew(year, 6, day)))
             }
             ord := if leap && mc.num >= 6 { mc.num + 1 } else { mc.num }
@@ -378,9 +360,7 @@ export ToIsoFromMonthCode(cal: CalendarId, year: i32, month_code: str, day: u8):
             return some(IsoFromEpochDays(ToEpochEastAsian(year, ord, day, true)))
         }
         _ {
-            if mc.leap {
-                return none
-            }
+            if mc.leap { return none }
             return some(ToIso(cal, year, mc.num, day))
         }
     }

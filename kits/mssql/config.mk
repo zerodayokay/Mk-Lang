@@ -127,14 +127,14 @@ export DefaultConfig(): Config {
         port: 1433,
         instance: "",
         pipe_name: "",
-        transport: TransportKind.Tcp,
-        auth: AuthMode.Sql,
+        transport: .Tcp,
+        auth: .Sql,
         domain: "",
         user: "",
         password: "",
         database: "",
         app_name: "mk-mssql",
-        encrypt: EncryptMode.Optional,
+        encrypt: .Optional,
         trust_server_certificate: false,
         ca_pem: "",
         packet_size: 4096,
@@ -152,10 +152,10 @@ export LocalExpressConfig(database: str): Config {
     cfg.host = "."
     cfg.instance = "SQLEXPRESS"
     cfg.pipe_name = "\\\\.\\pipe\\MSSQL$SQLEXPRESS\\sql\\query"
-    cfg.transport = TransportKind.WinPipe
-    cfg.auth = AuthMode.WindowsCurrent
+    cfg.transport = .WinPipe
+    cfg.auth = .WindowsCurrent
     cfg.database = database
-    cfg.encrypt = EncryptMode.Disable
+    cfg.encrypt = .Disable
     cfg.encrypt_explicit = true
     return cfg
 }
@@ -190,16 +190,14 @@ export DefaultPoolConfig(conn: Config): PoolConfig {
 
 // EffectiveTransport resolves auto-WinPipe when pipe_name is non-empty.
 EffectiveTransport(cfg: &Config): TransportKind {
-    if cfg.pipe_name.Len() > 0 {
-        return TransportKind.WinPipe
-    }
+    if cfg.pipe_name.Len() > 0 { return .WinPipe }
     return cfg.transport
 }
 
 // EffectiveEncrypt resolves auto-Disable on WinPipe unless explicitly configured.
 EffectiveEncrypt(cfg: &Config): EncryptMode {
-    if EffectiveTransport(cfg) == TransportKind.WinPipe && !cfg.encrypt_explicit && cfg.encrypt == EncryptMode.Optional {
-        return EncryptMode.Disable
+    if EffectiveTransport(cfg) == .WinPipe && !cfg.encrypt_explicit && cfg.encrypt == .Optional {
+        return .Disable
     }
     return cfg.encrypt
 }
@@ -309,9 +307,7 @@ export ParseUrl(a: &Arena, url_str: str): Error!Config from a {
             seg = q
             q = ""
         }
-        if seg.Len() == 0 {
-            continue
-        }
+        if seg.Len() == 0 { continue }
         var raw_k := seg
         var raw_v := ""
         if kv := seg.SplitOnce("=") {
@@ -328,13 +324,13 @@ export ParseUrl(a: &Arena, url_str: str): Error!Config from a {
             lv := try AsciiLower(&scratch, val)
             cfg.encrypt_explicit = true
             if lv == "true" || lv == "1" || lv == "yes" || lv == "require" || lv == "mandatory" {
-                cfg.encrypt = EncryptMode.Require
+                cfg.encrypt = .Require
             } else if lv == "false" || lv == "0" || lv == "no" || lv == "optional" {
-                cfg.encrypt = EncryptMode.Optional
+                cfg.encrypt = .Optional
             } else if lv == "disable" {
-                cfg.encrypt = EncryptMode.Disable
+                cfg.encrypt = .Disable
             } else if lv == "strict" {
-                cfg.encrypt = EncryptMode.Strict
+                cfg.encrypt = .Strict
             } else {
                 fail InvalidUrl(detail: "invalid encrypt value")
             }
@@ -349,7 +345,7 @@ export ParseUrl(a: &Arena, url_str: str): Error!Config from a {
             }
         } else if key == "pipe" || key == "pipename" {
             cfg.pipe_name = val
-            cfg.transport = TransportKind.WinPipe
+            cfg.transport = .WinPipe
         } else if key == "appname" || key == "application name" {
             cfg.app_name = val
         } else if key == "domain" {
@@ -380,20 +376,20 @@ export ParseUrl(a: &Arena, url_str: str): Error!Config from a {
 
     if integrated {
         if cfg.user.Len() > 0 {
-            cfg.auth = AuthMode.WindowsCreds
+            cfg.auth = .WindowsCreds
         } else {
-            cfg.auth = AuthMode.WindowsCurrent
+            cfg.auth = .WindowsCurrent
         }
     } else if cfg.domain.Len() > 0 {
-        cfg.auth = AuthMode.WindowsCreds
+        cfg.auth = .WindowsCreds
     } else if cfg.user.Len() == 0 && cfg.pipe_name.Len() > 0 {
-        cfg.auth = AuthMode.WindowsCurrent
+        cfg.auth = .WindowsCurrent
     }
 
     if cfg.pipe_name.Len() > 0 {
-        cfg.transport = TransportKind.WinPipe
+        cfg.transport = .WinPipe
         if !cfg.encrypt_explicit {
-            cfg.encrypt = EncryptMode.Disable
+            cfg.encrypt = .Disable
         }
     }
 
@@ -404,19 +400,11 @@ export ParseUrl(a: &Arena, url_str: str): Error!Config from a {
 ParseBoolFlag(s: str): Error!bool {
     b := s.AsBytes()
     if b.Len() == 1 {
-        if b[0] == b'1' {
-            return true
-        }
-        if b[0] == b'0' {
-            return false
-        }
+        if b[0] == b'1' { return true }
+        if b[0] == b'0' { return false }
     }
-    if EqAsciiFold(s, "true") || EqAsciiFold(s, "yes") {
-        return true
-    }
-    if EqAsciiFold(s, "false") || EqAsciiFold(s, "no") {
-        return false
-    }
+    if EqAsciiFold(s, "true") || EqAsciiFold(s, "yes") { return true }
+    if EqAsciiFold(s, "false") || EqAsciiFold(s, "no") { return false }
     fail InvalidUrl(detail: "invalid boolean query parameter")
 }
 

@@ -48,10 +48,7 @@ PgTransport.WriteAll(&self, io: Io, data: []u8): Error!void {
 
 // PgTransport.IsTls reports whether this transport is TLS-encrypted.
 PgTransport.IsTls(&self): bool {
-    return match self {
-        .Tls(..) { true }
-        _ { false }
-    }
+    return self is .Tls(..)
 }
 
 // PgTransport.Close closes the transport gracefully, falling back to Abandon on error.
@@ -139,17 +136,13 @@ PushBe64(buf: mut HeapList[u8], a: &Alloc, v: u64): OutOfMemory!void {
 // HasNulByte reports whether s contains an embedded NUL (0x00) byte.
 HasNulByte(s: str): bool {
     for b in s.AsBytes() {
-        if b == 0 {
-            return true
-        }
+        if b == 0 { return true }
     }
     return false
 }
 
 PushCStr(buf: mut HeapList[u8], a: &Alloc, s: str): Error!void {
-    if HasNulByte(s) {
-        fail Protocol(detail: "embedded NUL byte in wire string")
-    }
+    if HasNulByte(s) { fail Protocol(detail: "embedded NUL byte in wire string") }
     try buf.Extend(a, s.AsBytes())
     try buf.Push(a, 0)
 }
@@ -162,9 +155,7 @@ ReadCStr(b: []u8, pos: mut int): Error!str from b {
     for i < b.Len() && b[i] != 0 {
         i += 1
     }
-    if i >= b.Len() {
-        fail Protocol(detail: "unterminated C string in wire message")
-    }
+    if i >= b.Len() { fail Protocol(detail: "unterminated C string in wire message") }
     *pos = i + 1
     return str.From(b[start..i]) else fail Protocol(detail: "invalid UTF-8 in wire message")
 }
@@ -218,9 +209,7 @@ Wire.ShrinkIfOversized(mut self, a: &Alloc) {
 }
 
 Wire.Flush(mut self, io: Io, tr: &PgTransport): Error!void {
-    if self.tx_buf.Len() == 0 {
-        return
-    }
+    if self.tx_buf.Len() == 0 { return }
     defer self.tx_buf.Clear()
     try tr.WriteAll(io, self.tx_buf.Items())
 }
@@ -270,23 +259,25 @@ Wire.WriteStartup(
     app_name: ?str,
 ): Error!void {
     len_off := self.tx_buf.Len()
-    try PushBe32(mut self.tx_buf, a, 0)
-    try PushBe32(mut self.tx_buf, a, PgProtocolVersion)
-    try PushCStr(mut self.tx_buf, a, "user")
-    try PushCStr(mut self.tx_buf, a, user)
+    try {
+        PushBe32(mut self.tx_buf, a, 0)
+        PushBe32(mut self.tx_buf, a, PgProtocolVersion)
+        PushCStr(mut self.tx_buf, a, "user")
+        PushCStr(mut self.tx_buf, a, user)
+    }
     if database.Len() > 0 {
         try PushCStr(mut self.tx_buf, a, "database")
         try PushCStr(mut self.tx_buf, a, database)
     }
-    try PushCStr(mut self.tx_buf, a, "client_encoding")
-    try PushCStr(mut self.tx_buf, a, "UTF8")
-    try PushCStr(mut self.tx_buf, a, "DateStyle")
-    try PushCStr(mut self.tx_buf, a, "ISO, MDY")
-    if app := app_name {
-        if app.Len() > 0 {
-            try PushCStr(mut self.tx_buf, a, "application_name")
-            try PushCStr(mut self.tx_buf, a, app)
-        }
+    try {
+        PushCStr(mut self.tx_buf, a, "client_encoding")
+        PushCStr(mut self.tx_buf, a, "UTF8")
+        PushCStr(mut self.tx_buf, a, "DateStyle")
+        PushCStr(mut self.tx_buf, a, "ISO, MDY")
+    }
+    if app := app_name, app.Len() > 0 {
+        try PushCStr(mut self.tx_buf, a, "application_name")
+        try PushCStr(mut self.tx_buf, a, app)
     }
     try self.tx_buf.Push(a, 0)
     try self.EndMsg(len_off)
@@ -300,10 +291,12 @@ Wire.WritePassword(mut self, a: &Alloc, password: str): Error!void {
 
 Wire.WriteSaslInitial(mut self, a: &Alloc, mech: str, data: []u8): Error!void {
     len_off := try self.BeginMsg(a, b'p')
-    try PushCStr(mut self.tx_buf, a, mech)
-    try PushBe32(mut self.tx_buf, a, Trunc[u32](data.Len()))
-    try self.tx_buf.Extend(a, data)
-    try self.EndMsg(len_off)
+    try {
+        PushCStr(mut self.tx_buf, a, mech)
+        PushBe32(mut self.tx_buf, a, Trunc[u32](data.Len()))
+        self.tx_buf.Extend(a, data)
+        self.EndMsg(len_off)
+    }
 }
 
 Wire.WriteSaslResponse(mut self, a: &Alloc, data: []u8): Error!void {
@@ -319,13 +312,13 @@ Wire.WriteQuery(mut self, a: &Alloc, sql: str): Error!void {
 }
 
 Wire.WriteParse(mut self, a: &Alloc, name: str, sql: str, param_oids: []u32): Error!void {
-    if param_oids.Len() > 65535 {
-        fail Protocol(detail: "too many query parameters")
-    }
+    if param_oids.Len() > 65535 { fail Protocol(detail: "too many query parameters") }
     len_off := try self.BeginMsg(a, b'P')
-    try PushCStr(mut self.tx_buf, a, name)
-    try PushCStr(mut self.tx_buf, a, sql)
-    try PushBe16(mut self.tx_buf, a, Trunc[u16](param_oids.Len()))
+    try {
+        PushCStr(mut self.tx_buf, a, name)
+        PushCStr(mut self.tx_buf, a, sql)
+        PushBe16(mut self.tx_buf, a, Trunc[u16](param_oids.Len()))
+    }
     for oid in param_oids {
         try PushBe32(mut self.tx_buf, a, oid)
     }
@@ -334,9 +327,11 @@ Wire.WriteParse(mut self, a: &Alloc, name: str, sql: str, param_oids: []u32): Er
 
 Wire.WriteDescribe(mut self, a: &Alloc, kind: u8, name: str): Error!void {
     len_off := try self.BeginMsg(a, b'D')
-    try self.tx_buf.Push(a, kind)
-    try PushCStr(mut self.tx_buf, a, name)
-    try self.EndMsg(len_off)
+    try {
+        self.tx_buf.Push(a, kind)
+        PushCStr(mut self.tx_buf, a, name)
+        self.EndMsg(len_off)
+    }
 }
 
 Wire.WriteBind(
@@ -351,10 +346,12 @@ Wire.WriteBind(
         fail Protocol(detail: "too many bind parameters or result formats")
     }
     len_off := try self.BeginMsg(a, b'B')
-    try PushCStr(mut self.tx_buf, a, portal)
-    try PushCStr(mut self.tx_buf, a, stmt)
-    // Parameter format codes.
-    try PushBe16(mut self.tx_buf, a, Trunc[u16](params.Len()))
+    try {
+        PushCStr(mut self.tx_buf, a, portal)
+        PushCStr(mut self.tx_buf, a, stmt)
+        // Parameter format codes.
+        PushBe16(mut self.tx_buf, a, Trunc[u16](params.Len()))
+    }
     for p in params {
         try PushBe16(mut self.tx_buf, a, Trunc[u16](ParamFormat(&p)))
     }
@@ -373,9 +370,11 @@ Wire.WriteBind(
 
 Wire.WriteExecute(mut self, a: &Alloc, portal: str, max_rows: i32): Error!void {
     len_off := try self.BeginMsg(a, b'E')
-    try PushCStr(mut self.tx_buf, a, portal)
-    try PushBe32(mut self.tx_buf, a, Trunc[u32](max_rows))
-    try self.EndMsg(len_off)
+    try {
+        PushCStr(mut self.tx_buf, a, portal)
+        PushBe32(mut self.tx_buf, a, Trunc[u32](max_rows))
+        self.EndMsg(len_off)
+    }
 }
 
 Wire.WriteSync(mut self, a: &Alloc): Error!void {
@@ -385,9 +384,11 @@ Wire.WriteSync(mut self, a: &Alloc): Error!void {
 
 Wire.WriteClose(mut self, a: &Alloc, kind: u8, name: str): Error!void {
     len_off := try self.BeginMsg(a, b'C')
-    try self.tx_buf.Push(a, kind)
-    try PushCStr(mut self.tx_buf, a, name)
-    try self.EndMsg(len_off)
+    try {
+        self.tx_buf.Push(a, kind)
+        PushCStr(mut self.tx_buf, a, name)
+        self.EndMsg(len_off)
+    }
 }
 
 Wire.WriteCopyData(mut self, a: &Alloc, chunk: []u8): Error!void {
@@ -414,9 +415,7 @@ Wire.WriteTerminate(mut self, a: &Alloc): Error!void {
 
 // EnsureRx guarantees at least need unread bytes exist in rx_buf[rx_pos..rx_end].
 Wire.EnsureRx(mut self, a: &Alloc, io: Io, tr: &PgTransport, need: int): Error!void {
-    if self.rx_end - self.rx_pos >= need {
-        return
-    }
+    if self.rx_end - self.rx_pos >= need { return }
     avail := self.rx_end - self.rx_pos
     if self.rx_pos > 0 {
         if avail > 0 {
@@ -456,9 +455,7 @@ Wire.EnsureRx(mut self, a: &Alloc, io: Io, tr: &PgTransport, need: int): Error!v
     for self.rx_end - self.rx_pos < need {
         buf := self.rx_buf.ItemsMut()
         n := try tr.Read(io, mut buf[self.rx_end..])
-        if n == 0 {
-            fail Closed
-        }
+        if n == 0 { fail Closed }
         self.rx_end += n
     }
 }
@@ -470,9 +467,7 @@ Wire.ReadMsg(mut self, a: &Alloc, io: Io, tr: &PgTransport): Error!(tag: u8, bod
     hdr := self.rx_buf.Items()[self.rx_pos..self.rx_pos + 5]
     tag := hdr[0]
     raw_len := GetBeI32(hdr, 1)
-    if raw_len < 4 {
-        fail Protocol(detail: "wire message length below 4")
-    }
+    if raw_len < 4 { fail Protocol(detail: "wire message length below 4") }
     body_len := int(raw_len) - 4
     if body_len > self.max_message_bytes {
         fail Protocol(detail: "wire message exceeds max_message_bytes")
@@ -500,9 +495,7 @@ ParseServerError(body: []u8): ServerError {
     for pos < body.Len() {
         kind := body[pos]
         pos += 1
-        if kind == 0 {
-            break
-        }
+        if kind == 0 { break }
         start := pos
         for pos < body.Len() && body[pos] != 0 {
             pos += 1

@@ -26,10 +26,7 @@ export linear mut view struct CopyOut {
 
 /// Initiates a `COPY ... FROM STDIN` streaming transfer on this connection.
 export Conn.CopyIn(mut self, a: &Arena, io: Io, sql: str): Error!CopyIn from self {
-    _ = a
-    if self.tainted {
-        fail Closed
-    }
+    if self.tainted { fail Closed }
     alloc := self.heap.Alloc()
     self.wire.ClearTx()
     onerr self.wire.ClearTx()
@@ -39,9 +36,7 @@ export Conn.CopyIn(mut self, a: &Arena, io: Io, sql: str): Error!CopyIn from sel
     for {
         (tag, body) := try self.NextMsg(io)
         if tag == b'G' {
-            if body.Len() < 3 {
-                fail Protocol(detail: "truncated CopyInResponse")
-            }
+            if body.Len() < 3 { fail Protocol(detail: "truncated CopyInResponse") }
             fmt_code := body[0]
             ncols := GetBeI16(body, 1)
             return CopyIn(conn: self, format: fmt_code, num_cols: ncols)
@@ -52,9 +47,7 @@ export Conn.CopyIn(mut self, a: &Arena, io: Io, sql: str): Error!CopyIn from sel
             fail err
         }
         if tag == b'Z' {
-            if body.Len() != 1 {
-                fail Protocol(detail: "invalid ReadyForQuery length")
-            }
+            if body.Len() != 1 { fail Protocol(detail: "invalid ReadyForQuery length") }
             status := body[0]
             self.tx_status = status
             self.tainted = false
@@ -66,9 +59,7 @@ export Conn.CopyIn(mut self, a: &Arena, io: Io, sql: str): Error!CopyIn from sel
 
 /// Sends one CopyData ('d') chunk to the server.
 export CopyIn.WriteChunk(mut self, io: Io, chunk: []u8): Error!void {
-    if chunk.Len() == 0 {
-        return
-    }
+    if chunk.Len() == 0 { return }
     alloc := self.conn.heap.Alloc()
     self.conn.tainted = true
     self.conn.wire.ClearTx()
@@ -98,14 +89,10 @@ export CopyIn.Finish(self, a: &Arena, io: Io): Error!ExecTag from a {
                 saved_err = some(ParseServerError(body))
             }
         } else if mtag == b'Z' {
-            if body.Len() != 1 {
-                fail Protocol(detail: "invalid ReadyForQuery length")
-            }
+            if body.Len() != 1 { fail Protocol(detail: "invalid ReadyForQuery length") }
             status := body[0]
             self.conn.tx_status = status
-            if e := saved_err {
-                fail e
-            }
+            if e := saved_err { fail e }
             self.conn.tainted = false
             break
         }
@@ -121,9 +108,11 @@ export CopyIn.Abort(self, io: Io, msg: str): Error!void {
     self.conn.tainted = true
     self.conn.wire.ClearTx()
     onerr self.conn.wire.ClearTx()
-    try self.conn.wire.WriteCopyFail(alloc, msg)
-    try self.conn.FlushTx(io)
-    try self.conn.DrainUntilReady(io)
+    try {
+        self.conn.wire.WriteCopyFail(alloc, msg)
+        self.conn.FlushTx(io)
+        self.conn.DrainUntilReady(io)
+    }
     CopyIn(..) := self
 }
 
@@ -135,10 +124,7 @@ export CopyIn.Abandon(self) {
 
 /// Initiates a `COPY ... TO STDOUT` streaming transfer on this connection.
 export Conn.CopyOut(mut self, a: &Arena, io: Io, sql: str): Error!CopyOut from self {
-    _ = a
-    if self.tainted {
-        fail Closed
-    }
+    if self.tainted { fail Closed }
     alloc := self.heap.Alloc()
     self.wire.ClearTx()
     onerr self.wire.ClearTx()
@@ -148,9 +134,7 @@ export Conn.CopyOut(mut self, a: &Arena, io: Io, sql: str): Error!CopyOut from s
     for {
         (tag, body) := try self.NextMsg(io)
         if tag == b'H' {
-            if body.Len() < 3 {
-                fail Protocol(detail: "truncated CopyOutResponse")
-            }
+            if body.Len() < 3 { fail Protocol(detail: "truncated CopyOutResponse") }
             fmt_code := body[0]
             ncols := GetBeI16(body, 1)
             return CopyOut(conn: self, format: fmt_code, num_cols: ncols, done: false)
@@ -161,9 +145,7 @@ export Conn.CopyOut(mut self, a: &Arena, io: Io, sql: str): Error!CopyOut from s
             fail err
         }
         if tag == b'Z' {
-            if body.Len() != 1 {
-                fail Protocol(detail: "invalid ReadyForQuery length")
-            }
+            if body.Len() != 1 { fail Protocol(detail: "invalid ReadyForQuery length") }
             status := body[0]
             self.tx_status = status
             self.tainted = false
@@ -175,9 +157,7 @@ export Conn.CopyOut(mut self, a: &Arena, io: Io, sql: str): Error!CopyOut from s
 
 /// Reads the next CopyData ('d') chunk into a, or returns none at CopyDone ('c').
 export CopyOut.NextChunk(mut self, a: &Arena, io: Io): Error!?[]u8 from a {
-    if self.done {
-        return none
-    }
+    if self.done { return none }
     for {
         (tag: mtag, body) := try self.conn.NextMsg(io)
         if mtag == b'd' {

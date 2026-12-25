@@ -17,7 +17,7 @@ StreamConfig(): Config {
     cfg.port = 14340
     cfg.user = "sim"
     cfg.database = "simdb"
-    cfg.encrypt = EncryptMode.Disable
+    cfg.encrypt = .Disable
     cfg.packet_size = 512
     return cfg
 }
@@ -44,9 +44,11 @@ StreamReply(a: &Arena, c: &net.Conn, io: Io, sql: str): Error!void {
         try out.Extend(b"\x81\x01\x00\x00\x00\x00\x00\x01\x00\xa5\xff\xff\x01b\x00\xd1")
         n := 262145
         total: u64 = if sql == "ROWS_UNKNOWN" { 0xFFFF_FFFF_FFFF_FFFE } else { Cast[u64](n) }
-        try PushU64LE(mut out, total)
-        try PushU32LE(mut out, 1)
-        try out.Push(b'm')
+        try {
+            PushU64LE(mut out, total)
+            PushU32LE(mut out, 1)
+            out.Push(b'm')
+        }
         if sql != "ROWS_MISMATCH" {
             try PushU32LE(mut out, Cast[u32](n - 1))
             for i in 1..n {
@@ -96,12 +98,14 @@ StreamReply(a: &Arena, c: &net.Conn, io: Io, sql: str): Error!void {
     } else if sql == "ROWS_MISSING_ERROR" {
         try WriteCount(mut out, TokDone, DoneError, 0)
     } else {
-        try WriteCount(mut out, TokDoneInProc, DoneCount | DoneMore, 7)
-        try out.Extend(b"\x81\x01\x00\x00\x00\x00\x00\x00\x00\x38\x01x\x00")
-        try WriteCount(mut out, TokDoneInProc, DoneMore, 0)
-        try out.Extend(b"\xe3\x05\x00\x01\x01z\x00\x00")
-        try out.Push(if sql == "ROWS_LATE" { TokError } else { TokInfo })
-        try out.Extend(b"\x10\x00\x43\x0a\x00\x00\x01\x0e\x01\x00X\x00\x00\x00\x07\x00\x00\x00")
+        try {
+            WriteCount(mut out, TokDoneInProc, DoneCount | DoneMore, 7)
+            out.Extend(b"\x81\x01\x00\x00\x00\x00\x00\x00\x00\x38\x01x\x00")
+            WriteCount(mut out, TokDoneInProc, DoneMore, 0)
+            out.Extend(b"\xe3\x05\x00\x01\x01z\x00\x00")
+            out.Push(if sql == "ROWS_LATE" { TokError } else { TokInfo })
+            out.Extend(b"\x10\x00\x43\x0a\x00\x00\x01\x0e\x01\x00X\x00\x00\x00\x07\x00\x00\x00")
+        }
         if sql == "ROWS_LATE" {
             try WriteCount(mut out, TokDone, DoneError, 0)
         } else {
@@ -200,7 +204,7 @@ test "TDS-Stream empty sets, info, procedures and errors are ordered" (sys: &Sys
         Assert(n == 6 && stream.RowsAffected() == 7)
         stream.Close()
         Assert(c.Database() == "z")
-        p := [NamedParam(name: "out", value: Param.I32(v: 0), output: true)]
+        p := [NamedParam(name: "out", value: .I32(v: 0), output: true)]
         var proc := c.StreamProc(a, io, "dbo.usp_sim", &p, 128).Must()
         match proc.Next(a, io).Must().Must() {
             .Status(code) { Assert(code == 7) }
@@ -263,12 +267,9 @@ test "TDS-Stream one-row arena and packet storage stay bounded" (sys: &System) {
             var stream := c.Stream(&storage, io, sql, &NoParams, 13).Must()
             var n := 0
             for item := stream.Next(&one, io).Must() {
-                match item {
-                    .Data(row) {
-                        Assert(row.I32(0).Must() == Cast[i32](n))
-                        n += 1
-                    }
-                    _ {}
+                if item is .Data(row) {
+                    Assert(row.I32(0).Must() == Cast[i32](n))
+                    n += 1
                 }
                 one.Reset()
             }
@@ -279,7 +280,7 @@ test "TDS-Stream one-row arena and packet storage stay bounded" (sys: &System) {
             Assert(counted.Live() == 0)
             sys.Print(
                 "TDS rows={n} buffered={before} stream={after}\n",
-                (n, before: old.Peak(), after: counted.Peak()),
+                (before: old.Peak(), after: counted.Peak()),
             ).Must()
             if sql == "ROWS_SHORT" {
                 peak = counted.Peak()
@@ -364,18 +365,12 @@ test "TDS-Stream invalid frames end iteration and are discarded" (sys: &System) 
             var stream := c.Stream(a, io, sql, &NoParams, limit).Must()
             var bad := false
             stream.Finish(io) else e {
-                bad = match e {
-                    Protocol(..) { true }
-                    _ { false }
-                }
+                bad = e is Protocol(..)
             }
             Assert(bad)
             var closed := false
             _ = stream.Next(a, io) else e {
-                closed = match e {
-                    Closed { true }
-                    _ { false }
-                }
+                closed = e is Closed
             }
             Assert(closed)
             stream.Close()
@@ -386,10 +381,7 @@ test "TDS-Stream invalid frames end iteration and are discarded" (sys: &System) 
         var refused := false
         for _ in 0..1 {
             invalid := c.Stream(a, io, "ROWS_SHORT", &NoParams, 0) else e {
-                refused = match e {
-                    Protocol(..) { true }
-                    _ { false }
-                }
+                refused = e is Protocol(..)
                 break
             }
             invalid.Close()
@@ -423,10 +415,7 @@ test "TDS-Stream cancellation before and after rows and pool reuse" (sys: &Syste
         scope deadline := io.Scope() {
             deadline.CancelAfter(time.Millis(10))
             _ = wait.Next(a, io) else e {
-                ack = match e {
-                    CanceledByAttn { true }
-                    _ { false }
-                }
+                ack = e is CanceledByAttn
             }
         }
         wait.Close()
@@ -446,15 +435,10 @@ test "TDS-Stream cancellation before and after rows and pool reuse" (sys: &Syste
                     deadline.CancelAfter(time.Millis(10))
                     for {
                         value := stream.Next(a, io) else e {
-                            canceled = match e {
-                                Canceled { true }
-                                _ { false }
-                            }
+                            canceled = e is Canceled
                             break
                         }
-                        if value.IsNone() {
-                            break
-                        }
+                        if value.IsNone() { break }
                         events += 1
                     }
                 }
@@ -494,12 +478,9 @@ test "TDS-Stream materialized results also require a complete successful respons
             var c := Connect(h, a, io, &cfg).Must()
             var rejected := false
             _ = c.Query(a, io, sql, &NoParams) else e {
-                rejected = match e {
-                    Protocol(..) { true }
-                    _ { false }
-                }
+                rejected = e is Protocol(..)
             }
-            sys.Print("check {sql} rejected={rejected}\n", (sql, rejected)).Must()
+            sys.Print("check {sql} rejected={rejected}\n").Must()
             if rejected && c.IsBroken() {
                 bad += 1
             }
@@ -540,10 +521,7 @@ test "TDS-Stream refusal at each growing allocation releases storage" (sys: &Sys
                 c.reset_pending = true
                 match c.Stream(&query, io, "ROWS_WIDE", &NoParams, 4096) {
                     err(e) {
-                        match e {
-                            OutOfMemory {}
-                            _ { Assert(false) }
-                        }
+                        if !(e is OutOfMemory) { Assert(false) }
                         Assert(failer.Failed() > 0 && c.IsHealthy() && c.reset_pending)
                         c.Ping(a, io).Must()
                         Assert(!c.reset_pending)
@@ -554,18 +532,12 @@ test "TDS-Stream refusal at each growing allocation releases storage" (sys: &Sys
                         var refused := false
                         for {
                             item := rows.Next(&rowspace, io) else e {
-                                refused = match e {
-                                    OutOfMemory { true }
-                                    _ { false }
-                                }
+                                refused = e is OutOfMemory
                                 break
                             }
                             event := item else break
-                            match event {
-                                .Data(row) {
-                                    accepted = row.I32(255).Must() == 255
-                                }
-                                _ {}
+                            if event is .Data(row) {
+                                accepted = row.I32(255).Must() == 255
                             }
                             rowspace.Reset()
                         }
@@ -577,7 +549,7 @@ test "TDS-Stream refusal at each growing allocation releases storage" (sys: &Sys
                             c.Ping(a, io).Must()
                             sys.Print(
                                 "TDS refusals={n} persistent={persistent}\n",
-                                (n: at - 2, persistent),
+                                (n: at - 2),
                             ).Must()
                             reached = true
                         }
@@ -611,10 +583,7 @@ test "TDS-Stream name conversion at the local storage boundary" (sys: &System) {
         PutU16LE(mut buf, 2 * n - 2, 0)
         var invalid := false
         _ = DecodeUtf16LE(sys.arena, buf[..2 * n]) else e {
-            invalid = match e {
-                Protocol(..) { true }
-                _ { false }
-            }
+            invalid = e is Protocol(..)
         }
         Assert(invalid)
     }

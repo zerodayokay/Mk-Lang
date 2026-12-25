@@ -19,7 +19,7 @@ Cursor.Scalar(mut self, a: &Arena): Error!Node from a {
     pos := self.Pos()
     begin := self.i
     for !self.End() && !EndToken(self.Head()) { self.i += 1 }
-    if self.i == begin { fail Reject(Problem.Syntax, pos) }
+    if self.i == begin { fail Reject(.Syntax, pos) }
     date := self.i - begin >= 5 && self.s.Byte(begin + 4) == b'-' &&
         Two(self.s.AsBytes(), begin) >= 0 && Two(self.s.AsBytes(), begin + 2) >= 0
     clock := self.i - begin >= 3 && self.s.Byte(begin + 2) == b':'
@@ -31,19 +31,19 @@ Cursor.Scalar(mut self, a: &Arena): Error!Node from a {
     }
     s := self.s[begin..self.i]
     if date || clock {
-        k := DateKind(s, date) else fail Reject(Problem.BadTime, pos)
+        k := DateKind(s, date) else fail Reject(.BadTime, pos)
         return Node(kind: k, text: try a.Dup(s), key: "", ..zero)
     }
     if s == "true" || s == "false" {
-        return Node(kind: Kind.Boolean, flag: s == "true", text: "", key: "", ..zero)
+        return Node(kind: .Boolean, flag: s == "true", text: "", key: "", ..zero)
     }
     if s == "inf" || s == "+inf" || s == "-inf" {
         v := if s == "-inf" { -math.Inf } else { math.Inf }
-        return Node(kind: Kind.Float, real: v, text: "", key: "", ..zero)
+        return Node(kind: .Float, real: v, text: "", key: "", ..zero)
     }
     if s == "nan" || s == "+nan" || s == "-nan" {
         v := if s == "-nan" { -math.Nan } else { math.Nan }
-        return Node(kind: Kind.Float, real: v, text: "", key: "", ..zero)
+        return Node(kind: .Float, real: v, text: "", key: "", ..zero)
     }
     return try Number(a, s, pos)
 }
@@ -66,7 +66,7 @@ DateKind(s: str, date: bool): ?Kind {
         _ = time.CivilDate.New(Cast[i32](century * 100 + year), Two(b, 5), Two(b, 8)) else {
             return none
         }
-        if n == 10 { return some(Kind.LocalDate) }
+        if n == 10 { return some(.LocalDate) }
         if b[10] != 32 && b[10] != b'T' && b[10] != b't' { return none }
         i = 11
     }
@@ -82,14 +82,14 @@ DateKind(s: str, date: bool): ?Kind {
         for i < n && ascii.IsDigit(b[i]) { i += 1 }
         if i == start { return none }
     }
-    if i == n { return some(if date { Kind.LocalDateTime } else { Kind.LocalTime }) }
+    if i == n { return some(if date { .LocalDateTime } else { .LocalTime }) }
     if !date { return none }
-    if (b[i] == b'Z' || b[i] == b'z') && i + 1 == n { return some(Kind.OffsetDateTime) }
+    if (b[i] == b'Z' || b[i] == b'z') && i + 1 == n { return some(.OffsetDateTime) }
     if i + 6 != n || (b[i] != b'+' && b[i] != b'-') || b[i + 3] != b':' { return none }
     oh := Two(b, i + 1)
     om := Two(b, i + 4)
     if oh < 0 || oh >= 24 || om < 0 || om >= 60 { return none }
-    return some(Kind.OffsetDateTime)
+    return some(.OffsetDateTime)
 }
 
 Radix(s: str): int {
@@ -112,14 +112,12 @@ BaseInteger(s: str, radix: int, pos: Position): Invalid!i64 {
             digit = false
             continue
         }
-        v := ascii.HexValue(c) else fail Reject(Problem.BadNumber, pos)
-        if int(v) >= radix || value > (limit - i64(v)) / i64(radix) {
-            fail Reject(Problem.BadNumber, pos)
-        }
+        v := ascii.HexValue(c) else fail Reject(.BadNumber, pos)
+        if int(v) >= radix || value > (limit - i64(v)) / i64(radix) { fail Reject(.BadNumber, pos) }
         value = value * i64(radix) + i64(v)
         digit = true
     }
-    if !digit { fail Reject(Problem.BadNumber, pos) }
+    if !digit { fail Reject(.BadNumber, pos) }
     return value
 }
 
@@ -133,7 +131,7 @@ Number(a: &Arena, raw: str, pos: Position): Error!Node {
     radix := Radix(raw)
     if radix != 10 {
         n := try BaseInteger(raw, radix, pos)
-        return Node(kind: Kind.Integer, integer: n, key: "", text: "", ..zero)
+        return Node(kind: .Integer, integer: n, key: "", text: "", ..zero)
     }
     var s := raw
     if raw.Has("_") {
@@ -143,7 +141,7 @@ Number(a: &Arena, raw: str, pos: Position): Error!Node {
             if raw.Byte(j) == b'_' {
                 if j == 0 || j + 1 == raw.Len() || !ascii.IsDigit(raw.Byte(j - 1)) ||
                     !ascii.IsDigit(raw.Byte(j + 1)) {
-                    fail Reject(Problem.BadNumber, pos)
+                    fail Reject(.BadNumber, pos)
                 }
                 try clean.Push(raw[start..j])
                 start = j + 1
@@ -156,24 +154,24 @@ Number(a: &Arena, raw: str, pos: Position): Error!Node {
     n := b.Len()
     first := if b[0] == b'-' || b[0] == b'+' { 1 } else { 0 }
     var i := Digits(b, first)
-    if i == first || (i - first > 1 && b[first] == b'0') { fail Reject(Problem.BadNumber, pos) }
+    if i == first || (i - first > 1 && b[first] == b'0') { fail Reject(.BadNumber, pos) }
     if i == n {
-        value := s.ParseInt() else fail Reject(Problem.BadNumber, pos)
-        return Node(kind: Kind.Integer, integer: value, key: "", text: "", ..zero)
+        value := s.ParseInt() else fail Reject(.BadNumber, pos)
+        return Node(kind: .Integer, integer: value, key: "", text: "", ..zero)
     }
     if b[i] == b'.' {
         start := i + 1
         i = Digits(b, start)
-        if i == start { fail Reject(Problem.BadNumber, pos) }
+        if i == start { fail Reject(.BadNumber, pos) }
     }
     if i < n && (b[i] == b'e' || b[i] == b'E') {
         i += 1
         if i < n && (b[i] == b'-' || b[i] == b'+') { i += 1 }
         start := i
         i = Digits(b, start)
-        if i == start { fail Reject(Problem.BadNumber, pos) }
+        if i == start { fail Reject(.BadNumber, pos) }
     }
-    if i != n { fail Reject(Problem.BadNumber, pos) }
-    real := s.ParseFloat() else fail Reject(Problem.BadNumber, pos)
-    return Node(kind: Kind.Float, real, key: "", text: "", ..zero)
+    if i != n { fail Reject(.BadNumber, pos) }
+    real := s.ParseFloat() else fail Reject(.BadNumber, pos)
+    return Node(kind: .Float, real, key: "", text: "", ..zero)
 }

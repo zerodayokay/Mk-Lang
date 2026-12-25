@@ -12,20 +12,14 @@
 // second result is expected. NextMsg handles all async messages.
 Conn.ResultPart(mut self, io: Io): Error!(body: ?[]u8, tag: str) from self {
     (tag, body) := try self.NextMsg(io)
-    if tag == b'D' {
-        return (body: some(body), tag: "")
-    }
+    if tag == b'D' { return (body: some(body), tag: "") }
     if tag == b'C' {
         var pos := 0
         name := try ReadCStr(body, mut pos)
-        if pos != body.Len() {
-            fail Protocol(detail: "trailing CommandComplete bytes")
-        }
+        if pos != body.Len() { fail Protocol(detail: "trailing CommandComplete bytes") }
         return (body: none, tag: name)
     }
-    if tag == b'I' && body.Len() == 0 {
-        return (body: none, tag: "")
-    }
+    if tag == b'I' && body.Len() == 0 { return (body: none, tag: "") }
     if tag == b'E' {
         err := ParseServerError(body)
         try self.DrainUntilReady(io)
@@ -125,12 +119,8 @@ RowStream.Pull(
     room: int,
     cells: mut List[?[]u8],
 ): Error!(accepted: bool, bytes: int) {
-    if self.failed.Load() {
-        fail Closed
-    }
-    if self.done {
-        return (accepted: false, bytes: 0)
-    }
+    if self.failed.Load() { fail Closed }
+    if self.done { return (accepted: false, bytes: 0) }
     onerr self.failed.Store(true)
     max_cols := self.conn.limits.max_columns
     (body, tag: _) := try self.conn.ResultPart(io)
@@ -155,9 +145,7 @@ export RowStream.Next(mut self, a: &Arena, io: Io): Error!?Row from self.cols, a
     room := self.conn.limits.max_message_bytes
     var cells := List[?[]u8].New(a)
     part := try self.Pull(a, io, room, mut cells)
-    if !part.accepted {
-        return none
-    }
+    if !part.accepted { return none }
     return some(Row(cols: self.cols, cells: cells.Done()[..]))
 }
 
@@ -173,18 +161,14 @@ export RowStream.NextBatch(
     max_rows: int,
     max_bytes: int,
 ): BatchError!RowBatch from self.cols, a {
-    if max_rows <= 0 || max_bytes <= 0 {
-        fail InvalidBatchLimit
-    }
+    if max_rows <= 0 || max_bytes <= 0 { fail InvalidBatchLimit }
     var room := max_bytes
     var count := 0
     var cells := List[?[]u8].New(a)
     for count < max_rows && room > 0 {
         part := try self.Pull(a, io, room, mut cells)
         if !part.accepted {
-            if part.bytes > 0 && count == 0 {
-                fail BatchTooSmall(need: part.bytes)
-            }
+            if part.bytes > 0 && count == 0 { fail BatchTooSmall(need: part.bytes) }
             break
         }
         room -= part.bytes
@@ -213,9 +197,7 @@ Conn.DrainRows(mut self, io: Io, n: int): Error!void {
 /// after synchronization. If Close fails, call Abandon.
 export RowStream.Close(self, io: Io): Error!void {
     if self.failed.Load() {
-        if self.conn.tainted {
-            fail Closed
-        }
+        if self.conn.tainted { fail Closed }
     } else if !self.done {
         // Close can return the linear handle to the caller on failure.
         // A second call must never read past a consumed ReadyForQuery.

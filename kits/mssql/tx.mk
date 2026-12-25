@@ -22,17 +22,13 @@ export linear view struct Tx {
 /// Starts a transaction with the session's default isolation level via TDS
 /// TRANS_MGR_REQ (TM_BEGIN_XACT).
 export Conn.Begin(mut self, a: &Arena, io: Io): Error!Tx from self {
-    return try self.BeginOpts(a, io, Isolation.Default)
+    return try self.BeginOpts(a, io, .Default)
 }
 
 /// Starts a transaction with explicit Isolation level via TDS TRANS_MGR_REQ.
 export Conn.BeginOpts(mut self, a: &Arena, io: Io, iso: Isolation): Error!Tx from self {
-    if self.closed || self.broken {
-        fail Closed
-    }
-    if self.in_tx || self.tx_desc != 0 {
-        fail BadTxState
-    }
+    if self.closed || self.broken { fail Closed }
+    if self.in_tx || self.tx_desc != 0 { fail BadTxState }
     var sc := try a.Sub()
     defer sc.Free()
     req := try EncodeTransMgrBegin(&sc, self.tx_desc, iso)
@@ -43,25 +39,19 @@ export Conn.BeginOpts(mut self, a: &Arena, io: Io, iso: Isolation): Error!Tx fro
 
 /// Executes a raw SQL batch inside this transaction.
 export Tx.ExecBatch(mut self, a: &Arena, io: Io, sql: str): Error!ExecResult from a {
-    if !self.active {
-        fail BadTxState
-    }
+    if !self.active { fail BadTxState }
     return try self.conn.ExecBatch(a, io, sql)
 }
 
 /// Executes a parameterized statement inside this transaction.
 export Tx.Exec(mut self, a: &Arena, io: Io, sql: str, params: []Param): Error!ExecResult from a {
-    if !self.active {
-        fail BadTxState
-    }
+    if !self.active { fail BadTxState }
     return try self.conn.Exec(a, io, sql, params)
 }
 
 /// Runs a parameterized query inside this transaction.
 export Tx.Query(mut self, a: &Arena, io: Io, sql: str, params: []Param): Error!Rows from a {
-    if !self.active {
-        fail BadTxState
-    }
+    if !self.active { fail BadTxState }
     return try self.conn.Query(a, io, sql, params)
 }
 
@@ -73,25 +63,19 @@ export Tx.QueryMulti(
     sql: str,
     params: []Param,
 ): Error![]ResultSet from a {
-    if !self.active {
-        fail BadTxState
-    }
+    if !self.active { fail BadTxState }
     return try self.conn.QueryMulti(a, io, sql, params)
 }
 
 /// Runs a single-row query inside this transaction.
 export Tx.QueryOne(mut self, a: &Arena, io: Io, sql: str, params: []Param): Error!Row from a {
-    if !self.active {
-        fail BadTxState
-    }
+    if !self.active { fail BadTxState }
     return try self.conn.QueryOne(a, io, sql, params)
 }
 
 /// Runs an optional single-row query inside this transaction.
 export Tx.QueryOpt(mut self, a: &Arena, io: Io, sql: str, params: []Param): Error!?Row from a {
-    if !self.active {
-        fail BadTxState
-    }
+    if !self.active { fail BadTxState }
     return try self.conn.QueryOpt(a, io, sql, params)
 }
 
@@ -103,17 +87,13 @@ export Tx.CallProc(
     proc_name: str,
     params: []NamedParam,
 ): Error!ProcResult from a {
-    if !self.active {
-        fail BadTxState
-    }
+    if !self.active { fail BadTxState }
     return try self.conn.CallProc(a, io, proc_name, params)
 }
 
 /// Creates a named savepoint inside this transaction via TM_SAVE_XACT.
 export Tx.Savepoint(mut self, a: &Arena, io: Io, name: str): Error!void {
-    if !self.active {
-        fail BadTxState
-    }
+    if !self.active { fail BadTxState }
     var sc := try a.Sub()
     defer sc.Free()
     req := try EncodeTransMgrSavepoint(&sc, self.conn.tx_desc, name)
@@ -123,12 +103,8 @@ export Tx.Savepoint(mut self, a: &Arena, io: Io, name: str): Error!void {
 /// Rolls back changes since savepoint `name` via TM_ROLLBACK_XACT while keeping
 /// the outer transaction active.
 export Tx.RollbackTo(mut self, a: &Arena, io: Io, name: str): Error!void {
-    if !self.active {
-        fail BadTxState
-    }
-    if name.Len() == 0 {
-        fail BadTxState
-    }
+    if !self.active { fail BadTxState }
+    if name.Len() == 0 { fail BadTxState }
     var sc := try a.Sub()
     defer sc.Free()
     req := try EncodeTransMgrRollback(&sc, self.conn.tx_desc, name)
@@ -138,9 +114,7 @@ export Tx.RollbackTo(mut self, a: &Arena, io: Io, name: str): Error!void {
 /// Commits the transaction via TM_COMMIT_XACT and consumes Tx.
 /// Obeys E0411: if Commit fails, Tx remains live so `onerr tx.RollbackOrIgnore` runs.
 export Tx.Commit(self, a: &Arena, io: Io): Error!void {
-    if !self.active {
-        fail BadTxState
-    }
+    if !self.active { fail BadTxState }
     var sc := try a.Sub()
     defer sc.Free()
     req := try EncodeTransMgrCommit(&sc, self.conn.tx_desc)
@@ -152,9 +126,7 @@ export Tx.Commit(self, a: &Arena, io: Io): Error!void {
 
 /// Rolls back the transaction via TM_ROLLBACK_XACT and consumes Tx.
 export Tx.Rollback(self, a: &Arena, io: Io): Error!void {
-    if !self.active {
-        fail BadTxState
-    }
+    if !self.active { fail BadTxState }
     var sc := try a.Sub()
     defer sc.Free()
     req := try EncodeTransMgrRollback(&sc, self.conn.tx_desc, "")
@@ -169,9 +141,7 @@ export Tx.Rollback(self, a: &Arena, io: Io): Error!void {
 /// rollback fails so a Pool will discard rather than reuse a dirty session.
 export Tx.RollbackOrIgnore(self, a: &Arena, io: Io) {
     Tx(conn, active) := self
-    if !active {
-        return
-    }
+    if !active { return }
     if conn.closed || conn.broken {
         conn.in_tx = false
         conn.tx_desc = 0

@@ -61,14 +61,10 @@ const Woff2: int = 0x774F_4632
 /// The number of fonts in a file: 1, or more in a collection (`.ttc`).
 /// Face.Open takes an index below it. O(1); allocates nothing.
 export Faces(data: []u8): Error!int {
-    all := Bytes(d: data, table: Table.Directory)
-    if try all.U32(0) != Collection {
-        return 1
-    }
+    all := Bytes(d: data, table: .Directory)
+    if try all.U32(0) != Collection { return 1 }
     n := try all.U32(8)
-    if n == 0 || n > (data.Len() - 12) / 4 {
-        fail BadFont(table: Table.Directory, at: 8)
-    }
+    if n == 0 || n > (data.Len() - 12) / 4 { fail BadFont(table: .Directory, at: 8) }
     return n
 }
 
@@ -79,59 +75,47 @@ export Faces(data: []u8): Error!int {
 /// without a character map for Unicode. The glyphs are checked when they are
 /// used. O(tables); allocates nothing.
 export Face.Open(data: []u8, index: int): Error!Face from data {
-    all := Bytes(d: data, table: Table.Directory)
+    all := Bytes(d: data, table: .Directory)
     var start := 0
     if try all.U32(0) == Collection {
-        if index < 0 || index >= (try Faces(data)) {
-            fail BadFont(table: Table.Directory, at: 8)
-        }
+        if index < 0 || index >= (try Faces(data)) { fail BadFont(table: .Directory, at: 8) }
         start = try all.U32(12 + 4 * index)
     } else if index != 0 {
-        fail BadFont(table: Table.Directory, at: 0)
+        fail BadFont(table: .Directory, at: 0)
     }
     kind := try all.U32(start)
-    if kind == Woff || kind == Woff2 {
-        fail Unsupported(what: Feature.Packed)
-    }
+    if kind == Woff || kind == Woff2 { fail Unsupported(what: .Packed) }
     if kind != TrueType && kind != AppleTrueType && kind != Cubic {
-        fail BadFont(table: Table.Directory, at: start)
+        fail BadFont(table: .Directory, at: start)
     }
     dir := Tables(all, start, n: try all.U16(start + 4))
-    glyf := (try dir.Find("glyf", Table.Glyf)) else fail Unsupported(what: Feature.CubicOutlines)
-    head := try dir.Need("head", Table.Head)
-    if try head.U32(12) != 0x5F0F_3CF5 {
-        fail BadFont(table: Table.Head, at: 12)
-    }
+    glyf := (try dir.Find("glyf", .Glyf)) else fail Unsupported(what: .CubicOutlines)
+    head := try dir.Need("head", .Head)
+    if try head.U32(12) != 0x5F0F_3CF5 { fail BadFont(table: .Head, at: 12) }
     units := try head.U16(18)
-    if units < 16 || units > 16384 {
-        fail BadFont(table: Table.Head, at: 18)
-    }
+    if units < 16 || units > 16384 { fail BadFont(table: .Head, at: 18) }
     loca_form := try head.U16(50)
-    if loca_form > 1 {
-        fail BadFont(table: Table.Head, at: 50)
-    }
-    maxp := try dir.Need("maxp", Table.Maxp)
+    if loca_form > 1 { fail BadFont(table: .Head, at: 50) }
+    maxp := try dir.Need("maxp", .Maxp)
     glyphs := try maxp.U16(4)
-    hhea := try dir.Need("hhea", Table.Hhea)
+    hhea := try dir.Need("hhea", .Hhea)
     widths := try hhea.U16(34)
-    if glyphs == 0 || widths == 0 || widths > glyphs {
-        fail BadFont(table: Table.Hhea, at: 34)
-    }
-    hmtx := try dir.Need("hmtx", Table.Hmtx)
+    if glyphs == 0 || widths == 0 || widths > glyphs { fail BadFont(table: .Hhea, at: 34) }
+    hmtx := try dir.Need("hmtx", .Hmtx)
     _ = try hmtx.U16(4 * widths - 2)
-    loca := try dir.Need("loca", Table.Loca)
+    loca := try dir.Need("loca", .Loca)
     if loca_form == 1 {
         _ = try loca.U32(4 * glyphs)
     } else {
         _ = try loca.U16(2 * glyphs)
     }
-    (map, form) := try PickMap(try dir.Need("cmap", Table.Cmap))
+    (map, form) := try PickMap(try dir.Need("cmap", .Cmap))
     return Face(
         units,
         metrics: try ReadMetrics(
             &hhea,
-            try dir.Find("OS/2", Table.Os2),
-            try dir.Find("post", Table.Os2),
+            try dir.Find("OS/2", .Os2),
+            try dir.Find("post", .Os2),
         ),
         glyphs,
         widths,
@@ -142,8 +126,8 @@ export Face.Open(data: []u8, index: int): Error!Face from data {
         loca,
         glyf,
         hmtx,
-        kern: (try dir.Find("kern", Table.Kern)) else { Bytes(d: data[..0], table: Table.Kern) },
-        gpos: (try dir.Find("GPOS", Table.Gpos)) else { Bytes(d: data[..0], table: Table.Gpos) },
+        kern: (try dir.Find("kern", .Kern)) else { Bytes(d: data[..0], table: .Kern) },
+        gpos: (try dir.Find("GPOS", .Gpos)) else { Bytes(d: data[..0], table: .Gpos) },
     )
 }
 
@@ -165,9 +149,7 @@ Tables.Find(&self, tag: str, table: Table): BadFont!?Bytes from self.all {
         if try self.all.U32(at) == want {
             off := try self.all.U32(at + 8)
             size := try self.all.U32(at + 12)
-            if off + size > self.all.d.Len() {
-                fail BadFont(table: Table.Directory, at)
-            }
+            if off + size > self.all.d.Len() { fail BadFont(table: .Directory, at) }
             return some(Bytes(d: self.all.d[off..off + size], table))
         }
     }
@@ -181,10 +163,8 @@ Tables.Need(&self, tag: str, table: Table): BadFont!Bytes from self.all {
 // Has reports whether the font has one of the tables.
 Tables.Has(&self, tags: []str): bool {
     for tag in tags {
-        found := self.Find(tag, Table.Directory) else return false
-        if found.IsSome() {
-            return true
-        }
+        found := self.Find(tag, .Directory) else return false
+        if found.IsSome() { return true }
     }
     return false
 }
@@ -219,9 +199,11 @@ ReadMetrics(hhea: &Bytes, os2: ?Bytes, post: ?Bytes): BadFont!Metrics {
         version := try t.U16(0)
         if t.d.Len() >= 78 {
             if try t.U16(62) & 0x80 != 0 || (m.ascent == 0 && m.descent == 0) {
-                m.ascent = try t.I16(68)
-                m.descent = try t.I16(70)
-                m.gap = try t.I16(72)
+                try {
+                    m.ascent = t.I16(68)
+                    m.descent = t.I16(70)
+                    m.gap = t.I16(72)
+                }
             }
             if m.ascent == 0 && m.descent == 0 {
                 m.ascent = try t.U16(74)
@@ -235,11 +217,9 @@ ReadMetrics(hhea: &Bytes, os2: ?Bytes, post: ?Bytes): BadFont!Metrics {
             m.cap_height = math.Max(try t.I16(88), 0)
         }
     }
-    if t := post {
-        if t.d.Len() >= 12 {
-            m.underline_size = try t.I16(10)
-            m.underline = (try t.I16(8)) - m.underline_size / 2
-        }
+    if t := post, t.d.Len() >= 12 {
+        m.underline_size = try t.I16(10)
+        m.underline = (try t.I16(8)) - m.underline_size / 2
     }
     return m
 }
@@ -266,7 +246,5 @@ Face.Bearing(&self, glyph: int): ?int {
 }
 
 Face.CheckGlyph(&self, glyph: int): BadFont!void {
-    if glyph < 0 || glyph >= self.glyphs {
-        fail BadFont(table: Table.Maxp, at: 4)
-    }
+    if glyph < 0 || glyph >= self.glyphs { fail BadFont(table: .Maxp, at: 4) }
 }

@@ -66,71 +66,51 @@ export PngLimitsOf(limits: Limits): image.DecodeLimits {
 
 /// CheckImageDims validates width, height, channels-per-pixel, and total byte size.
 export CheckImageDims(w: int, h: int, bpp: int, limits: Limits): image.Error!int {
-    if w <= 0 || h <= 0 || bpp <= 0 {
-        fail image.Invalid(why: image.Why.BadHeader)
-    }
-    if limits.max_width > 0 && w > limits.max_width {
-        fail image.TooLarge
-    }
-    if limits.max_height > 0 && h > limits.max_height {
-        fail image.TooLarge
-    }
+    if w <= 0 || h <= 0 || bpp <= 0 { fail image.Invalid(why: .BadHeader) }
+    if limits.max_width > 0 && w > limits.max_width { fail image.TooLarge }
+    if limits.max_height > 0 && h > limits.max_height { fail image.TooLarge }
     w64 := i64(w)
     h64 := i64(h)
     b64 := i64(bpp)
-    if w64 > 2_000_000_000 / h64 {
-        fail image.TooLarge
-    }
+    if w64 > 2_000_000_000 / h64 { fail image.TooLarge }
     pixels := w64 * h64
-    if pixels > 2_000_000_000 / b64 {
-        fail image.TooLarge
-    }
+    if pixels > 2_000_000_000 / b64 { fail image.TooLarge }
     total := Trunc[int](pixels * b64)
-    if limits.max_bytes > 0 && total > limits.max_bytes {
-        fail image.TooLarge
-    }
+    if limits.max_bytes > 0 && total > limits.max_bytes { fail image.TooLarge }
     return total
 }
 
 /// ClampByte clamps an integer into 0..255.
 export ClampByte(x: int): u8 {
-    if x <= 0 {
-        return 0
-    }
-    if x >= 255 {
-        return 255
-    }
+    if x <= 0 { return 0 }
+    if x >= 255 { return 255 }
     return Trunc[u8](x)
 }
 
 /// ReadU16BE reads an unsigned 16-bit big-endian integer from data at off.
 export ReadU16BE(data: []u8, off: int): image.Error!int {
-    v := binary.Big.U16(data, off) else fail image.Invalid(why: image.Why.Truncated)
+    v := binary.Big.U16(data, off) else fail image.Invalid(why: .Truncated)
     return int(v)
 }
 
 /// ReadU16LE reads an unsigned 16-bit little-endian integer from data at off.
 export ReadU16LE(data: []u8, off: int): image.Error!int {
-    v := binary.Little.U16(data, off) else fail image.Invalid(why: image.Why.Truncated)
+    v := binary.Little.U16(data, off) else fail image.Invalid(why: .Truncated)
     return int(v)
 }
 
 /// ReadU32LE reads an unsigned 32-bit little-endian integer into u32 at off.
 export ReadU32LE(data: []u8, off: int): image.Error!u32 {
-    v := binary.Little.U32(data, off) else fail image.Invalid(why: image.Why.Truncated)
+    v := binary.Little.U32(data, off) else fail image.Invalid(why: .Truncated)
     return v
 }
 
 /// MatchesMagic checks whether data starts with magic bytes.
 export MatchesMagic(data: []u8, magic: str): bool {
     mb := magic.AsBytes()
-    if data.Len() < mb.Len() {
-        return false
-    }
+    if data.Len() < mb.Len() { return false }
     for i in 0..mb.Len() {
-        if data[i] != mb[i] {
-            return false
-        }
+        if data[i] != mb[i] { return false }
     }
     return true
 }

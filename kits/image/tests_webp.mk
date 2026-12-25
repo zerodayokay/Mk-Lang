@@ -6,7 +6,7 @@ import std.image
 
 test "WebP still returns the composited first frame at its offset" (sys: &System) {
     first := try DecodeWebp(sys.arena, &WebpSequence, DefaultLimits)
-    Assert(first.width == 4 && first.height == 3 && first.pixels == image.Pixels.Rgba8)
+    Assert(first.width == 4 && first.height == 3 && first.pixels == .Rgba8)
     Assert(first.data.Len() == 48)
     for i in 0..48 {
         Assert(first.data[i] == WebpComposed[i])

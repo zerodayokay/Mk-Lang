@@ -18,7 +18,7 @@ export Row(g: mut Gen, t: Type) {
 }
 
 Validate(g: mut Gen, t: Type): bool {
-    if t.Kind() != TypeKind.Struct {
+    if t.Kind() != .Struct {
         g.FailOn(t, "sql.Row requires a struct")
         return false
     }
@@ -33,13 +33,13 @@ Validate(g: mut Gen, t: Type): bool {
             return false
         }
         ty := f.Type()
-        optional := ty.Kind() == TypeKind.Optional
+        optional := ty.Kind() == .Optional
         elem := if optional { ty.Elem() } else { ty }
         kind := elem.Text()
-        if !((elem.Kind() == TypeKind.Scalar &&
+        if !((elem.Kind() == .Scalar &&
             (kind == "int" || kind == "i64" || kind == "bool" ||
                 kind == "f64" || kind == "str")) ||
-            (elem.Kind() == TypeKind.Slice && kind == "[]u8")) {
+            (elem.Kind() == .Slice && kind == "[]u8")) {
             g.FailAt(f, "sql.Row accepts int, i64, bool, f64, str, []u8 or their optionals")
             return false
         }
@@ -57,7 +57,7 @@ EmitRecord(g: mut Gen, t: Type, sqlite: bool, stmt_type: Code, value_type: Code)
     var labels := g.Block()
     for f in t.Fields() {
         ty := f.Type()
-        optional := ty.Kind() == TypeKind.Optional
+        optional := ty.Kind() == .Optional
         elem := if optional { ty.Elem() } else { ty }
         kind := elem.Text()
         if index > 0 {

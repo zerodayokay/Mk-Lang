@@ -78,7 +78,7 @@ export enum Grant {
 /// removed. An underscore is refused because the names of installed packages
 /// hold one. OsFailed when Windows refuses. The result lives in a.
 export RegisterAppContainer(a: &Arena, io: Io, name: str): Error!AppContainer from a {
-    try Current.Require(Facility.AppContainer)
+    try Current.Require(.AppContainer)
     try CheckContainerName(name)
     held := try a.Dup(name)
     locked := confine.Unregister(a, io, held) else e fail Lift(e)
@@ -95,7 +95,7 @@ Registered(name: str, sid: str, locked: int): AppContainer from name, sid {
 /// registered already, or to look at the SID. A name with no profile still
 /// has a SID, but Run then fails. Errors as RegisterAppContainer.
 export DeriveAppContainer(a: &Arena, io: Io, name: str): Error!AppContainer from a {
-    try Current.Require(Facility.AppContainer)
+    try Current.Require(.AppContainer)
     try CheckContainerName(name)
     held := try a.Dup(name)
     sid := confine.Derive(a, io, held) else e fail Lift(e)
@@ -116,7 +116,7 @@ export DeriveAppContainer(a: &Arena, io: Io, name: str): Error!AppContainer from
 /// a file in it can open that by its number, and so read what the earlier
 /// program left for it.
 export RemoveAppContainer(a: &Arena, io: Io, name: str): Error!void {
-    try Current.Require(Facility.AppContainer)
+    try Current.Require(.AppContainer)
     try CheckContainerName(name)
     locked := confine.Unregister(a, io, name) else e fail Lift(e)
     try CheckLocked(locked)
@@ -135,7 +135,7 @@ export RemoveAppContainer(a: &Arena, io: Io, name: str): Error!void {
 /// that the folder still exists. OsFailed when Windows refuses. The result
 /// lives in a.
 export AppContainer.Folder(&self, a: &Arena, io: Io): Error!?str from a {
-    try Current.Require(Facility.AppContainer)
+    try Current.Require(.AppContainer)
     return confine.Folder(a, io, self.sid) else e fail Lift(e)
 }
 
@@ -164,7 +164,7 @@ export AppContainer.CreateDirectory(
     path: str,
     grant: Grant,
 ): Error!void {
-    try Current.Require(Facility.AppContainer)
+    try Current.Require(.AppContainer)
     place := try PlaceOf(a, path)
     modify := match grant {
         .Read { false }
@@ -199,7 +199,7 @@ export AppContainer.CreateDirectory(
 /// writes there can keep this call busy without end. Cancelling io does not
 /// stop it.
 export RemoveContainerDirectory(a: &Arena, io: Io, path: str): Error!void {
-    try Current.Require(Facility.AppContainer)
+    try Current.Require(.AppContainer)
     place := try PlaceOf(a, path)
     locked := confine.RemoveGranted(a, io, &place) else e fail LiftRefusal(e)
     try CheckLocked(locked)
@@ -220,20 +220,16 @@ PlaceOf(a: &Arena, path: str): InvalidRule|OutOfMemory!record.Place from a {
             fail InvalidRule(reason: "a part of a directory path ends in a dot or a space")
         }
         if part != "" {
-            below = if below == "" { part } else { try a.Fmt("{below}\\{part}", (below, part)) }
+            below = if below == "" { part } else { try a.Fmt("{below}\\{part}") }
         }
     }
-    if below == "" {
-        fail InvalidRule(reason: "a directory path must not be the root of a drive")
-    }
+    if below == "" { fail InvalidRule(reason: "a directory path must not be the root of a drive") }
     return record.Place(drive: try a.Fmt("{d}:\\", (d: path[0..1])), below)
 }
 
 // CheckLocked is the answer for directories that had to stay.
 CheckLocked(locked: int): OsFailed!void {
-    if locked > 0 {
-        fail OsFailed(code: ErrorAccessDenied, op: "RemoveDirectory")
-    }
+    if locked > 0 { fail OsFailed(code: ErrorAccessDenied, op: "RemoveDirectory") }
 }
 
 CheckContainerName(name: str): InvalidRule!void {

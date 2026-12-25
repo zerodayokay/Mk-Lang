@@ -40,9 +40,9 @@ export Layers.WriteSources(
     var i := 0
     for name := name_of(i) {
         p := self.Origin(name)
-        try Print(out, "{name} = {source}", (name, source: p.source.Name()))
-        if p.source == Source.File {
-            try Print(out, ":{p.line}:{p.column}", (p))
+        try Print(out, "{name} = {source}", (source: p.source.Name()))
+        if p.source == .File {
+            try Print(out, ":{p.line}:{p.column}")
         }
         try out.Str("\n")
         i += 1

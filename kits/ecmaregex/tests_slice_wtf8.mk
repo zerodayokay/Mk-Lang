@@ -46,9 +46,7 @@ HexUnits(a: &Arena, s: str): OutOfMemory![]u16 from a {
 // SliceHoldsSpan reports whether m's WTF-8 slice of w is exactly the WTF-8
 // encoding of the units m spans in units.
 SliceHoldsSpan(a: &Arena, m: &Match, w: wtf8.Wtf8, units: []u16): bool {
-    if m.start < 0 || m.end > units.Len() || m.start > m.end {
-        return false
-    }
+    if m.start < 0 || m.end > units.Len() || m.start > m.end { return false }
     got := m.SliceWtf8(a, w) else return false
     want := wtf8.FromUtf16(a, units[m.start..m.end]) else return false
     return got.Eq(&want)

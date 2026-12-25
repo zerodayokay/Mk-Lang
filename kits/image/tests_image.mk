@@ -33,7 +33,7 @@ IsErrUnsupported(err: image.Error): bool {
 test "baseline 4:2:0 color JPEG and grayscale JPEG decode accurately" (sys: &System) {
     a := sys.arena
     img := DecodeJpeg(a, &VecBaselineJpeg, DefaultLimits).Must()
-    Assert(img.width == 16 && img.height == 16 && img.pixels == image.Pixels.Rgb8)
+    Assert(img.width == 16 && img.height == 16 && img.pixels == .Rgb8)
     Assert(img.data.Len() == 16 * 16 * 3)
     tl := (2 * 16 + 2) * 3
     tr := (2 * 16 + 13) * 3
@@ -41,7 +41,7 @@ test "baseline 4:2:0 color JPEG and grayscale JPEG decode accurately" (sys: &Sys
     Assert(img.data[tr] < 80 && img.data[tr + 2] > 180)
 
     gimg := DecodeJpeg(a, &VecGrayJpeg, DefaultLimits).Must()
-    Assert(gimg.width == 16 && gimg.height == 16 && gimg.pixels == image.Pixels.Gray8)
+    Assert(gimg.width == 16 && gimg.height == 16 && gimg.pixels == .Gray8)
     Assert(gimg.data.Len() == 16 * 16)
     Assert(gimg.data[0] < 30 && gimg.data[15 * 16 + 15] > 210)
 }
@@ -49,7 +49,7 @@ test "baseline 4:2:0 color JPEG and grayscale JPEG decode accurately" (sys: &Sys
 test "progressive SOF2 JPEG multi-scan with AC refinement decodes accurately" (sys: &System) {
     a := sys.arena
     pimg := DecodeJpeg(a, &VecProgJpeg, DefaultLimits).Must()
-    Assert(pimg.width == 8 && pimg.height == 8 && pimg.pixels == image.Pixels.Gray8)
+    Assert(pimg.width == 8 && pimg.height == 8 && pimg.pixels == .Gray8)
     p0 := Cast[int](pimg.data[0])
     Assert(p0 >= 134 && p0 <= 142)
 }
@@ -89,7 +89,7 @@ test "animated GIF89a handles disposal previous transparency and delays" (sys: &
 test "interlaced GIF89a deinterlaces rows in 4-pass order" (sys: &System) {
     a := sys.arena
     img := DecodeGif(a, &VecInterlacedGif, DefaultLimits).Must()
-    Assert(img.width == 4 && img.height == 8 && img.pixels == image.Pixels.Rgba8)
+    Assert(img.width == 4 && img.height == 8 && img.pixels == .Rgba8)
     r0 := 0
     r1 := 1 * 4 * 4
     r4 := 4 * 4 * 4
@@ -101,7 +101,7 @@ test "interlaced GIF89a deinterlaces rows in 4-pass order" (sys: &System) {
 test "WebP VP8L lossless decodes transforms color cache and 2-bit palette" (sys: &System) {
     a := sys.arena
     img := DecodeWebp(a, &VecVp8lRgba, DefaultLimits).Must()
-    Assert(img.width == 4 && img.height == 2 && img.pixels == image.Pixels.Rgba8)
+    Assert(img.width == 4 && img.height == 2 && img.pixels == .Rgba8)
     for i in 0..7 {
         o := i * 4
         Assert(img.data[o] == 100 && img.data[o + 1] == 50 && img.data[o + 2] == 200 && img.data[o + 3] == 255)
@@ -110,7 +110,7 @@ test "WebP VP8L lossless decodes transforms color cache and 2-bit palette" (sys:
     Assert(img.data[p7] == 110 && img.data[p7 + 1] == 50 && img.data[p7 + 2] == 60 && img.data[p7 + 3] == 255)
 
     pimg := DecodeWebp(a, &VecVp8lPalette, DefaultLimits).Must()
-    Assert(pimg.width == 4 && pimg.height == 1 && pimg.pixels == image.Pixels.Rgba8)
+    Assert(pimg.width == 4 && pimg.height == 1 && pimg.pixels == .Rgba8)
     for x in 0..4 {
         base := x * 4
         want_r := Trunc[u8](10 + x * 10)
@@ -123,12 +123,12 @@ test "WebP VP8L lossless decodes transforms color cache and 2-bit palette" (sys:
 test "WebP VP8 lossy keyframe and VP8X+ALPH decode accurately" (sys: &System) {
     a := sys.arena
     img := DecodeWebp(a, &VecVp8Lossy, DefaultLimits).Must()
-    Assert(img.width == 16 && img.height == 16 && img.pixels == image.Pixels.Rgb8)
+    Assert(img.width == 16 && img.height == 16 && img.pixels == .Rgb8)
     Assert(img.data.Len() == 16 * 16 * 3)
     Assert(img.data[0] > img.data[1] && img.data[0] > img.data[2])
 
     aimg := DecodeWebp(a, &VecWebpAlph, DefaultLimits).Must()
-    Assert(aimg.width == 16 && aimg.height == 16 && aimg.pixels == image.Pixels.Rgba8)
+    Assert(aimg.width == 16 && aimg.height == 16 && aimg.pixels == .Rgba8)
     Assert(aimg.data.Len() == 16 * 16 * 4)
     Assert(aimg.data[0] == img.data[0] && aimg.data[1] == img.data[1] && aimg.data[2] == img.data[2])
     Assert(aimg.data[3] == 180 && aimg.data[(15 * 16 + 15) * 4 + 3] == 180)

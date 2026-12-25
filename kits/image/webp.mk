@@ -22,7 +22,7 @@ export DecodeWebp(a: &Arena, data: []u8, limits: Limits): image.Error!image.Imag
         0,
         file.width,
         file.height,
-    )) else fail image.Invalid(why: image.Why.BadImage)
+    )) else fail image.Invalid(why: .BadImage)
     if first.w == file.width && first.h == file.height {
         return try DecodeWebpPayload(a, first.data, first.w, first.h, limits)
     }
@@ -34,7 +34,7 @@ export DecodeWebp(a: &Arena, data: []u8, limits: Limits): image.Error!image.Imag
     return image.Image(
         width: file.width,
         height: file.height,
-        pixels: image.Pixels.Rgba8,
+        pixels: .Rgba8,
         data: canvas[..],
     )
 }
@@ -45,9 +45,7 @@ ApplyAlphPlane(
     alph: []u8,
     limits: Limits,
 ): image.Error!image.Image from a {
-    if alph.Len() < 2 {
-        fail image.Invalid(why: image.Why.BadChunk)
-    }
+    if alph.Len() < 2 { fail image.Invalid(why: .BadChunk) }
     flags := alph[0]
     comp := Cast[int](flags & 0x03)
     filt := Cast[int]((flags >> 2) & 0x03)
@@ -60,9 +58,7 @@ ApplyAlphPlane(
     defer tmp.Free()
     var alpha_plane := try tmp.Slice[u8](0)
     if comp == 0 {
-        if alph.Len() - 1 < w * h {
-            fail image.Invalid(why: image.Why.Truncated)
-        }
+        if alph.Len() - 1 < w * h { fail image.Invalid(why: .Truncated) }
         alpha_plane = try tmp.Slice[u8](w * h)
         alpha_plane.CopyFrom(alph[1..1 + w * h])
     } else if comp == 1 {
@@ -117,7 +113,7 @@ ApplyAlphPlane(
         out[i * 4 + 2] = rgb.data[i * 3 + 2]
         out[i * 4 + 3] = alpha_plane[i]
     }
-    return image.Image(width: w, height: h, pixels: image.Pixels.Rgba8, data: out[..])
+    return image.Image(width: w, height: h, pixels: .Rgba8, data: out[..])
 }
 
 /// Decode auto-detects JPEG, GIF, WebP, or PNG and decodes under limits.
@@ -136,5 +132,5 @@ export Decode(a: &Arena, data: []u8, limits: Limits): image.Error!image.Image fr
         _ = try CheckImageDims(img.width, img.height, 4, limits)
         return img
     }
-    fail image.Invalid(why: image.Why.BadSignature)
+    fail image.Invalid(why: .BadSignature)
 }

@@ -19,22 +19,14 @@ import std.time
 import std.uuid
 
 IsLiveEnabled(sys: &System): bool {
-    if v := sys.Env("MK_MSSQL_LIVE") {
-        if v == "1" || v == "true" {
-            return true
-        }
-    }
-    if u := sys.Env("MK_MSSQL_URL") {
-        if u.Len() > 0 {
-            return true
-        }
-    }
+    if v := sys.Env("MK_MSSQL_LIVE"), v == "1" || v == "true" { return true }
+    if u := sys.Env("MK_MSSQL_URL"), u.Len() > 0 { return true }
     return false
 }
 
 // Helper for WithTx live test.
 LiveWithTxInsert(tx: mut Tx, a: &Arena, io: Io): Error!void {
-    p: [2]Param = [Param.I32(v: 700), Param.Str(v: "with_tx_ok")]
+    p: [2]Param = [.I32(v: 700), .Str(v: "with_tx_ok")]
     _ = try tx.Exec(a, io, "INSERT INTO #mk_tx(id, label) VALUES (@p1, @p2)", &p)
 }
 
@@ -42,10 +34,10 @@ LiveWithTxInsert(tx: mut Tx, a: &Arena, io: Io): Error!void {
 LiveFailingTx(conn: mut Conn, a: &Arena, io: Io): Error!void {
     var tx := try conn.Begin(a, io)
     onerr tx.RollbackOrIgnore(a, io)
-    p1: [2]Param = [Param.I32(v: 900), Param.Str(v: "should_rollback")]
+    p1: [2]Param = [.I32(v: 900), .Str(v: "should_rollback")]
     _ = try tx.Exec(a, io, "INSERT INTO #mk_tx(id, label) VALUES (@p1, @p2)", &p1)
     // Duplicate PK triggers ServerError 2627 -> onerr RollbackOrIgnore rolls back row 900!
-    p2: [2]Param = [Param.I32(v: 900), Param.Str(v: "dup_pk")]
+    p2: [2]Param = [.I32(v: 900), .Str(v: "dup_pk")]
     _ = try tx.Exec(a, io, "INSERT INTO #mk_tx(id, label) VALUES (@p1, @p2)", &p2)
     try tx.Commit(a, io)
 }
@@ -72,7 +64,7 @@ LivePoolWorker(
             return
         }
         val := Trunc[i32](worker_id * 10000 + i)
-        p: [1]Param = [Param.I32(v: val)]
+        p: [1]Param = [.I32(v: val)]
         row := pc.Conn().QueryOne(&a, io, "SELECT @p1 + 1 AS res", &p) else {
             pc.Discard()
             _ = err_cnt.Add(1)
@@ -116,13 +108,8 @@ RunFullLiveSuite(sys: &System, cfg: &Config, label: str, expect_encrypt: str) {
     db := meta.Str(2).Must()
     enc := meta.Str(3).Must()
     first_line := if p := ver.SplitOnce("\n") { p.before } else { ver }
-    sys.Print("[LIVE {lbl}] connected: user={who} db={db} encrypt_option={enc}\n", (
-        lbl: label,
-        who,
-        db,
-        enc,
-    )) else {}
-    sys.Print("[LIVE {lbl}] version: {v}\n", (lbl: label, v: first_line)) else {}
+    sys.Print("[LIVE {label}] connected: user={who} db={db} encrypt_option={enc}\n") else {}
+    sys.Print("[LIVE {label}] version: {first_line}\n") else {}
     Assert(ver.Has("Microsoft SQL Server"))
     if expect_encrypt.Len() > 0 {
         Assert(enc == expect_encrypt)
@@ -187,21 +174,21 @@ RunFullLiveSuite(sys: &System, cfg: &Config, label: str, expect_encrypt: str) {
     )
 
     ins1: [15]Param = [
-        Param.I32(v: 1),
-        Param.I64(v: -9_000_000_000_123),
-        Param.I16(v: -321),
-        Param.Bool(v: true),
-        Param.F32(v: 3.5),
-        Param.F64(v: -123.456789),
-        Param.Decimal(v: "-9876543210.1234"),
-        Param.Decimal(v: "1234.5678"),
-        Param.Str(v: "Mk 🚀 café 日本語"),
-        Param.Str(v: big_str),
-        Param.Bytes(v: big_bin[..]),
-        Param.Uuid(v: uuid_val.Bytes()),
-        Param.Date(v: d_val),
-        Param.DateTime2(v: dt2_val),
-        Param.DateTimeOffset(v: dto_pos),
+        .I32(v: 1),
+        .I64(v: -9_000_000_000_123),
+        .I16(v: -321),
+        .Bool(v: true),
+        .F32(v: 3.5),
+        .F64(v: -123.456789),
+        .Decimal(v: "-9876543210.1234"),
+        .Decimal(v: "1234.5678"),
+        .Str(v: "Mk 🚀 café 日本語"),
+        .Str(v: big_str),
+        .Bytes(v: big_bin[..]),
+        .Uuid(v: uuid_val.Bytes()),
+        .Date(v: d_val),
+        .DateTime2(v: dt2_val),
+        .DateTimeOffset(v: dto_pos),
     ]
     er1 := conn.Exec(
         &a,
@@ -213,21 +200,21 @@ RunFullLiveSuite(sys: &System, cfg: &Config, label: str, expect_encrypt: str) {
 
     // Insert row 2 with negative offset + mostly NULLs to exercise SQL Server NBCROW (0xD2)!
     ins2: [15]Param = [
-        Param.I32(v: 2),
-        Param.Null,
-        Param.Null,
-        Param.Null,
-        Param.Null,
-        Param.Null,
-        Param.Null,
-        Param.Null,
-        Param.Null,
-        Param.Null,
-        Param.NullBytes,
-        Param.Null,
-        Param.Null,
-        Param.Null,
-        Param.DateTimeOffset(v: dto_neg),
+        .I32(v: 2),
+        .Null,
+        .Null,
+        .Null,
+        .Null,
+        .Null,
+        .Null,
+        .Null,
+        .Null,
+        .Null,
+        .NullBytes,
+        .Null,
+        .Null,
+        .Null,
+        .DateTimeOffset(v: dto_neg),
     ]
     er2 := conn.Exec(
         &a,
@@ -238,7 +225,7 @@ RunFullLiveSuite(sys: &System, cfg: &Config, label: str, expect_encrypt: str) {
     Assert(er2.rows_affected == 1)
 
     // Read row 1 back and verify every single column + SQL Server's own string rendering of UUID & DTO!
-    qp1: [1]Param = [Param.I32(v: 1)]
+    qp1: [1]Param = [.I32(v: 1)]
     r1 := conn.QueryOne(
         &a,
         io,
@@ -272,7 +259,7 @@ RunFullLiveSuite(sys: &System, cfg: &Config, label: str, expect_encrypt: str) {
     Assert(r1.Str(16).Must().StartsWith("2026-06-14T21:30:45.5"))
 
     // Read row 2 (NBCROW NULL bitmap + negative UTC offset).
-    qp2: [1]Param = [Param.I32(v: 2)]
+    qp2: [1]Param = [.I32(v: 2)]
     r2 := conn.QueryOne(
         &a,
         io,
@@ -286,14 +273,14 @@ RunFullLiveSuite(sys: &System, cfg: &Config, label: str, expect_encrypt: str) {
 
     // 3. SQL injection resistance via sp_executesql.
     evil := "'; DROP TABLE #mk_live_types; --"
-    ins_evil: [2]Param = [Param.I32(v: 3), Param.Str(v: evil)]
+    ins_evil: [2]Param = [.I32(v: 3), .Str(v: evil)]
     _ = conn.Exec(
         &a,
         io,
         "INSERT INTO #mk_live_types(id, c_str) VALUES (@p1, @p2)",
         &ins_evil,
     ).Must()
-    q_evil: [1]Param = [Param.I32(v: 3)]
+    q_evil: [1]Param = [.I32(v: 3)]
     r_evil := conn.QueryOne(
         &a,
         io,
@@ -318,22 +305,22 @@ RunFullLiveSuite(sys: &System, cfg: &Config, label: str, expect_encrypt: str) {
     _ = conn.ExecBatch(&a, io, "CREATE TABLE #mk_tx(id INT PRIMARY KEY, label NVARCHAR(50))").Must()
     {
         var tx := conn.Begin(&a, io).Must()
-        p_c: [2]Param = [Param.I32(v: 1), Param.Str(v: "committed")]
+        p_c: [2]Param = [.I32(v: 1), .Str(v: "committed")]
         _ = tx.Exec(&a, io, "INSERT INTO #mk_tx VALUES (@p1, @p2)", &p_c).Must()
         tx.Commit(&a, io).Must()
     }
     {
         var tx := conn.Begin(&a, io).Must()
-        p_r: [2]Param = [Param.I32(v: 2), Param.Str(v: "rolled_back")]
+        p_r: [2]Param = [.I32(v: 2), .Str(v: "rolled_back")]
         _ = tx.Exec(&a, io, "INSERT INTO #mk_tx VALUES (@p1, @p2)", &p_r).Must()
         tx.Rollback(&a, io).Must()
     }
     {
         var tx := conn.Begin(&a, io).Must()
-        p_s1: [2]Param = [Param.I32(v: 3), Param.Str(v: "before_sp")]
+        p_s1: [2]Param = [.I32(v: 3), .Str(v: "before_sp")]
         _ = tx.Exec(&a, io, "INSERT INTO #mk_tx VALUES (@p1, @p2)", &p_s1).Must()
         tx.Savepoint(&a, io, "sp_keep").Must()
-        p_s2: [2]Param = [Param.I32(v: 4), Param.Str(v: "after_sp")]
+        p_s2: [2]Param = [.I32(v: 4), .Str(v: "after_sp")]
         _ = tx.Exec(&a, io, "INSERT INTO #mk_tx VALUES (@p1, @p2)", &p_s2).Must()
         tx.RollbackTo(&a, io, "sp_keep").Must()
         tx.Commit(&a, io).Must()
@@ -357,9 +344,9 @@ RunFullLiveSuite(sys: &System, cfg: &Config, label: str, expect_encrypt: str) {
         "CREATE PROCEDURE #mk_add_proc @a INT, @b INT, @sum INT OUTPUT AS BEGIN SET NOCOUNT ON; SET @sum = @a + @b; SELECT @a AS pa, @b AS pb; RETURN 42; END",
     ).Must()
     proc_params: [3]NamedParam = [
-        NamedParam(name: "@a", value: Param.I32(v: 13), output: false),
-        NamedParam(name: "@b", value: Param.I32(v: 17), output: false),
-        NamedParam(name: "@sum", value: Param.I32(v: 0), output: true),
+        NamedParam(name: "@a", value: .I32(v: 13), output: false),
+        NamedParam(name: "@b", value: .I32(v: 17), output: false),
+        NamedParam(name: "@sum", value: .I32(v: 0), output: true),
     ]
     var pres := conn.CallProc(&a, io, "#mk_add_proc", &proc_params).Must()
     Assert(pres.return_status.Must() == 42)
@@ -391,10 +378,7 @@ RunFullLiveSuite(sys: &System, cfg: &Config, label: str, expect_encrypt: str) {
     scope dl := io.Scope() {
         dl.CancelAfter(time.Millis(150))
         _ = conn.ExecBatch(&a, io, "WAITFOR DELAY '00:00:05'") else e {
-            got_attn = match e {
-                CanceledByAttn { true }
-                _ { false }
-            }
+            got_attn = e is CanceledByAttn
         }
     }
     Assert(got_attn)
@@ -409,7 +393,7 @@ RunFullLiveSuite(sys: &System, cfg: &Config, label: str, expect_encrypt: str) {
     t0 := time.Now(io)
     for i in 0..seq_n {
         bench_a.Reset()
-        bp: [1]Param = [Param.I32(v: Trunc[i32](i))]
+        bp: [1]Param = [.I32(v: Trunc[i32](i))]
         row := conn.QueryOne(&bench_a, io, "SELECT @p1 + 1", &bp).Must()
         Assert(row.I32(0).Must() == Trunc[i32](i + 1))
     }
@@ -462,25 +446,17 @@ RunFullLiveSuite(sys: &System, cfg: &Config, label: str, expect_encrypt: str) {
 }
 
 test "LIVE SQL Server 2025 Express (Windows Named Pipe + SSPI Integrated Auth)" (sys: &System) {
-    if !IsLiveEnabled(sys) {
-        return
-    }
-    if Target.os != Os.Windows {
-        return
-    }
+    if !IsLiveEnabled(sys) { return }
+    if Target.os != .Windows { return }
     var cfg := LocalExpressConfig("master")
-    if custom := sys.Env("MK_MSSQL_URL") {
-        if custom.Len() > 0 {
-            cfg = ParseUrl(sys.arena, custom).Must()
-        }
+    if custom := sys.Env("MK_MSSQL_URL"), custom.Len() > 0 {
+        cfg = ParseUrl(sys.arena, custom).Must()
     }
     RunFullLiveSuite(sys, &cfg, "SQLEXPRESS-WinPipe-SSPI", "FALSE")
 }
 
 test "LIVE Docker SQL Server 2022 Express (TCP + SQL Auth + TDS TLS 7.4 Require, Optional Reclaim, and TDS 8.0 Strict)" (sys: &System) {
-    if !IsLiveEnabled(sys) {
-        return
-    }
+    if !IsLiveEnabled(sys) { return }
     h := sys.heap
     a := sys.arena
     io := sys.io
@@ -492,20 +468,18 @@ test "LIVE Docker SQL Server 2022 Express (TCP + SQL Auth + TDS TLS 7.4 Require,
     base.password = "MkTest!Pass2026"
     base.database = "master"
     base.trust_server_certificate = true
-    if u := sys.Env("MK_MSSQL_TCP_URL") {
-        if u.Len() > 0 {
-            base = ParseUrl(a, u).Must()
-        }
+    if u := sys.Env("MK_MSSQL_TCP_URL"), u.Len() > 0 {
+        base = ParseUrl(a, u).Must()
     }
 
     // A. Full suite + benchmarks over TDS 7.4 EncryptMode.Require (full-session TdsBridgeTransport TLS)!
     var req_cfg := base
-    req_cfg.encrypt = EncryptMode.Require
+    req_cfg.encrypt = .Require
     RunFullLiveSuite(sys, &req_cfg, "SQL2022-TCP-TLS-Require", "TRUE")
 
     // B. Verify TDS 7.4 EncryptMode.Optional (ENCRYPT_OFF login-only TLS + zero-unsafe Chan reclaim to plaintext)!
     var opt_cfg := base
-    opt_cfg.encrypt = EncryptMode.Optional
+    opt_cfg.encrypt = .Optional
     var opt_conn := Connect(h, a, io, &opt_cfg).Must()
     defer opt_conn.Close(io)
     r_opt := opt_conn.QueryOne(
@@ -516,8 +490,7 @@ test "LIVE Docker SQL Server 2022 Express (TCP + SQL Auth + TDS TLS 7.4 Require,
     ).Must()
     enc_opt := r_opt.Str(0).Must()
     big_opt := r_opt.Str(1).Must()
-    sys.Print("[LIVE SQL2022-TCP-Optional-Reclaim] encrypt_option={enc} big_len={n}\n", (
-        enc: enc_opt,
+    sys.Print("[LIVE SQL2022-TCP-Optional-Reclaim] encrypt_option={enc_opt} big_len={n}\n", (
         n: big_opt.Len(),
     )) else {}
     Assert(enc_opt == "FALSE")
@@ -527,17 +500,13 @@ test "LIVE Docker SQL Server 2022 Express (TCP + SQL Auth + TDS TLS 7.4 Require,
     // Note: SQL Server 2022 rejects TDS 8.0 with Error 17821 (connection reset) unless an explicit
     // TLS certificate is configured in mssql.conf; when configured, verify encrypt_option=TRUE.
     var strict_cfg := base
-    strict_cfg.encrypt = EncryptMode.Strict
+    strict_cfg.encrypt = .Strict
     {
         var strict_conn := Connect(h, a, io, &strict_cfg) else e {
-            is_expected_reject := match e {
-                net.Reset | net.SecureFailed(..) { true }
-                _ { false }
-            }
+            is_expected_reject := e is net.Reset | net.SecureFailed(..)
             Assert(is_expected_reject)
             sys.Print(
                 "[LIVE SQL2022-TCP-TDS8-Strict] server recognized TDS 8.0 ClientHello and closed (no configured strict cert: Error 17821, err={e})\n",
-                (e),
             ) else {}
             return
         }
@@ -550,10 +519,7 @@ test "LIVE Docker SQL Server 2022 Express (TCP + SQL Auth + TDS TLS 7.4 Require,
         ).Must()
         enc_strict := r_strict.Str(0).Must()
         pver_strict := r_strict.I32(1).Must()
-        sys.Print("[LIVE SQL2022-TCP-TDS8-Strict] encrypt_option={enc} protocol_version={pv}\n", (
-            enc: enc_strict,
-            pv: pver_strict,
-        )) else {}
+        sys.Print("[LIVE SQL2022-TCP-TDS8-Strict] encrypt_option={enc_strict} protocol_version={pver_strict}\n") else {}
         Assert(enc_strict == "TRUE")
     }
 }

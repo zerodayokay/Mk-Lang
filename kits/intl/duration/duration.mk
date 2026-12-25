@@ -89,7 +89,7 @@ export plain view struct DurationOptions {
 /// Returns default `DurationOptions` (`Short` style, auto field display).
 export DurationOptions.Default(): DurationOptions {
     return DurationOptions(
-        style: DurationStyle.Short,
+        style: .Short,
         numbering_system: "",
         fractional_digits: -1,
         ..zero
@@ -113,17 +113,13 @@ export plain view struct DurationFormat {
 }
 
 LookupDigitalSep(p: &blob.Provider, start_idx: int): str from p {
-    if p.unit_sec.Len() < p.LocaleCount() * 4 {
-        return ":"
-    }
+    if p.unit_sec.Len() < p.LocaleCount() * 4 { return ":" }
     var cur := start_idx
     for cur >= 0 {
         roff := int(blob.U32(p.unit_sec, cur * 4))
         if roff != 0 && roff + 8 <= p.unit_sec.Len() {
             sep := p.Str(blob.U32(p.unit_sec, roff + 4))
-            if sep.Len() > 0 {
-                return sep
-            }
+            if sep.Len() > 0 { return sep }
         }
         cur = p.ParentOf(cur)
     }
@@ -141,13 +137,11 @@ export DurationFormat.New(
 }
 
 ResolveFieldStyle(base: DurationStyle, fs: FieldStyle, is_hms: bool, is_subsec: bool): FieldStyle {
-    if fs != FieldStyle.Default {
-        return fs
-    }
+    if fs != .Default { return fs }
     return match base {
-        .Long { FieldStyle.Long }
-        .Short { FieldStyle.Short }
-        .Narrow { FieldStyle.Narrow }
+        .Long { .Long }
+        .Short { .Short }
+        .Narrow { .Narrow }
         .Digital {
             if is_hms {
                 FieldStyle.Numeric
@@ -162,20 +156,16 @@ ResolveFieldStyle(base: DurationStyle, fs: FieldStyle, is_hms: bool, is_subsec: 
 
 ResolveDisplay(base: DurationStyle, dm: DisplayMode, is_hms: bool): bool {
     // Returns true when display is Always.
-    if dm == DisplayMode.Always {
-        return true
-    }
-    if dm == DisplayMode.Auto {
-        return false
-    }
-    return base == DurationStyle.Digital && is_hms
+    if dm == .Always { return true }
+    if dm == .Auto { return false }
+    return base == .Digital && is_hms
 }
 
 FieldToUnitDisplay(fs: FieldStyle): number.UnitDisplay {
     return match fs {
-        .Long { number.UnitDisplay.Long }
-        .Narrow { number.UnitDisplay.Narrow }
-        _ { number.UnitDisplay.Short }
+        .Long { .Long }
+        .Narrow { .Narrow }
+        _ { .Short }
     }
 }
 
@@ -187,7 +177,7 @@ FormatUnitFieldParts(
     fs: FieldStyle,
 ): OutOfMemory![]DurationPart from a {
     var nopts := number.NumberOptions.Default()
-    nopts.style = number.NumberStyle.Unit
+    nopts.style = .Unit
     nopts.unit = unit_name
     nopts.unit_display = FieldToUnitDisplay(fs)
     nopts.numbering_system = df.opts.numbering_system
@@ -211,14 +201,14 @@ FormatNumericFieldParts(
     max_frac: int,
 ): OutOfMemory![]DurationPart from a {
     var nopts := number.NumberOptions.Default()
-    nopts.style = number.NumberStyle.Decimal
+    nopts.style = .Decimal
     nopts.numbering_system = df.opts.numbering_system
-    nopts.use_grouping = number.UseGrouping.False
+    nopts.use_grouping = .False
     nopts.min_int_digits = if two_digit { 2 } else { 1 }
     nopts.use_frac_digits = true
     nopts.min_frac_digits = min_frac
     nopts.max_frac_digits = max_frac
-    nopts.rounding_mode = number.RoundingMode.Trunc
+    nopts.rounding_mode = .Trunc
     nf := number.NumberFormat.New(df.prov, &df.res, nopts)
     nparts := try nf.FormatToParts(a, val)
     u_copy := try a.Dup(unit_name)
@@ -293,21 +283,21 @@ export DurationFormat.FormatToParts(
         self.opts.milliseconds_display, self.opts.microseconds_display, self.opts.nanoseconds_display,
     ]
 
-    var fstyles: [10]FieldStyle = [FieldStyle.Short; 10]
+    var fstyles: [10]FieldStyle = [.Short; 10]
     var always: [10]bool = [false; 10]
     for i in 0..10 {
         fstyles[i] = ResolveFieldStyle(self.opts.style, raw_fs[i], i >= 4 && i <= 6, i >= 7)
         always[i] = ResolveDisplay(self.opts.style, raw_dm[i], i >= 4 && i <= 6)
     }
     // Digital style shows hours if non-zero or always, minutes & seconds always in digital mode.
-    if self.opts.style == DurationStyle.Digital {
-        if raw_dm[4] == DisplayMode.Default && dur.hours == 0 {
+    if self.opts.style == .Digital {
+        if raw_dm[4] == .Default && dur.hours == 0 {
             always[4] = false
         }
-        if raw_dm[5] == DisplayMode.Default {
+        if raw_dm[5] == .Default {
             always[5] = true
         }
-        if raw_dm[6] == DisplayMode.Default {
+        if raw_dm[6] == .Default {
             always[6] = true
         }
     }
@@ -321,10 +311,10 @@ export DurationFormat.FormatToParts(
     var i := 0
     for i < 10 {
         fs := fstyles[i]
-        is_num_style := fs == FieldStyle.Numeric || fs == FieldStyle.TwoDigit
+        is_num_style := fs == .Numeric || fs == .TwoDigit
 
         // Check if sub-second fields merge as fractional digits onto seconds (i == 6) or ms/us.
-        if i == 6 && (fstyles[7] == FieldStyle.Numeric || fstyles[7] == FieldStyle.TwoDigit) {
+        if i == 6 && (fstyles[7] == .Numeric || fstyles[7] == .TwoDigit) {
             var dec := DecimalSeconds(dur)
             if !dec.IsZero() || always[6] || in_digital {
                 if is_neg && !sign_emitted {
@@ -333,7 +323,7 @@ export DurationFormat.FormatToParts(
                 }
                 min_f := if self.opts.fractional_digits >= 0 { self.opts.fractional_digits } else { 0 }
                 max_f := if self.opts.fractional_digits >= 0 { self.opts.fractional_digits } else { 9 }
-                two_d := fs == FieldStyle.TwoDigit || (in_digital && self.opts.style == DurationStyle.Digital)
+                two_d := fs == .TwoDigit || (in_digital && self.opts.style == .Digital)
                 sec_parts := try FormatNumericFieldParts(
                     self,
                     a,
@@ -345,7 +335,7 @@ export DurationFormat.FormatToParts(
                 )
                 if in_digital {
                     try digital_buf.Push(DurationPart(
-                        kind: number.PartKind.Literal,
+                        kind: .Literal,
                         value: try a.Dup(self.digital_sep),
                         unit: "",
                     ))
@@ -378,7 +368,7 @@ export DurationFormat.FormatToParts(
         sv.neg = is_neg && !sign_emitted
         sign_emitted = true
         if is_num_style && i >= 4 && i <= 6 {
-            two_d := fs == FieldStyle.TwoDigit || (in_digital && (i == 5 || i == 6))
+            two_d := fs == .TwoDigit || (in_digital && (i == 5 || i == 6))
             parts := try FormatNumericFieldParts(
                 self,
                 a,
@@ -390,7 +380,7 @@ export DurationFormat.FormatToParts(
             )
             if in_digital {
                 try digital_buf.Push(DurationPart(
-                    kind: number.PartKind.Literal,
+                    kind: .Literal,
                     value: try a.Dup(self.digital_sep),
                     unit: "",
                 ))
@@ -426,17 +416,15 @@ export DurationFormat.FormatToParts(
         parts := try FormatUnitFieldParts(self, a, number.DecVal.FromI64(0), "second", fstyles[6])
         return parts
     }
-    if gslice.Len() == 1 {
-        return gslice[0]
-    }
+    if gslice.Len() == 1 { return gslice[0] }
 
     // Join rendered unit groups using CLDR ListFormat(Unit, listStyle).
     lstyle := match self.opts.style {
         .Long { list.ListStyle.Long }
-        .Narrow { list.ListStyle.Narrow }
-        _ { list.ListStyle.Short }
+        .Narrow { .Narrow }
+        _ { .Short }
     }
-    lf := list.ListFormat.New(self.prov, &self.res, list.ListType.Unit, lstyle)
+    lf := list.ListFormat.New(self.prov, &self.res, .Unit, lstyle)
     var placeholders := List[str].New(a)
     for _ in 0..gslice.Len() {
         try placeholders.Push("X")
@@ -445,7 +433,7 @@ export DurationFormat.FormatToParts(
     var final_parts := List[DurationPart].New(a)
     var gidx := 0
     for lp in lparts {
-        if lp.kind == list.ListPartKind.Element {
+        if lp.kind == .Element {
             if gidx < gslice.Len() {
                 for dp in gslice[gidx] {
                     try final_parts.Push(dp)
@@ -454,7 +442,7 @@ export DurationFormat.FormatToParts(
             }
         } else {
             try final_parts.Push(DurationPart(
-                kind: number.PartKind.Literal,
+                kind: .Literal,
                 value: lp.value,
                 unit: "",
             ))

@@ -60,7 +60,7 @@ Decoder.Ensure(mut self, need: int): InputError!bool {
         want := if remaining < room { remaining + 1 } else { room }
         got := try self.src.Read(mut self.data[self.end..self.end + want])
         if got == 0 { return false }
-        if got > remaining { fail Invalid(problem: Problem.Limit) }
+        if got > remaining { fail Invalid(problem: .Limit) }
         self.end += got
         self.fetched += got
     }
@@ -76,21 +76,21 @@ Decoder.Has(&self, offset: int, text: str): bool {
 
 Decoder.First(mut self): InputError!void {
     n := self.boundary.Len() + 2
-    if !try self.Ensure(n + 2) { fail Invalid(problem: Problem.Truncated) }
-    if !self.Has(0, "--") || !self.Has(2, self.boundary) { fail Invalid(problem: Problem.Boundary) }
+    if !try self.Ensure(n + 2) { fail Invalid(problem: .Truncated) }
+    if !self.Has(0, "--") || !self.Has(2, self.boundary) { fail Invalid(problem: .Boundary) }
     if self.Has(n, "--") {
         self.closing = true
     } else if !self.Has(n, "\r\n") {
-        fail Invalid(problem: Problem.Boundary)
+        fail Invalid(problem: .Boundary)
     }
     self.start += n + 2
 }
 
 Decoder.Finish(mut self): InputError!void {
     if try self.Ensure(1) {
-        if !try self.Ensure(2) || !self.Has(0, "\r\n") { fail Invalid(problem: Problem.Trailing) }
+        if !try self.Ensure(2) || !self.Has(0, "\r\n") { fail Invalid(problem: .Trailing) }
         self.start += 2
-        if try self.Ensure(1) { fail Invalid(problem: Problem.Trailing) }
+        if try self.Ensure(1) { fail Invalid(problem: .Trailing) }
     }
     self.done = true
 }
@@ -98,14 +98,16 @@ Decoder.Finish(mut self): InputError!void {
 Decoder.HeaderBytes(mut self): InputError!int {
     var n := 0
     for n < self.head.Len() {
-        if !try self.Ensure(1) { fail Invalid(problem: Problem.Truncated) }
+        if !try self.Ensure(1) { fail Invalid(problem: .Truncated) }
         self.head[n] = self.data[self.start]
         self.start += 1
         n += 1
         if n >= 4 && self.head[n - 4] == 13 && self.head[n - 3] == 10 &&
-            self.head[n - 2] == 13 && self.head[n - 1] == 10 { return n - 4 }
+            self.head[n - 2] == 13 && self.head[n - 1] == 10 {
+            return n - 4
+        }
     }
-    fail Invalid(problem: Problem.Limit)
+    fail Invalid(problem: .Limit)
 }
 
 /// Borrow a header until the next mutable operation. Call Copy or Skip
@@ -113,7 +115,7 @@ Decoder.HeaderBytes(mut self): InputError!int {
 /// none confirms the final delimiter and EOF. Header work is linear in
 /// the bytes read. Errors other than a pending body are terminal.
 export Decoder.Next(mut self): InputError!?Header from self {
-    if self.failed || self.pending { fail Invalid(problem: Problem.State) }
+    if self.failed || self.pending { fail Invalid(problem: .State) }
     if self.done { return none }
     self.failed = true
     try Checkpoint(self.io)
@@ -123,9 +125,9 @@ export Decoder.Next(mut self): InputError!?Header from self {
         self.failed = false
         return none
     }
-    if self.count >= self.limits.parts { fail Invalid(problem: Problem.Limit) }
+    if self.count >= self.limits.parts { fail Invalid(problem: .Limit) }
     n := try self.HeaderBytes()
-    line := str.From(self.head[..n]) else fail Invalid(problem: Problem.Header)
+    line := str.From(self.head[..n]) else fail Invalid(problem: .Header)
     h := try ReadHeader(line, self.limits.headers)
     self.count += 1
     self.pending = true
@@ -146,20 +148,22 @@ Decoder.Delimiter(&self, offset: int): bool {
 /// a fixed boundary. A missing body gives State without consuming input.
 /// Discard partial output on a stream error or cancellation.
 export Decoder.Copy(mut self, w: mut Writer): InputError|WriteError!int {
-    if self.failed || !self.pending { fail Invalid(problem: Problem.State) }
+    if self.failed || !self.pending { fail Invalid(problem: .State) }
     self.failed = true
     var size := 0
     look := 6 + self.boundary.Len()
     for {
         try Checkpoint(self.io)
-        if !try self.Ensure(1) { fail Invalid(problem: Problem.Truncated) }
+        if !try self.Ensure(1) { fail Invalid(problem: .Truncated) }
         if self.data[self.start] == 13 && !try self.Ensure(look) {
-            fail Invalid(problem: Problem.Truncated)
+            fail Invalid(problem: .Truncated)
         }
         var stop := self.start
         for stop < self.end {
             if self.data[stop] == 13 &&
-                (self.end - stop < look || self.Delimiter(stop - self.start)) { break }
+                (self.end - stop < look || self.Delimiter(stop - self.start)) {
+                break
+            }
             stop += 1
         }
         if stop == self.start {
@@ -169,7 +173,7 @@ export Decoder.Copy(mut self, w: mut Writer): InputError|WriteError!int {
         }
         n := stop - self.start
         if n > self.limits.part - size || n > self.limits.total - self.total {
-            fail Invalid(problem: Problem.Limit)
+            fail Invalid(problem: .Limit)
         }
         try w.Bytes(self.data[self.start..stop])
         self.start = stop

@@ -122,7 +122,7 @@ MakePipe(a: &Arena, port: uint, key: u64, child_reads: bool): record.Error!Pipe 
         pid := windows.GetCurrentProcessId()
         for attempt in 0..PipeNameTries {
             n := PipeNames.Add(1)
-            name := try Wide(a, try a.Fmt("\\\\.\\pipe\\mk-sandbox-{pid}-{n}", (pid, n)))
+            name := try Wide(a, try a.Fmt("\\\\.\\pipe\\mk-sandbox-{pid}-{n}"))
             ours := windows.CreateNamedPipeW(
                 raw.Data(name),
                 Cast[u32](direction | windows.FileFlagOverlapped | windows.FileFlagFirstPipeInstance),
@@ -175,9 +175,7 @@ MakePort(job: uint): record.Failed!Handle {
             0,
             1,
         )
-        if raw.IsNull(h) {
-            fail record.Failed(code: LastError(), op: "CreateIoCompletionPort")
-        }
+        if raw.IsNull(h) { fail record.Failed(code: LastError(), op: "CreateIoCompletionPort") }
         port := Handle(value: raw.Addr(h))
         onerr port.Close()
         var link := windows.JobobjectAssociateCompletionPort(
@@ -299,24 +297,26 @@ export Launch(a: &Arena, io: Io, request: &record.Request): record.Error!Child {
         )
         list := try AttributeList(a)
         defer windows.DeleteProcThreadAttributeList(list)
-        try Attribute(
-            list,
-            windows.ProcThreadAttributeHandleListConst,
-            raw.PtrCast[uint, void](raw.Data(inherited[..])),
-            inherited.Len() * SizeOf[uint](),
-        )
-        try Attribute(
-            list,
-            windows.ProcThreadAttributeJobListConst,
-            raw.PtrCast[uint, void](raw.Data(&jobs)),
-            SizeOf[uint](),
-        )
-        try Attribute(
-            list,
-            windows.ProcThreadAttributeSecurityCapabilitiesConst,
-            raw.PtrCast[windows.SecurityCapabilities, void](raw.OfMut(mut security)),
-            SizeOf[windows.SecurityCapabilities](),
-        )
+        try {
+            Attribute(
+                list,
+                windows.ProcThreadAttributeHandleListConst,
+                raw.PtrCast[uint, void](raw.Data(inherited[..])),
+                inherited.Len() * SizeOf[uint](),
+            )
+            Attribute(
+                list,
+                windows.ProcThreadAttributeJobListConst,
+                raw.PtrCast[uint, void](raw.Data(&jobs)),
+                SizeOf[uint](),
+            )
+            Attribute(
+                list,
+                windows.ProcThreadAttributeSecurityCapabilitiesConst,
+                raw.PtrCast[windows.SecurityCapabilities, void](raw.OfMut(mut security)),
+                SizeOf[windows.SecurityCapabilities](),
+            )
+        }
         if request.deny_children {
             try Attribute(
                 list,
@@ -358,9 +358,7 @@ export Launch(a: &Arena, io: Io, request: &record.Request): record.Error!Child {
             ),
             Create,
         ) else { Creation(code: ErrorOperationAborted, ..zero) }
-        if made.process == 0 {
-            fail record.Failed(code: made.code, op: "CreateProcessAsUserW")
-        }
+        if made.process == 0 { fail record.Failed(code: made.code, op: "CreateProcessAsUserW") }
         return Child(
             process: made.process,
             thread: made.thread,

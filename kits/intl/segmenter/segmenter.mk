@@ -64,13 +64,9 @@ export Segmenter.New(p: &blob.Provider, gran: Granularity, input: str): Segmente
 // Decodes one UTF-8 scalar at b[i..] and returns (cp, byte_len).
 DecodeUtf8(b: []u8, i: int): (cp: u32, width: int) {
     n := b.Len()
-    if i >= n {
-        return (cp: 0, width: 0)
-    }
+    if i >= n { return (cp: 0, width: 0) }
     b0 := b[i]
-    if b0 < 0x80 {
-        return (cp: u32(b0), width: 1)
-    }
+    if b0 < 0x80 { return (cp: u32(b0), width: 1) }
     if (b0 & 0xE0) == 0xC0 && i + 1 < n {
         cp := ((u32(b0) & 0x1F) << 6) | (u32(b[i + 1]) & 0x3F)
         return (cp, width: 2)
@@ -103,12 +99,8 @@ IsWordLikeCodePoint(cp: u32): bool {
     if (cp >= 0x30 && cp <= 0x39) || (cp >= 0x41 && cp <= 0x5A) || (cp >= 0x61 && cp <= 0x7A) {
         return true
     }
-    if cp < 0x80 {
-        return false
-    }
-    if IsCjkOrSeAsian(cp) {
-        return true
-    }
+    if cp < 0x80 { return false }
+    if IsCjkOrSeAsian(cp) { return true }
     // Unicode letters, numbers, Hangul, Cyrillic, Greek, Arabic, Hebrew, Devanagari, Latin-Ext.
     if (cp >= 0x00C0 && cp <= 0x02AF && cp != 0x00D7 && cp != 0x00F7) ||
         (cp >= 0x0370 && cp <= 0x052F) ||
@@ -127,12 +119,8 @@ SegmentIsWordLike(s: str): bool {
     var i := 0
     for i < b.Len() {
         d := DecodeUtf8(b, i)
-        if d.width == 0 {
-            break
-        }
-        if IsWordLikeCodePoint(d.cp) {
-            return true
-        }
+        if d.width == 0 { break }
+        if IsWordLikeCodePoint(d.cp) { return true }
         i += d.width
     }
     return false
@@ -142,18 +130,14 @@ SegmentIsWordLike(s: str): bool {
 DictNextEnd(p: &blob.Provider, s: str, pos: int, limit: int): int {
     b := s.AsBytes()
     first := DecodeUtf8(b, pos)
-    if first.width == 0 {
-        return limit
-    }
+    if first.width == 0 { return limit }
     // Try longest dictionary match up to 6 scalars (24 bytes max).
     var ends: [6]int = [0; 6]
     var scount := 0
     var cur := pos
     for scount < 6 && cur < limit {
         d := DecodeUtf8(b, cur)
-        if d.width == 0 || !IsCjkOrSeAsian(d.cp) {
-            break
-        }
+        if d.width == 0 || !IsCjkOrSeAsian(d.cp) { break }
         cur += d.width
         ends[scount] = cur
         scount += 1
@@ -162,9 +146,7 @@ DictNextEnd(p: &blob.Provider, s: str, pos: int, limit: int): int {
         var k := scount - 1
         for k >= 1 {
             cand := b[pos..ends[k]]
-            if p.ListContains(p.segd, 0, cand) {
-                return ends[k]
-            }
+            if p.ListContains(p.segd, 0, cand) { return ends[k] }
             k -= 1
         }
     }
@@ -224,9 +206,7 @@ export Segmenter.Next(mut self): ?Segment from self.text {
                 // before applying longest-match dictionary segmentation.
                 for run_end < b.Len() {
                     dn := DecodeUtf8(b, run_end)
-                    if dn.width == 0 || !IsCjkOrSeAsian(dn.cp) {
-                        break
-                    }
+                    if dn.width == 0 || !IsCjkOrSeAsian(dn.cp) { break }
                     bnext := self.bounds.Next() else break
                     run_end = bnext
                 }
@@ -271,9 +251,7 @@ export Segmenter.Containing(
     input: str,
     byte_index: int,
 ): ?Segment from input {
-    if byte_index < 0 || byte_index >= input.Len() {
-        return none
-    }
+    if byte_index < 0 || byte_index >= input.Len() { return none }
     for seg in Segmenter.New(p, gran, input) {
         if byte_index >= seg.index && byte_index < seg.end {
             return some(Segment(

@@ -23,9 +23,7 @@ SameBits(a: Vec3, b: Vec3): bool {
 // A finite number of any exponent and sign, at most `limit` in size.
 Within(rng: mut math.Rng, limit: f64): f64 {
     x := f64.FromBits(rng.U64())
-    if math.Abs(x) <= limit {
-        return x
-    }
+    if math.Abs(x) <= limit { return x }
     // One in four at the limit itself, the rest anywhere near it.
     return if rng.Below(4) == 0 { limit } else { -limit * rng.Float() }
 }

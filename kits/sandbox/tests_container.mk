@@ -44,7 +44,7 @@ IsThere(io: Io, path: str): bool {
 // Expect names on the test's output what does not hold.
 Expect(sys: &System, ok: bool, what: str): Unexpected|WriteError!void {
     if !ok {
-        try sys.Print("expected {what}\n", (what))
+        try sys.Print("expected {what}\n")
         fail Unexpected
     }
 }
@@ -71,7 +71,7 @@ AssertUnsupported(a: &Arena, io: Io, name: str) {
         ok(_) { Assert(false) }
         err(e) { Assert(IsUnsupportedTargetErr(e)) }
     }
-    match container.CreateDirectory(a, io, name, Grant.Read) {
+    match container.CreateDirectory(a, io, name, .Read) {
         ok(_) { Assert(false) }
         err(e) { Assert(IsUnsupportedTargetErr(e)) }
     }
@@ -96,24 +96,24 @@ test "Sandbox removal reports a directory that had to stay" {
 // came of it. Without containers it only checks that each call says so.
 WithLive(sys: &System, name: str, body: fn(&System, &Live): LiveError!void) {
     a := sys.arena
-    if !Current.Supports(Facility.AppContainer) {
+    if !Current.Supports(.AppContainer) {
         AssertUnsupported(a, sys.io, name)
         return
     }
     temp := fs.TempDir(a, sys.io).Must()
-    dir := a.Fmt("{temp}\\{name}", (temp, name)).Must()
+    dir := a.Fmt("{temp}\\{name}").Must()
     var shared := fs.DefaultOptions
     shared.write = true
     shared.create = true
-    lock := fs.OpenWith(sys.io, a.Fmt("{dir}.lock", (dir)).Must(), shared).Must()
+    lock := fs.OpenWith(sys.io, a.Fmt("{dir}.lock").Must(), shared).Must()
     defer lock.Abandon()
-    lock.Lock(sys.io, fs.LockMode.Exclusive).Must()
+    lock.Lock(sys.io, .Exclusive).Must()
     RemoveContainerDirectory(a, sys.io, dir).Must()
     var held := true
     scope s := sys.io.Scope() {
         s.CancelAfter(time.Seconds(PatienceSeconds))
         body(sys, &Live(name, dir)) else e {
-            sys.Print("{name}: {e}\n", (name, e)).Must()
+            sys.Print("{name}: {e}\n").Must()
             held = false
         }
     }
@@ -132,8 +132,8 @@ struct Staged {
 Stage(sys: &System, live: &Live): LiveError!Staged from sys, live {
     a := sys.arena
     container := try RegisterAppContainer(a, sys.io, live.name)
-    try container.CreateDirectory(a, sys.io, live.dir, Grant.Read)
-    exe := try a.Fmt("{dir}\\child.exe", (dir: live.dir))
+    try container.CreateDirectory(a, sys.io, live.dir, .Read)
+    exe := try a.Fmt("{live.dir}\\child.exe")
     _ = try fs.Copy(sys.io, try proc.Executable(a, sys.io), exe)
     return Staged(container, exe)
 }
@@ -168,21 +168,23 @@ ActConfined(sys: &System): LiveError!void {
         var buf: [4096]u8 = [0; 4096]
         for {
             n := try input.Read(mut buf)
-            if n == 0 {
-                break
-            }
+            if n == 0 { break }
             try out.Bytes(buf[0..n])
         }
-        try Print(mut errors, "{g} {x}", (g: sys.Env("GREETING") else { "" }, x: sys.args[3]))
-        try out.Flush()
-        try errors.Flush()
+        try {
+            Print(mut errors, "{g} {x}", (g: sys.Env("GREETING") else { "" }, x: sys.args[3]))
+            out.Flush()
+            errors.Flush()
+        }
         proc.Exit(7)
     }
     if mode == "settle" {
         folder := sys.Env("LOCALAPPDATA") else { "" }
-        try fs.WriteAll(sys.io, try sys.arena.Fmt("{folder}\\mine.txt", (folder)), b"settled")
-        try out.Str(folder)
-        try out.Flush()
+        try {
+            fs.WriteAll(sys.io, try sys.arena.Fmt("{folder}\\mine.txt"), b"settled")
+            out.Str(folder)
+            out.Flush()
+        }
         proc.Exit(0)
     }
     if mode == "deaf" {
@@ -227,13 +229,11 @@ Hide(sys: &System, mode: str): LiveError!void {
     a := sys.arena
     io := sys.io
     folder := sys.Env("LOCALAPPDATA") else { "" }
-    path := try a.Fmt("{folder}\\hidden.bin", (folder))
+    path := try a.Fmt("{folder}\\hidden.bin")
     file := try fs.Create(io, path)
     defer file.Abandon()
     try fs.Remove(io, path)
-    if IsThere(io, path) {
-        fail Unexpected
-    }
+    if IsThere(io, path) { fail Unexpected }
     block := try a.Slice[u8](1 << 20)
     var at := 0
     for at < HiddenBytes {
@@ -241,8 +241,8 @@ Hide(sys: &System, mode: str): LiveError!void {
         at += if mode == "hide without end" { 0 } else { n }
     }
     if mode == "hide and wait" {
-        try fs.WriteAll(io, try a.Fmt("{folder}\\done", (folder)), b"")
-        for !IsThere(io, try a.Fmt("{folder}\\go", (folder))) {
+        try fs.WriteAll(io, try a.Fmt("{folder}\\done"), b"")
+        for !IsThere(io, try a.Fmt("{folder}\\go")) {
             try io.Sleep(time.Millis(10))
         }
     }
@@ -262,33 +262,39 @@ ProfileLife(sys: &System, live: &Live): LiveError!void {
     try Expect(sys, derived.Sid() == first.Sid(), "the derived SID")
     // What a killed run leaves: the profile, with a file in its folder.
     folder := (try derived.Folder(a, io)) else fail Unexpected
-    left := try a.Fmt("{folder}\\left.txt", (folder))
+    left := try a.Fmt("{folder}\\left.txt")
     try fs.WriteAll(io, left, b"stale")
     again := try RegisterAppContainer(a, io, live.name)
-    try Expect(sys, again.Sid() == first.Sid(), "the SID after registering again")
-    try Expect(sys, !IsThere(io, left), "a cleared profile folder")
-    try Expect(sys, !first.HasResidue() && !again.HasResidue(), "no residue")
-    try again.CreateDirectory(a, io, live.dir, Grant.Modify)
-    try fs.WriteAll(io, try a.Fmt("{dir}\\mine.txt", (dir: live.dir)), b"mine")
-    match again.CreateDirectory(a, io, live.dir, Grant.Read) {
+    try {
+        Expect(sys, again.Sid() == first.Sid(), "the SID after registering again")
+        Expect(sys, !IsThere(io, left), "a cleared profile folder")
+        Expect(sys, !first.HasResidue() && !again.HasResidue(), "no residue")
+        again.CreateDirectory(a, io, live.dir, .Modify)
+        fs.WriteAll(io, try a.Fmt("{live.dir}\\mine.txt"), b"mine")
+    }
+    match again.CreateDirectory(a, io, live.dir, .Read) {
         ok(_) { try Expect(sys, false, "a refusal to change a directory that exists") }
         err(e) { try Expect(sys, IsOsCode(e, 183), "code 183") }
     }
-    try RemoveAppContainer(a, io, live.name)
-    try Expect(sys, (try again.Folder(a, io)).IsNone(), "no folder without a profile")
-    try Expect(sys, !IsThere(io, folder), "a removed profile folder")
+    try {
+        RemoveAppContainer(a, io, live.name)
+        Expect(sys, (try again.Folder(a, io)).IsNone(), "no folder without a profile")
+        Expect(sys, !IsThere(io, folder), "a removed profile folder")
+    }
     whole := folder[..folder.Len() - "\\AC".Len()]
-    try Expect(sys, whole.EndsWith(live.name) && !IsThere(io, whole), "nothing of the profile")
-    try RemoveAppContainer(a, io, live.name)
-    // The directory is the caller's and outlives the profile.
-    try Expect(sys, IsThere(io, live.dir), "the caller's directory")
+    try {
+        Expect(sys, whole.EndsWith(live.name) && !IsThere(io, whole), "nothing of the profile")
+        RemoveAppContainer(a, io, live.name)
+        // The directory is the caller's and outlives the profile.
+        Expect(sys, IsThere(io, live.dir), "the caller's directory")
+    }
     // One that is only below it was not made by CreateDirectory.
-    inner := try a.Fmt("{dir}\\inner", (dir: live.dir))
+    inner := try a.Fmt("{live.dir}\\inner")
     try fs.MakeDirAll(io, inner)
     for path in [
         inner,
-        try a.Fmt("{inner}\\..", (inner)),
-        try a.Fmt("{dir}\\mine.txt", (dir: live.dir)),
+        try a.Fmt("{inner}\\.."),
+        try a.Fmt("{live.dir}\\mine.txt"),
     ] {
         match RemoveContainerDirectory(a, io, path) {
             ok(_) { try Expect(sys, false, "a refusal to remove a wrong path") }
@@ -325,24 +331,26 @@ CleanRuns(sys: &System, live: &Live): LiveError!void {
             input[i] = Trunc[u8](i * 7 + i / 251)
         }
         r := try RunMode(sys, live, &container, exe, "echo", limits, input[..])
-        try Expect(sys, (try a.Fmt("{e}", (e: r.end))) == "exited 7", "exit code 7")
-        try Expect(sys, simd.Equal(r.output, input[..]), "the input back")
-        try Expect(sys, simd.Equal(r.errors, b"hello two words"), "the variable and the argument")
-        try Expect(sys, r.peak_memory_bytes > 0, "a peak")
-        try Expect(sys, r.peak_memory_bytes <= limits.memory_bytes, "a peak within the limit")
-        try Expect(sys, r.elapsed.Nanos() > 0, "the time")
+        try {
+            Expect(sys, (try a.Fmt("{r.end}")) == "exited 7", "exit code 7")
+            Expect(sys, simd.Equal(r.output, input[..]), "the input back")
+            Expect(sys, simd.Equal(r.errors, b"hello two words"), "the variable and the argument")
+            Expect(sys, r.peak_memory_bytes > 0, "a peak")
+            Expect(sys, r.peak_memory_bytes <= limits.memory_bytes, "a peak within the limit")
+            Expect(sys, r.elapsed.Nanos() > 0, "the time")
+        }
         streams := Cast[u64](r.output.Len() + r.errors.Len())
         try Expect(sys, r.written_bytes == streams, "both streams counted and nothing else")
     }
     settled := try RunMode(sys, live, &container, exe, "settle", limits, b"")
     folder := (try container.Folder(a, sys.io)) else fail Unexpected
     try Expect(sys, simd.Equal(settled.output, folder.AsBytes()), "the folder the program sees")
-    mine := try fs.ReadBytes(a, sys.io, try a.Fmt("{folder}\\mine.txt", (folder)))
+    mine := try fs.ReadBytes(a, sys.io, try a.Fmt("{folder}\\mine.txt"))
     try Expect(sys, simd.Equal(mine, b"settled"), "what the program left in it")
     // More input than the pipe holds, for a program that reads none of it.
     unread := try a.Slice[u8](limits.input_bytes)
     deaf := try RunMode(sys, live, &container, exe, "deaf", limits, unread[..])
-    try Expect(sys, (try a.Fmt("{e}", (e: deaf.end))) == "exited 3", "exit code 3")
+    try Expect(sys, (try a.Fmt("{deaf.end}")) == "exited 3", "exit code 3")
     // Windows opens the program itself with the rights of this process. The
     // greatest bounds that a preview takes are fine for a run as well.
     own := try proc.Executable(a, sys.io)
@@ -350,7 +358,7 @@ CleanRuns(sys: &System, live: &Live): LiveError!void {
     limits.memory_bytes = 0xFFFF_FFFF_FFFF_FFFF
     limits.processes = 0xFFFF_FFFF
     r := try RunMode(sys, live, &container, own, "deaf", limits, b"")
-    try Expect(sys, (try a.Fmt("{e}", (e: r.end))) == "exited 3", "a program without a grant")
+    try Expect(sys, (try a.Fmt("{r.end}")) == "exited 3", "a program without a grant")
     try CleanRefusals(sys, live, &container, exe)
 }
 
@@ -364,12 +372,14 @@ CleanRefusals(sys: &System, live: &Live, container: &AppContainer, exe: str): Li
         err(InvalidRule) {}
         err(e) { fail e }
     }
-    missing := try a.Fmt("{exe}.exe", (exe))
+    missing := try a.Fmt("{exe}.exe")
     try RefusedAs(sys, live, container, missing, 2)
     nowhere := Live(name: live.name, dir: missing)
-    try RefusedAs(sys, &nowhere, container, exe, 267)
-    try RemoveAppContainer(a, sys.io, live.name)
-    try RefusedAs(sys, live, container, exe, 2)
+    try {
+        RefusedAs(sys, &nowhere, container, exe, 267)
+        RemoveAppContainer(a, sys.io, live.name)
+        RefusedAs(sys, live, container, exe, 2)
+    }
 }
 
 // RefusedAs expects Windows to refuse to start exe with this code.
@@ -383,7 +393,7 @@ RefusedAs(
     match RunMode(sys, live, container, exe, "echo", DefaultConfinedLimits(), b"") {
         ok(_) { try Expect(sys, false, "a refusal to start") }
         err(OsFailed(code, op)) {
-            try sys.Print("{op} answered {code}\n", (op, code))
+            try sys.Print("{op} answered {code}\n")
             try Expect(sys, code == want, "another code")
         }
         err(e) { fail e }
@@ -403,9 +413,9 @@ UnrunMismatch(sys: &System, live: &Live): LiveError!void {
     a := sys.arena
     io := sys.io
     Staged(container, exe) := try Stage(sys, live)
-    out := try a.Fmt("{dir}\\out", (dir: live.dir))
-    try container.CreateDirectory(a, io, out, Grant.Modify)
-    mark := try a.Fmt("{out}\\mark.txt", (out))
+    out := try a.Fmt("{live.dir}\\out")
+    try container.CreateDirectory(a, io, out, .Modify)
+    mark := try a.Fmt("{out}\\mark.txt")
     args: [3]str = [sys.args[1], "mark", mark]
     env: [1]str = [try a.Fmt("LOCALAPPDATA={v}", (v: sys.Env("LOCALAPPDATA") else { "" }))]
     command := NewConfinedCommand(exe, &args, &env, live.dir)
@@ -490,9 +500,9 @@ BoundedRuns(sys: &System, live: &Live): LiveError!void {
     ends := ["output limit", "error limit", "memory", "exited 101"]
     for i, mode in ["flood", "flood errors", "eat", "panic"] {
         r := try RunMode(sys, live, &container, exe, mode, limits, b"")
-        said := try a.Fmt("{e}", (e: r.end))
+        said := try a.Fmt("{r.end}")
         if said != ends[i] {
-            try sys.Print("{mode} ended with {said}\n", (mode, said))
+            try sys.Print("{mode} ended with {said}\n")
             try Expect(sys, false, "another end")
         }
         try Expect(
@@ -508,7 +518,7 @@ BoundedRuns(sys: &System, live: &Live): LiveError!void {
     }
     limits.wall = time.Millis(300)
     late := try RunMode(sys, live, &container, exe, "wait", limits, b"")
-    try Expect(sys, (try a.Fmt("{e}", (e: late.end))) == "deadline", "a deadline")
+    try Expect(sys, (try a.Fmt("{late.end}")) == "deadline", "a deadline")
     try Expect(sys, late.elapsed.Nanos() >= limits.wall.Nanos(), "the whole time to run")
     limits.wall = time.Seconds(30)
     millis: [2]i64 = [300, 0]
@@ -516,7 +526,7 @@ BoundedRuns(sys: &System, live: &Live): LiveError!void {
         scope s := sys.io.Scope() {
             s.CancelAfter(time.Millis(after))
             r := try RunMode(sys, live, &container, exe, "wait", limits, b"")
-            try Expect(sys, (try a.Fmt("{e}", (e: r.end))) == "canceled", "a cancellation")
+            try Expect(sys, (try a.Fmt("{r.end}")) == "canceled", "a cancellation")
         }
     }
 }
@@ -537,15 +547,17 @@ BusyRuns(sys: &System, live: &Live): LiveError!void {
     most := time.Millis(200)
     limits.processor = some(most)
     busy := try RunMode(sys, live, &container, exe, "spin", limits, b"")
-    try Expect(sys, (try a.Fmt("{e}", (e: busy.end))) == "processor limit", "an end to it")
+    try Expect(sys, (try a.Fmt("{busy.end}")) == "processor limit", "an end to it")
     try Expect(sys, busy.processor.Nanos() > most.Nanos(), "a count past the limit")
     // It waits for longer than it may work, and the wait does not count.
     limits.wall = time.Millis(1500)
     limits.processor = some(time.Seconds(1))
     idle := try RunMode(sys, live, &container, exe, "wait", limits, b"")
-    try Expect(sys, (try a.Fmt("{e}", (e: idle.end))) == "deadline", "a program that only waits")
-    try Expect(sys, idle.elapsed.Nanos() >= limits.wall.Nanos(), "the whole time to run")
-    try Expect(sys, idle.processor.Nanos() < idle.elapsed.Nanos(), "less work than time")
+    try {
+        Expect(sys, (try a.Fmt("{idle.end}")) == "deadline", "a program that only waits")
+        Expect(sys, idle.elapsed.Nanos() >= limits.wall.Nanos(), "the whole time to run")
+        Expect(sys, idle.processor.Nanos() < idle.elapsed.Nanos(), "less work than time")
+    }
 }
 
 test "Sandbox containers count and bound what is written to a file without a name" (sys: &System) {
@@ -567,7 +579,7 @@ HiddenRuns(sys: &System, live: &Live): LiveError!void {
     scope s := io.Scope() {
         s.go LookInside(sys.heap, io, folder, mut seen)
         r := try RunMode(sys, live, &container, exe, "hide and wait", limits, b"")
-        try Expect(sys, (try a.Fmt("{e}", (e: r.end))) == "exited 0", "a program that hides bytes")
+        try Expect(sys, (try a.Fmt("{r.end}")) == "exited 0", "a program that hides bytes")
         try Expect(sys, r.written_bytes == Cast[u64](HiddenBytes), "every hidden byte")
     }
     try Expect(sys, seen == 0, "a folder in which none of them is seen")
@@ -577,23 +589,23 @@ HiddenRuns(sys: &System, live: &Live): LiveError!void {
     for over, want in ends {
         limits.written_bytes = some(Cast[u64](HiddenBytes - over))
         r := try RunMode(sys, live, &container, exe, "hide", limits, b"")
-        try Expect(sys, (try a.Fmt("{e}", (e: r.end))) == want, want)
+        try Expect(sys, (try a.Fmt("{r.end}")) == want, want)
         try Expect(sys, r.written_bytes == Cast[u64](HiddenBytes), "the whole count")
     }
     limits.written_bytes = some(Cast[u64](HiddenBytes))
     endless := try RunMode(sys, live, &container, exe, "hide without end", limits, b"")
-    try Expect(sys, (try a.Fmt("{e}", (e: endless.end))) == "write limit", "an end to it")
+    try Expect(sys, (try a.Fmt("{endless.end}")) == "write limit", "an end to it")
     try Expect(sys, endless.written_bytes > Cast[u64](HiddenBytes), "a count past the limit")
     // A limit of nothing lets a silent program end, and one byte is too many.
     limits.written_bytes = some(0)
     silent := try RunMode(sys, live, &container, exe, "deaf", limits, b"")
     try Expect(
         sys,
-        (try a.Fmt("{e}", (e: silent.end))) == "exited 3",
+        (try a.Fmt("{silent.end}")) == "exited 3",
         "a program that writes nothing",
     )
     loud := try RunMode(sys, live, &container, exe, "echo", limits, b"")
-    try Expect(sys, (try a.Fmt("{e}", (e: loud.end))) == "write limit", "a stream that counts")
+    try Expect(sys, (try a.Fmt("{loud.end}")) == "write limit", "a stream that counts")
 }
 
 // LookInside waits for the program to say that it is done, adds up the files
@@ -601,12 +613,12 @@ HiddenRuns(sys: &System, live: &Live): LiveError!void {
 LookInside(h: &Heap, io: Io, folder: str, seen: mut i64) {
     var a := Arena.New(h) else return
     defer a.Free()
-    done := a.Fmt("{folder}\\done", (folder)) else return
+    done := a.Fmt("{folder}\\done") else return
     for !IsThere(io, done) {
         io.Sleep(time.Millis(10)) else return
     }
     *seen = SizeBelow(&a, io, folder) else { -1 }
-    fs.WriteAll(io, a.Fmt("{folder}\\go", (folder)) else return, b"") else return
+    fs.WriteAll(io, a.Fmt("{folder}\\go") else return, b"") else return
 }
 
 SizeBelow(a: &Arena, io: Io, folder: str): LiveError!i64 {
@@ -615,8 +627,8 @@ SizeBelow(a: &Arena, io: Io, folder: str): LiveError!i64 {
     defer dir.Close()
     for entry := (try dir.Next(a, io)) {
         name := entry.name.Str() else fail Unexpected
-        info := try fs.Stat(io, try a.Fmt("{folder}\\{name}", (folder, name)))
-        total += if info.kind == fs.Kind.File { info.size } else { 0 }
+        info := try fs.Stat(io, try a.Fmt("{folder}\\{name}"))
+        total += if info.kind == .File { info.size } else { 0 }
     }
     return total
 }

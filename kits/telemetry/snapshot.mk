@@ -38,11 +38,8 @@ export Registry.Capture(&self, dst: mut []Sample): Short!Snapshot from self, dst
         guard := self.cells[i].Lock()
         var r := *guard.Ref()
         guard.Unlock()
-        match item.kind {
-            .Histogram(bounds) {
-                for j in 0..bounds.Len() { r.buckets[j + 1] += r.buckets[j] }
-            }
-            _ {}
+        if item.kind is .Histogram(bounds) {
+            for j in 0..bounds.Len() { r.buckets[j + 1] += r.buckets[j] }
         }
         dst[i] = Sample(reading: r)
     }
@@ -69,7 +66,7 @@ export noalloc nosuspend Snapshot.At(&self, i: int): ?(series: Series, value: Va
     r := &self.samples[i].reading
     value := match series.kind {
         .Counter { Value.Counter(total: r.total) }
-        .Gauge { Value.Gauge(level: r.level) }
+        .Gauge { .Gauge(level: r.level) }
         .Histogram(bounds) {
             Value.Histogram(count: r.count, sum: r.total, buckets: r.buckets[..bounds.Len() + 1])
         }

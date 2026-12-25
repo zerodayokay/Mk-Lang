@@ -43,7 +43,7 @@ test "Redis-Limits largest line limit reads one byte at a time" (sys: &System) {
     alloc := sys.heap.Alloc()
     var rx := try RespReader.New(alloc, Limits(max_line_bytes: HugeLimit, ..zero))
     defer rx.Free(alloc)
-    v := try rx.ReadValue(alloc, sys.arena, sys.io, TransportRef.Plain(conn: &conn))
+    v := try rx.ReadValue(alloc, sys.arena, sys.io, .Plain(conn: &conn))
     Assert(try v.AsStr() == "PONG")
 }
 
@@ -51,7 +51,7 @@ test "Redis-Limits failed command growth preserves earlier requests and permits 
     payload := try sys.arena.Slice[u8](7200)
     text := str.From(payload[..]).Must()
     strings := ["SET", "entry", text]
-    args := [Arg.Str(s: "SET"), Arg.Str(s: "entry"), Arg.Bytes(b: payload[..])]
+    args := [Arg.Str(s: "SET"), .Str(s: "entry"), .Bytes(b: payload[..])]
     for typed in [false, true] {
         for persistent in [false, true] {
             var all := false
@@ -127,10 +127,10 @@ test "Redis-Limits distinguish frame limits from pipeline allowances" (sys: &Sys
             conn := net.NewConn[SplitTransport](sys.heap, box).Must()
             var client := Client(
                 heap: sys.heap,
-                transport: RedisTransport.Plain(conn),
+                transport: .Plain(conn),
                 rx: RespReader.New(alloc, Limits(max_bulk_bytes: bulk, ..zero)).Must(),
                 tx: HeapList[u8].New(alloc),
-                protocol: Protocol.Resp3,
+                protocol: .Resp3,
                 ..zero
             )
             defer client.Abandon()
@@ -166,10 +166,7 @@ test "Redis-Limits distinguish frame limits from pipeline allowances" (sys: &Sys
             match again.ExecBounded(sys.arena, sys.io, 100) {
                 ok(_) { Assert(false) }
                 err(e) {
-                    match e {
-                        DirtyConn {}
-                        _ { Assert(false) }
-                    }
+                    if !(e is DirtyConn) { Assert(false) }
                     again.Discard()
                 }
             }
@@ -203,10 +200,7 @@ test "Redis-Limits pipeline accounting ends at the last reply and preserves type
         Assert(pre.Bytes() == 14)
         var caught := false
         _ = pre.ExecBounded(sys.arena, io, 2) else e {
-            caught = match e {
-                ReplyLimit { true }
-                _ { false }
-            }
+            caught = e is ReplyLimit
             pre.Discard()
         }
         Assert(caught && !c.IsDirty())
@@ -245,20 +239,14 @@ test "Redis-Limits pipeline accounting ends at the last reply and preserves type
         too_small.Ping().Must()
         caught = false
         _ = too_small.ExecBounded(sys.arena, io, 13) else e {
-            caught = match e {
-                ReplyLimit { true }
-                _ { false }
-            }
+            caught = e is ReplyLimit
             too_small.Discard()
         }
         Assert(caught && c.IsDirty())
         match c.Ping(io) {
             ok(_) { Assert(false) }
             err(e) {
-                match e {
-                    DirtyConn {}
-                    _ { Assert(false) }
-                }
+                if !(e is DirtyConn) { Assert(false) }
             }
         }
         srv.Cancel()
@@ -311,7 +299,7 @@ test "Redis-Limits batch scratch stays bounded and closing early drains per-comm
             Assert(counted.Live() == 0 && !c.IsDirty())
             sys.Print(
                 "1024 PING streaming={streaming} result peak={bytes}\n",
-                (streaming, bytes: counted.Peak()),
+                (bytes: counted.Peak()),
             ).Must()
         }
         initial := ["a"]
@@ -365,10 +353,7 @@ test "Redis-Limits pool discards unread, exhausted and canceled batches" (sys: &
                 if kind == 1 {
                     var limited := false
                     replies.Close(io) else e {
-                        limited = match e {
-                            ReplyLimit { true }
-                            _ { false }
-                        }
+                        limited = e is ReplyLimit
                         replies.Discard()
                     }
                     Assert(limited)
@@ -377,10 +362,7 @@ test "Redis-Limits pool discards unread, exhausted and canceled batches" (sys: &
                     scope deadline := io.Scope() {
                         deadline.CancelAfter(time.Millis(3))
                         _ = replies.Next(sys.arena, io) else e {
-                            canceled = match e {
-                                Canceled { true }
-                                _ { false }
-                            }
+                            canceled = e is Canceled
                             none
                         }
                     }
@@ -420,10 +402,10 @@ test "Redis-Limits refuse every result allocation before and after a flush" (sys
             conn := net.NewConn[SplitTransport](sys.heap, box).Must()
             var client := Client(
                 heap: sys.heap,
-                transport: RedisTransport.Plain(conn),
+                transport: .Plain(conn),
                 rx: RespReader.New(alloc, DefaultLimits()).Must(),
                 tx: HeapList[u8].New(alloc),
-                protocol: Protocol.Resp3,
+                protocol: .Resp3,
                 ..zero
             )
             defer client.Abandon()
@@ -449,10 +431,7 @@ test "Redis-Limits refuse every result allocation before and after a flush" (sys
                 }
                 err(e) {
                     pipe.Discard()
-                    match e {
-                        OutOfMemory {}
-                        _ { Assert(false) }
-                    }
+                    if !(e is OutOfMemory) { Assert(false) }
                     Assert(failer.Failed() > 0)
                     Assert(client.IsDirty() == (sent.Load() > 0))
                     Assert(client.IsDirty() == (at > 1))
@@ -463,7 +442,7 @@ test "Redis-Limits refuse every result allocation before and after a flush" (sys
             if reached {
                 sys.Print(
                     "reply allocation sites={n} persistent={persistent}\n",
-                    (n: at - 1, persistent),
+                    (n: at - 1),
                 ).Must()
                 Assert(at > 2)
                 break

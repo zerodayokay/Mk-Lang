@@ -9,22 +9,26 @@ Numbers(w: mut Writer, values: []u64): WriteError!void {
     try w.Str("[")
     for i, v in values {
         if i != 0 { try w.Str(",") }
-        try Print(w, "{v}", (v))
+        try Print(w, "{v}")
     }
     try w.Str("]")
 }
 
 JsonFields(w: mut Writer, series: Series): WriteError!void {
-    try w.Str("{\"name\":")
-    try json.WriteStr(w, series.name)
-    try w.Str(",\"kind\":")
-    try json.WriteStr(w, KindName(series.kind))
-    try w.Str(",\"labels\":{")
+    try {
+        w.Str("{\"name\":")
+        json.WriteStr(w, series.name)
+        w.Str(",\"kind\":")
+        json.WriteStr(w, KindName(series.kind))
+        w.Str(",\"labels\":{")
+    }
     for i, field in series.labels {
         if i != 0 { try w.Str(",") }
-        try json.WriteStr(w, field.name)
-        try w.Str(":")
-        try json.WriteStr(w, field.value)
+        try {
+            json.WriteStr(w, field.name)
+            w.Str(":")
+            json.WriteStr(w, field.value)
+        }
     }
     try w.Str("}")
 }
@@ -41,22 +45,22 @@ export Snapshot.WriteJson(&self, w: mut Writer): WriteError!void {
         try JsonFields(w, series)
         r := &self.samples[i].reading
         match series.kind {
-            .Counter { try Print(w, ",\"value\":{n}", (n: r.total)) }
-            .Gauge { try Print(w, ",\"value\":{n}", (n: r.level)) }
+            .Counter { try Print(w, ",\"value\":{r.total}") }
+            .Gauge { try Print(w, ",\"value\":{r.level}") }
             .Histogram(bounds) {
-                try Print(
-                    w,
-                    ",\"count\":{count},\"sum\":{sum},\"bounds\":",
-                    (count: r.count, sum: r.total),
-                )
-                try Numbers(w, bounds)
-                try w.Str(",\"buckets\":")
-                try Numbers(w, r.buckets[..bounds.Len() + 1])
+                try {
+                    Print(w, ",\"count\":{r.count},\"sum\":{r.total},\"bounds\":")
+                    Numbers(w, bounds)
+                    w.Str(",\"buckets\":")
+                    Numbers(w, r.buckets[..bounds.Len() + 1])
+                }
                 if ex := r.exemplar {
-                    try w.Str(",\"exemplar\":{")
-                    try Print(w, "\"value\":{v},\"traceparent\":\"", (v: ex.value))
-                    _ = try ex.context.Write(w)
-                    try w.Str("\"}")
+                    try {
+                        w.Str(",\"exemplar\":{")
+                        Print(w, "\"value\":{ex.value},\"traceparent\":\"")
+                        _ = ex.context.Write(w)
+                        w.Str("\"}")
+                    }
                 }
             }
         }

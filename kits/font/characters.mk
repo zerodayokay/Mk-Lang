@@ -35,9 +35,7 @@ PickMap(cmap: Bytes): Error!(map: Bytes, form: int) from cmap {
             at = off
         }
     }
-    if best == 0 {
-        fail Unsupported(what: Feature.CharacterMap)
-    }
+    if best == 0 { fail Unsupported(what: .CharacterMap) }
     map := try cmap.Part(at)
     return (map, form: if best == 1 { SymbolForm } else { try map.U16(0) })
 }
@@ -82,9 +80,7 @@ Face.Range12(&self, x: int): BadFont!int {
 }
 
 Face.Range4(&self, x: int): BadFont!int {
-    if x > 0xFFFF {
-        return 0
-    }
+    if x > 0xFFFF { return 0 }
     m := &self.map
     n := (try m.U16(6)) / 2
     var lo := 0
@@ -97,27 +93,19 @@ Face.Range4(&self, x: int): BadFont!int {
             hi = mid
         }
     }
-    if lo == n {
-        return 0
-    }
+    if lo == n { return 0 }
     start := try m.U16(16 + 2 * n + 2 * lo)
-    if x < start {
-        return 0
-    }
+    if x < start { return 0 }
     delta := try m.U16(16 + 4 * n + 2 * lo)
     at := 16 + 6 * n + 2 * lo
     skip := try m.U16(at)
-    if skip == 0 {
-        return (x + delta) & 0xFFFF
-    }
+    if skip == 0 { return (x + delta) & 0xFFFF }
     g := try m.U16(at + skip + 2 * (x - start))
     return if g == 0 { 0 } else { (g + delta) & 0xFFFF }
 }
 
 Face.Range6(&self, x: int): BadFont!int {
     first := try self.map.U16(6)
-    if x < first || x - first >= (try self.map.U16(8)) {
-        return 0
-    }
+    if x < first || x - first >= (try self.map.U16(8)) { return 0 }
     return try self.map.U16(10 + 2 * (x - first))
 }

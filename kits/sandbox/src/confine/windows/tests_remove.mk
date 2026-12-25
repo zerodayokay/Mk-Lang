@@ -49,7 +49,7 @@ MakerOf(a: &Arena, io: Io): record.Error!Maker {
     user := try UserSid(a, io)
     return Maker(
         entries: try LoadEntries(io),
-        list: try ParseDescriptor(a, io, try a.Fmt("D:P(A;OICI;FA;;;{user})", (user))),
+        list: try ParseDescriptor(a, io, try a.Fmt("D:P(A;OICI;FA;;;{user})")),
         shut: try ParseDescriptor(a, io, "D:P(A;;RC;;;OW)"),
         empty: try ParseDescriptor(a, io, "D:P"),
     )
@@ -204,7 +204,7 @@ Junction(a: &Arena, entry: uint, path: str) {
 
 // JunctionTo is the REPARSE_DATA_BUFFER of a junction to the directory path.
 JunctionTo(a: &Arena, path: str): []u16 from a {
-    target := Wide(a, a.Fmt("\\??\\{path}", (path)).Must()).Must()
+    target := Wide(a, a.Fmt("\\??\\{path}").Must()).Must()
     bytes := Cast[u16](target.Len() * 2)
     units := a.Slice[u16](8 + target.Len() + 1).Must()
     head: [8]u16 = [
@@ -264,9 +264,9 @@ Alone(a: &Arena, io: Io, name: str): TestError!(dir: str, lock: fs.File) from a 
     var shared := fs.DefaultOptions
     shared.write = true
     shared.create = true
-    lock := try fs.OpenWith(io, try a.Fmt("{dir}.lock", (dir)), shared)
+    lock := try fs.OpenWith(io, try a.Fmt("{dir}.lock"), shared)
     onerr lock.Abandon()
-    try lock.Lock(io, fs.LockMode.Exclusive)
+    try lock.Lock(io, .Exclusive)
     return (dir, lock)
 }
 
@@ -276,9 +276,9 @@ test "Sandbox removal takes locked, deep and odd entries and changes nothing beh
     (dir, lock) := Alone(a, io, "mk-sandbox-test-tree").Must()
     defer lock.Abandon()
     Assert(Kept(a, io, dir) == 0)
-    tree := a.Fmt("{dir}\\tree", (dir)).Must()
-    outside := a.Fmt("{dir}\\outside", (dir)).Must()
-    kept := a.Fmt("{outside}\\kept.txt", (outside)).Must()
+    tree := a.Fmt("{dir}\\tree").Must()
+    outside := a.Fmt("{dir}\\outside").Must()
+    kept := a.Fmt("{outside}\\kept.txt").Must()
     fs.MakeDirAll(io, tree).Must()
     fs.MakeDirAll(io, outside).Must()
     fs.WriteAll(io, kept, b"kept").Must()
@@ -302,7 +302,7 @@ test "Sandbox removal takes locked, deep and odd entries and changes nothing beh
     CloseRaw(direct)
     // A second name of the same file, whose read-only mark it shares.
     unsafe "kernel32; both names are terminated" {
-        name := Wide(a, a.Fmt("{tree}\\hard", (tree)).Must()).Must()
+        name := Wide(a, a.Fmt("{tree}\\hard").Must()).Must()
         Assert(windows.CreateHardLinkW(
             raw.Data(name),
             raw.Data(Wide(a, kept).Must()),
@@ -315,7 +315,7 @@ test "Sandbox removal takes locked, deep and odd entries and changes nothing beh
     }
     for name in ["dot.", "space ", "con", "nul.txt"] {
         m.File(a, root, name, m.empty)
-        CloseRaw(m.Directory(a, root, a.Fmt("{name}.", (name)).Must()))
+        CloseRaw(m.Directory(a, root, a.Fmt("{name}.").Must()))
     }
     lone: [2]u16 = [0xD800, 0x61]
     CloseRaw(m.Get(root, &lone, IsDirectory, CreateNew))
@@ -323,7 +323,7 @@ test "Sandbox removal takes locked, deep and odd entries and changes nothing beh
     // More than one listing holds, half of it directories.
     wide := m.Directory(a, root, "wide")
     for i in 0..WideEntries {
-        name := a.Fmt("{i:0100}", (i)).Must()
+        name := a.Fmt("{i:0100}").Must()
         if i % 2 == 0 {
             m.File(a, wide, name, m.empty)
         } else {
@@ -386,7 +386,7 @@ test "Sandbox removal leaves only a directory that shuts out its owner" (sys: &S
     read := ParseDescriptor(
         a,
         io,
-        a.Fmt("D:P(A;;FR;;;{user})(A;;RC;;;OW)", (user)).Must(),
+        a.Fmt("D:P(A;;FR;;;{user})(A;;RC;;;OW)").Must(),
     ).Must()
     partly := m.Shut(a, above, "partly", read)
     CloseRaw(above)
@@ -415,7 +415,7 @@ Names(a: &Arena, io: Io, path: str): str from a {
     var listing := fs.Dir.Open(io, path).Must()
     defer listing.Close()
     for entry := listing.Next(a, io).Must() {
-        names = a.Fmt("{names}{name},", (names, name: entry.name.Str().Must())).Must()
+        names = a.Fmt("{names}{name},", (name: entry.name.Str().Must())).Must()
     }
     return names
 }
@@ -449,14 +449,14 @@ test "Sandbox profiles register again over a directory that shuts out its owner"
     sid := Register(a, io, Profile).Must()
     folder := (WholeFolder(a, io, Profile, sid).Must() else { Panic("no folder") })
     m := MakerOf(a, io).Must()
-    part := m.At(a, a.Fmt("{folder}\\AC", (folder)).Must())
+    part := m.At(a, a.Fmt("{folder}\\AC").Must())
     shut := m.Shut(a, part, "shut", m.shut)
     CloseRaw(part)
 
     left := i64(Unregister(a, io, Profile) else { -1 })
     again := Register(a, io, Profile) else { "" }
-    found := IsThere(io, a.Fmt("{folder}\\AC\\shut", (folder)).Must())
-    fresh := IsThere(io, a.Fmt("{folder}\\AC", (folder)).Must())
+    found := IsThere(io, a.Fmt("{folder}\\AC\\shut").Must())
+    fresh := IsThere(io, a.Fmt("{folder}\\AC").Must())
     opened := SetAccess(shut, m.list)
     CloseRaw(shut)
     last := Unregister(a, io, Profile) else { -1 }
@@ -475,7 +475,7 @@ test "Sandbox profiles are removed when Windows left only their folder" (sys: &S
     sid := Register(a, io, Profile).Must()
     folder := (WholeFolder(a, io, Profile, sid).Must() else { Panic("no folder") })
     m := MakerOf(a, io).Must()
-    part := m.At(a, a.Fmt("{folder}\\AC", (folder)).Must())
+    part := m.At(a, a.Fmt("{folder}\\AC").Must())
     m.Tagged(a, part, "tagged")
     CloseRaw(part)
 

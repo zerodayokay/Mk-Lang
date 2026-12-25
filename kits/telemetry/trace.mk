@@ -29,7 +29,9 @@ Hex(s: []u8): ?u64 {
 /// Return none for an invalid or unsupported field. No text is retained.
 export nosuspend noalloc TraceParent.Parse(line: str): ?TraceParent {
     b := line.AsBytes()
-    if b.Len() != 55 || b[0] != b'0' || b[1] != b'0' || b[2] != b'-' || b[35] != b'-' || b[52] != b'-' { return none }
+    if b.Len() != 55 || b[0] != b'0' || b[1] != b'0' || b[2] != b'-' || b[35] != b'-' || b[52] != b'-' {
+        return none
+    }
     high := Hex(b[3..19]) else return none
     low := Hex(b[19..35]) else return none
     parent := Hex(b[36..52]) else return none
@@ -56,9 +58,7 @@ export nosuspend noalloc TraceParent.Sampled(self): bool {
 /// flushes the writer. WriteError can leave a prefix.
 export TraceParent.Write(&self, w: mut Writer): WriteError!bool {
     if self.parent == 0 { return false }
-    try Print(w, "00-{hi:016x}{lo:016x}-{id:016x}-{bits:02x}", (
-        hi: self.high, lo: self.low, id: self.parent, bits: self.flags,
-    ))
+    try Print(w, "00-{self.high:016x}{self.low:016x}-{self.parent:016x}-{self.flags:02x}")
     return true
 }
 

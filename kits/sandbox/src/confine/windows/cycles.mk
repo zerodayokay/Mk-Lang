@@ -44,9 +44,7 @@ MomentNow(): Moment {
             gap = after - before
             best = Moment(ns: before + gap / 2, cycles)
         }
-        if gap <= CloseNs {
-            break
-        }
+        if gap <= CloseNs { break }
     }
     return best
 }
@@ -55,14 +53,10 @@ MomentNow(): Moment {
 // the counter went from start to now meanwhile. It is 0 while nothing can be
 // told from the two, and the greatest i64 for more than that holds.
 SpentNs(cycles: u64, start: Moment, now: Moment): i64 {
-    if now.cycles <= start.cycles || now.ns <= start.ns {
-        return 0
-    }
+    if now.cycles <= start.cycles || now.ns <= start.ns { return 0 }
     passed := now.cycles - start.cycles
     (hi, lo) := math.MulWide(cycles, Cast[u64](now.ns - start.ns))
-    if hi >= passed {
-        return Longest
-    }
+    if hi >= passed { return Longest }
     (q, ..) := math.DivWide(hi, lo, passed)
     return if q > Cast[u64](Longest) { Longest } else { Cast[i64](q) }
 }
@@ -82,9 +76,7 @@ CyclesOf(process: uint): ?u64 {
 // HasSteadyCounter is whether the processor states that its counter keeps one
 // rate at every speed and in every state of rest.
 HasSteadyCounter(): bool {
-    if Cpuid(HighestLeaf).a < PowerLeaf {
-        return false
-    }
+    if Cpuid(HighestLeaf).a < PowerLeaf { return false }
     return Cpuid(PowerLeaf).d & SteadyBit != 0
 }
 

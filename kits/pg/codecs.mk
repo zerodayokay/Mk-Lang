@@ -67,9 +67,7 @@ export ParseUuid(s: str): Error![16]u8 {
 
 // DecodeNumericBinary decodes PostgreSQL binary NUMERIC (base-10000) into an exact decimal string.
 DecodeNumericBinary(a: &Arena, raw: []u8): Error!str from a {
-    if raw.Len() < 8 {
-        fail Protocol(detail: "truncated binary numeric header")
-    }
+    if raw.Len() < 8 { fail Protocol(detail: "truncated binary numeric header") }
     ndigits := int(GetBe16(raw, 0))
     weight := int(GetBeI16(raw, 2))
     sign := GetBe16(raw, 4)
@@ -77,26 +75,16 @@ DecodeNumericBinary(a: &Arena, raw: []u8): Error!str from a {
     if raw.Len() != 8 + ndigits * 2 {
         fail Protocol(detail: "binary numeric digit length mismatch")
     }
-    if sign == 0xC000 {
-        return try a.Dup("NaN")
-    }
-    if sign == 0xD000 {
-        return try a.Dup("Infinity")
-    }
-    if sign == 0xF000 {
-        return try a.Dup("-Infinity")
-    }
-    if sign != 0x0000 && sign != 0x4000 {
-        fail Protocol(detail: "invalid binary numeric sign")
-    }
+    if sign == 0xC000 { return try a.Dup("NaN") }
+    if sign == 0xD000 { return try a.Dup("Infinity") }
+    if sign == 0xF000 { return try a.Dup("-Infinity") }
+    if sign != 0x0000 && sign != 0x4000 { fail Protocol(detail: "invalid binary numeric sign") }
     if dscale > 16383 || ndigits > 32767 {
         fail Protocol(detail: "binary numeric header out of range")
     }
     for i in 0..ndigits {
         digit := int(GetBe16(raw, 8 + i * 2))
-        if digit >= 10000 {
-            fail Protocol(detail: "binary numeric base-10000 digit out of range")
-        }
+        if digit >= 10000 { fail Protocol(detail: "binary numeric base-10000 digit out of range") }
         // Each group spans four decimal places. A partial last group
         // must end in zeroes. Never discard nonzero significant digits.
         excess := 4 * (i - weight) - dscale
@@ -107,9 +95,7 @@ DecodeNumericBinary(a: &Arena, raw: []u8): Error!str from a {
                 3 { 1000 }
                 _ { 10000 }
             }
-            if digit % divisor != 0 {
-                fail Protocol(detail: "binary numeric digits exceed scale")
-            }
+            if digit % divisor != 0 { fail Protocol(detail: "binary numeric digits exceed scale") }
         }
     }
 
@@ -181,15 +167,11 @@ PushDecimalGroup4(t: mut Text, grp: int): OutOfMemory!void {
 
 // ParseDigits parses exact n ASCII decimal digits from b[off..off+n].
 ParseDigits(b: []u8, off: int, n: int): ?i64 {
-    if off < 0 || off + n > b.Len() {
-        return none
-    }
+    if off < 0 || off + n > b.Len() { return none }
     var v: i64 = 0
     for i in 0..n {
         c := b[off + i]
-        if c < b'0' || c > b'9' {
-            return none
-        }
+        if c < b'0' || c > b'9' { return none }
         v = v * 10 + i64(c - b'0')
     }
     return some(v)
@@ -198,15 +180,11 @@ ParseDigits(b: []u8, off: int, n: int): ?i64 {
 // ParseDateText parses PostgreSQL ISO date text "YYYY-MM-DD" into PG epoch days.
 ParseDateText(s: str): ?i32 {
     b := s.AsBytes()
-    if b.Len() != 10 || b[4] != b'-' || b[7] != b'-' {
-        return none
-    }
+    if b.Len() != 10 || b[4] != b'-' || b[7] != b'-' { return none }
     y := ParseDigits(b, 0, 4) else return none
     m := ParseDigits(b, 5, 2) else return none
     d := ParseDigits(b, 8, 2) else return none
-    if y == 0 {
-        return none
-    }
+    if y == 0 { return none }
     date := time.CivilDate.New(Trunc[i32](y), int(m), int(d)) else return none
     return some(Trunc[i32](date.Days() - PgEpochUnixDays))
 }
@@ -222,9 +200,7 @@ ParseTimestampText(s: str): ?i64 {
     hh := ParseDigits(b, 11, 2) else return none
     mm := ParseDigits(b, 14, 2) else return none
     ss := ParseDigits(b, 17, 2) else return none
-    if hh > 23 || mm > 59 || ss > 60 {
-        return none
-    }
+    if hh > 23 || mm > 59 || ss > 60 { return none }
     var pos := 19
     var frac_us: i64 = 0
     if pos < b.Len() && b[pos] == b'.' {
@@ -238,9 +214,7 @@ ParseTimestampText(s: str): ?i64 {
             }
             pos += 1
         }
-        if pos == frac_start {
-            return none
-        }
+        if pos == frac_start { return none }
     }
     var tz_offset_secs: i64 = 0
     if pos < b.Len() {
@@ -256,33 +230,25 @@ ParseTimestampText(s: str): ?i64 {
             var tzs: i64 = 0
             if pos < b.Len() && b[pos] == b':' {
                 pos += 1
-                if pos + 2 > b.Len() {
-                    return none
-                }
+                if pos + 2 > b.Len() { return none }
             }
             if pos + 2 <= b.Len() && b[pos] >= b'0' && b[pos] <= b'9' {
                 tzm = ParseDigits(b, pos, 2) else return none
                 pos += 2
                 if pos < b.Len() && b[pos] == b':' {
                     pos += 1
-                    if pos + 2 > b.Len() {
-                        return none
-                    }
+                    if pos + 2 > b.Len() { return none }
                 }
                 if pos + 2 <= b.Len() && b[pos] >= b'0' && b[pos] <= b'9' {
                     tzs = ParseDigits(b, pos, 2) else return none
                     pos += 2
                 }
             }
-            if tzh > 23 || tzm > 59 || tzs > 59 {
-                return none
-            }
+            if tzh > 23 || tzm > 59 || tzs > 59 { return none }
             tz_offset_secs = sign * (tzh * 3600 + tzm * 60 + tzs)
         }
     }
-    if pos != b.Len() {
-        return none
-    }
+    if pos != b.Len() { return none }
     days := i64(date)
     total_secs := days * 86_400 + hh * 3600 + mm * 60 + ss - tz_offset_secs
     return some(total_secs * 1_000_000 + frac_us)
@@ -296,9 +262,7 @@ export Row.Uuid(&self, col: int): Error![16]u8 {
         want: "uuid",
     )
     if desc.format == 1 {
-        if raw.Len() != 16 {
-            fail TypeMismatch(col, oid: desc.type_oid, want: "uuid")
-        }
+        if raw.Len() != 16 { fail TypeMismatch(col, oid: desc.type_oid, want: "uuid") }
         var out: [16]u8 = [0; 16]
         (mut out[..]).CopyFrom(raw)
         return out
@@ -309,9 +273,7 @@ export Row.Uuid(&self, col: int): Error![16]u8 {
 
 /// Decodes a nullable UUID. SQL NULL and out-of-range indices both give none.
 export Row.UuidOpt(&self, col: int): Error!?[16]u8 {
-    if self.IsNull(col) {
-        return none
-    }
+    if self.IsNull(col) { return none }
     return some(try self.Uuid(col))
 }
 
@@ -323,9 +285,7 @@ export Row.UuidStr(&self, a: &Arena, col: int): Error!str from a {
 
 /// Formats a nullable UUID in a. SQL NULL and out-of-range indices both give none.
 export Row.UuidStrOpt(&self, a: &Arena, col: int): Error!?str from a {
-    if self.IsNull(col) {
-        return none
-    }
+    if self.IsNull(col) { return none }
     return some(try self.UuidStr(a, col))
 }
 
@@ -337,9 +297,7 @@ export Row.Date(&self, col: int): Error!i32 {
         want: "date",
     )
     if desc.format == 1 {
-        if raw.Len() != 4 {
-            fail TypeMismatch(col, oid: desc.type_oid, want: "date")
-        }
+        if raw.Len() != 4 { fail TypeMismatch(col, oid: desc.type_oid, want: "date") }
         return GetBeI32(raw, 0)
     }
     s := str.From(raw) else fail TypeMismatch(col, oid: desc.type_oid, want: "date")
@@ -348,9 +306,7 @@ export Row.Date(&self, col: int): Error!i32 {
 
 /// Decodes a nullable DATE column.
 export Row.DateOpt(&self, col: int): Error!?i32 {
-    if self.IsNull(col) {
-        return none
-    }
+    if self.IsNull(col) { return none }
     return some(try self.Date(col))
 }
 
@@ -362,9 +318,7 @@ export Row.TimestampUs(&self, col: int): Error!i64 {
         want: "timestamp",
     )
     if desc.format == 1 {
-        if raw.Len() != 8 {
-            fail TypeMismatch(col, oid: desc.type_oid, want: "timestamp")
-        }
+        if raw.Len() != 8 { fail TypeMismatch(col, oid: desc.type_oid, want: "timestamp") }
         return GetBeI64(raw, 0)
     }
     s := str.From(raw) else fail TypeMismatch(col, oid: desc.type_oid, want: "timestamp")
@@ -373,9 +327,7 @@ export Row.TimestampUs(&self, col: int): Error!i64 {
 
 /// Decodes a nullable TIMESTAMP/TIMESTAMPTZ column as PG epoch microseconds.
 export Row.TimestampUsOpt(&self, col: int): Error!?i64 {
-    if self.IsNull(col) {
-        return none
-    }
+    if self.IsNull(col) { return none }
     return some(try self.TimestampUs(col))
 }
 
@@ -391,9 +343,7 @@ export Row.Time(&self, col: int): Error!time.Time {
 
 /// Decodes a nullable TIMESTAMP/TIMESTAMPTZ column as ?std.time.Time.
 export Row.TimeOpt(&self, col: int): Error!?time.Time {
-    if self.IsNull(col) {
-        return none
-    }
+    if self.IsNull(col) { return none }
     return some(try self.Time(col))
 }
 
@@ -404,17 +354,13 @@ export Row.Numeric(self, a: &Arena, col: int): Error!str from self, a {
         oid: self.ColOid(col),
         want: "numeric",
     )
-    if desc.format == 1 {
-        return try DecodeNumericBinary(a, raw)
-    }
+    if desc.format == 1 { return try DecodeNumericBinary(a, raw) }
     return str.From(raw) else fail TypeMismatch(col, oid: desc.type_oid, want: "numeric")
 }
 
 /// Decodes a nullable NUMERIC column into an exact decimal string.
 export Row.NumericOpt(self, a: &Arena, col: int): Error!?str from self, a {
-    if self.IsNull(col) {
-        return none
-    }
+    if self.IsNull(col) { return none }
     return some(try self.Numeric(a, col))
 }
 
@@ -422,14 +368,10 @@ export Row.NumericOpt(self, a: &Arena, col: int): Error!?str from self, a {
 // Returns none on syntax error, nested unquoted braces, empty unquoted elements,
 // trailing commas, or unquoted NULL elements.
 ParseTextArrayItems(a: &Arena, s: str): OutOfMemory!?List[str] from a {
-    if !s.StartsWith("{") || !s.EndsWith("}") {
-        return none
-    }
+    if !s.StartsWith("{") || !s.EndsWith("}") { return none }
     inner := s[1..s.Len() - 1]
     var out := List[str].New(a)
-    if inner.Len() == 0 {
-        return some(out)
-    }
+    if inner.Len() == 0 { return some(out) }
     b := inner.AsBytes()
     var i := 0
     for i < b.Len() {
@@ -440,9 +382,7 @@ ParseTextArrayItems(a: &Arena, s: str): OutOfMemory!?List[str] from a {
             for i < b.Len() {
                 c := b[i]
                 if c == b'\\' {
-                    if i + 1 >= b.Len() {
-                        return none
-                    }
+                    if i + 1 >= b.Len() { return none }
                     i += 1
                     start := i
                     i += 1
@@ -464,41 +404,27 @@ ParseTextArrayItems(a: &Arena, s: str): OutOfMemory!?List[str] from a {
                     try elem.Push(piece)
                 }
             }
-            if !closed {
-                return none
-            }
+            if !closed { return none }
             try out.Push(elem.Done())
             if i < b.Len() {
-                if b[i] != b',' {
-                    return none
-                }
+                if b[i] != b',' { return none }
                 i += 1
-                if i >= b.Len() {
-                    return none
-                }
+                if i >= b.Len() { return none }
             }
         } else {
             start := i
             for i < b.Len() && b[i] != b',' {
                 c := b[i]
-                if c == b'{' || c == b'}' || c == b'"' {
-                    return none
-                }
+                if c == b'{' || c == b'}' || c == b'"' { return none }
                 i += 1
             }
-            if i == start {
-                return none
-            }
+            if i == start { return none }
             tok := str.From(b[start..i]) else return none
-            if tok == "NULL" {
-                return none
-            }
+            if tok == "NULL" { return none }
             try out.Push(try a.Dup(tok))
             if i < b.Len() {
                 i += 1
-                if i >= b.Len() {
-                    return none
-                }
+                if i >= b.Len() { return none }
             }
         }
     }
@@ -513,31 +439,19 @@ CheckBinaryArrayHeader(
     expect_elem_oid: u32,
     elem_min_bytes: int,
 ): ?(count: int, pos: int) {
-    if raw.Len() < 12 {
-        return none
-    }
+    if raw.Len() < 12 { return none }
     ndim := GetBeI32(raw, 0)
     elem_oid := GetBe32(raw, 8)
-    if expect_elem_oid != 0 && elem_oid != expect_elem_oid {
-        return none
-    }
+    if expect_elem_oid != 0 && elem_oid != expect_elem_oid { return none }
     if ndim == 0 {
-        if raw.Len() != 12 {
-            return none
-        }
+        if raw.Len() != 12 { return none }
         return some((count: 0, pos: 12))
     }
-    if ndim != 1 || raw.Len() < 20 {
-        return none
-    }
+    if ndim != 1 || raw.Len() < 20 { return none }
     dim_len := int(GetBeI32(raw, 12))
-    if dim_len < 0 {
-        return none
-    }
+    if dim_len < 0 { return none }
     rem := raw.Len() - 20
-    if elem_min_bytes > 0 && dim_len > rem / elem_min_bytes {
-        return none
-    }
+    if elem_min_bytes > 0 && dim_len > rem / elem_min_bytes { return none }
     return some((count: dim_len, pos: 20))
 }
 
@@ -557,9 +471,7 @@ export Row.I32Array(&self, a: &Arena, col: int): Error![]i32 from a {
         out := try a.Slice[i32](hdr.count)
         var pos := hdr.pos
         for i in 0..hdr.count {
-            if pos + 4 > raw.Len() {
-                fail TypeMismatch(col, oid: desc.type_oid, want: "[]i32")
-            }
+            if pos + 4 > raw.Len() { fail TypeMismatch(col, oid: desc.type_oid, want: "[]i32") }
             elen := int(GetBeI32(raw, pos))
             pos += 4
             if elen != 4 || pos + 4 > raw.Len() {
@@ -568,9 +480,7 @@ export Row.I32Array(&self, a: &Arena, col: int): Error![]i32 from a {
             out[i] = GetBeI32(raw, pos)
             pos += 4
         }
-        if pos != raw.Len() {
-            fail TypeMismatch(col, oid: desc.type_oid, want: "[]i32")
-        }
+        if pos != raw.Len() { fail TypeMismatch(col, oid: desc.type_oid, want: "[]i32") }
         return out[..]
     }
     s := str.From(raw) else fail TypeMismatch(col, oid: desc.type_oid, want: "[]i32")
@@ -591,9 +501,7 @@ export Row.I32Array(&self, a: &Arena, col: int): Error![]i32 from a {
 
 /// Decodes a nullable int4[] column.
 export Row.I32ArrayOpt(&self, a: &Arena, col: int): Error!?[]i32 from a {
-    if self.IsNull(col) {
-        return none
-    }
+    if self.IsNull(col) { return none }
     return some(try self.I32Array(a, col))
 }
 
@@ -613,9 +521,7 @@ export Row.I64Array(&self, a: &Arena, col: int): Error![]i64 from a {
         out := try a.Slice[i64](hdr.count)
         var pos := hdr.pos
         for i in 0..hdr.count {
-            if pos + 4 > raw.Len() {
-                fail TypeMismatch(col, oid: desc.type_oid, want: "[]i64")
-            }
+            if pos + 4 > raw.Len() { fail TypeMismatch(col, oid: desc.type_oid, want: "[]i64") }
             elen := int(GetBeI32(raw, pos))
             pos += 4
             if elen != 8 || pos + 8 > raw.Len() {
@@ -624,9 +530,7 @@ export Row.I64Array(&self, a: &Arena, col: int): Error![]i64 from a {
             out[i] = GetBeI64(raw, pos)
             pos += 8
         }
-        if pos != raw.Len() {
-            fail TypeMismatch(col, oid: desc.type_oid, want: "[]i64")
-        }
+        if pos != raw.Len() { fail TypeMismatch(col, oid: desc.type_oid, want: "[]i64") }
         return out[..]
     }
     s := str.From(raw) else fail TypeMismatch(col, oid: desc.type_oid, want: "[]i64")
@@ -643,9 +547,7 @@ export Row.I64Array(&self, a: &Arena, col: int): Error![]i64 from a {
 
 /// Decodes a nullable int8[] column.
 export Row.I64ArrayOpt(&self, a: &Arena, col: int): Error!?[]i64 from a {
-    if self.IsNull(col) {
-        return none
-    }
+    if self.IsNull(col) { return none }
     return some(try self.I64Array(a, col))
 }
 
@@ -665,9 +567,7 @@ export Row.StrArray(&self, a: &Arena, col: int): Error![]str from a {
         var out := List[str].New(a)
         var pos := hdr.pos
         for _ in 0..hdr.count {
-            if pos + 4 > raw.Len() {
-                fail TypeMismatch(col, oid: desc.type_oid, want: "[]str")
-            }
+            if pos + 4 > raw.Len() { fail TypeMismatch(col, oid: desc.type_oid, want: "[]str") }
             elen := int(GetBeI32(raw, pos))
             pos += 4
             if elen < 0 || pos + elen > raw.Len() {
@@ -681,9 +581,7 @@ export Row.StrArray(&self, a: &Arena, col: int): Error![]str from a {
             try out.Push(try a.Dup(item))
             pos += elen
         }
-        if pos != raw.Len() {
-            fail TypeMismatch(col, oid: desc.type_oid, want: "[]str")
-        }
+        if pos != raw.Len() { fail TypeMismatch(col, oid: desc.type_oid, want: "[]str") }
         return out.Done()[..]
     }
     s := str.From(raw) else fail TypeMismatch(col, oid: desc.type_oid, want: "[]str")
@@ -694,8 +592,6 @@ export Row.StrArray(&self, a: &Arena, col: int): Error![]str from a {
 
 /// Decodes a nullable text[] / varchar[] column.
 export Row.StrArrayOpt(&self, a: &Arena, col: int): Error!?[]str from a {
-    if self.IsNull(col) {
-        return none
-    }
+    if self.IsNull(col) { return none }
     return some(try self.StrArray(a, col))
 }

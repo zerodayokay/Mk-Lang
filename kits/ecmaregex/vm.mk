@@ -46,20 +46,12 @@ view struct VmState {
 /// AdvanceStringIndex moves one UTF-16 unit or, in Unicode mode, one
 /// complete pair. At the largest int the next position saturates. O(1).
 export AdvanceStringIndex(units: []u16, index: int, unicode_mode: bool): int {
-    if index == 0x7FFF_FFFF_FFFF_FFFF {
-        return index
-    }
-    if !unicode_mode || index < 0 || index + 1 >= units.Len() {
-        return index + 1
-    }
+    if index == 0x7FFF_FFFF_FFFF_FFFF { return index }
+    if !unicode_mode || index < 0 || index + 1 >= units.Len() { return index + 1 }
     first := units[index]
-    if first < 0xD800 || first > 0xDBFF {
-        return index + 1
-    }
+    if first < 0xD800 || first > 0xDBFF { return index + 1 }
     second := units[index + 1]
-    if second < 0xDC00 || second > 0xDFFF {
-        return index + 1
-    }
+    if second < 0xDC00 || second > 0xDFFF { return index + 1 }
     return index + 2
 }
 
@@ -74,9 +66,7 @@ export VmExecUtf16(
     start_index: int,
     budget: int,
 ): Error!?Match from a {
-    if start_index > units.Len() {
-        return none
-    }
+    if start_index > units.Len() { return none }
     var state := try VmState.New(a, prog)
     start := try state.Search(prog, units, start_index, budget) else return none
     return some(try state.Result(a, prog, units, start))
@@ -107,9 +97,7 @@ VmState.Search(
     self.steps_left = if budget <= 0 { DefaultStepBudget } else { budget }
     self.total_steps = 0
     var start := if start_index < 0 { 0 } else { start_index }
-    if start > units.Len() {
-        return none
-    }
+    if start > units.Len() { return none }
     // Under u and v the input is a list of code points, and the search
     // starts at the one the unit at start_index belongs to (ECMA-262
     // RegExpBuiltinExec, as V8 does): from the second unit of a pair, at
@@ -121,26 +109,18 @@ VmState.Search(
     }
     if prog.flags.sticky {
         ResetVmState(self)
-        if try RunSubprogram(prog, units, 0, start, 0, self) {
-            return some(start)
-        }
+        if try RunSubprogram(prog, units, 0, start, 0, self) { return some(start) }
         return none
     }
     for start <= units.Len() {
         if prog.first_unit >= 0 {
-            if start >= units.Len() {
-                break
-            }
+            if start >= units.Len() { break }
             off := simd.IndexUnit16(units[start..], Trunc[u16](prog.first_unit)) else break
             start += off
         }
         ResetVmState(self)
-        if try RunSubprogram(prog, units, 0, start, 0, self) {
-            return some(start)
-        }
-        if start == units.Len() {
-            break
-        }
+        if try RunSubprogram(prog, units, 0, start, 0, self) { return some(start) }
+        if start == units.Len() { break }
         start = AdvanceStringIndex(units, start, prog.flags.IsUnicode())
     }
     return none
@@ -230,9 +210,7 @@ PushChoice(st: mut VmState, pc: int, pos: int): OutOfMemory!void {
 }
 
 SaveCapSlot(st: mut VmState, slot: int, is_end: int, pos: int): OutOfMemory!void {
-    if slot <= 0 || slot >= st.caps.Len() {
-        return
-    }
+    if slot <= 0 || slot >= st.caps.Len() { return }
     prev := st.caps[slot]
     try st.cap_undo.Push(CapUndo(slot, prev))
     if is_end == 0 {
@@ -251,14 +229,10 @@ SaveCapSlot(st: mut VmState, slot: int, is_end: int, pos: int): OutOfMemory!void
 }
 
 ResetCapSlots(st: mut VmState, start_slot: int, count: int): OutOfMemory!void {
-    if count <= 0 || start_slot <= 0 {
-        return
-    }
+    if count <= 0 || start_slot <= 0 { return }
     for k in 0..count {
         s := start_slot + k
-        if s >= st.caps.Len() {
-            break
-        }
+        if s >= st.caps.Len() { break }
         if st.caps[s].valid || st.caps[s].start >= 0 || st.caps[s].end >= 0 {
             try st.cap_undo.Push(CapUndo(slot: s, prev: st.caps[s]))
             st.caps[s] = Span(start: -1, end: -1, valid: false)
@@ -284,9 +258,7 @@ RunSubprogram(
     insts := prog.insts
 
     for {
-        if st.steps_left <= 0 {
-            fail StepBudgetExceeded
-        }
+        if st.steps_left <= 0 { fail StepBudgetExceeded }
         st.steps_left -= 1
         st.total_steps += 1
 
@@ -294,12 +266,12 @@ RunSubprogram(
         op := ins.op
         var fail_branch := false
 
-        if op == Opcode.Match {
+        if op == .Match {
             if choice_base == 0 {
                 st.caps[0].end = pos
             }
             return true
-        } else if op == Opcode.Char {
+        } else if op == .Char {
             if !ins.f3 {
                 if pos >= units.Len() {
                     fail_branch = true
@@ -325,7 +297,7 @@ RunSubprogram(
                     }
                 }
             }
-        } else if op == Opcode.Any {
+        } else if op == .Any {
             if !ins.f3 {
                 if pos >= units.Len() {
                     fail_branch = true
@@ -351,7 +323,7 @@ RunSubprogram(
                     }
                 }
             }
-        } else if op == Opcode.Class {
+        } else if op == .Class {
             if !ins.f3 {
                 if pos >= units.Len() {
                     fail_branch = true
@@ -377,7 +349,7 @@ RunSubprogram(
                     }
                 }
             }
-        } else if op == Opcode.StringClass {
+        } else if op == .StringClass {
             next_pos := try StepStringClass(prog, units, ins, pc + 1, pos, st)
             if next_pos < 0 {
                 fail_branch = true
@@ -385,24 +357,24 @@ RunSubprogram(
                 pos = next_pos
                 pc += 1
             }
-        } else if op == Opcode.Jmp {
+        } else if op == .Jmp {
             pc = ins.a
-        } else if op == Opcode.Split {
+        } else if op == .Split {
             try PushChoice(st, ins.b, pos)
             pc = ins.a
-        } else if op == Opcode.Save {
+        } else if op == .Save {
             try SaveCapSlot(st, ins.a, ins.b, pos)
             pc += 1
-        } else if op == Opcode.ResetCaps {
+        } else if op == .ResetCaps {
             try ResetCapSlots(st, ins.a, ins.b)
             pc += 1
-        } else if op == Opcode.Assert {
+        } else if op == .Assert {
             if EvalAssert(ins, units, pos) {
                 pc += 1
             } else {
                 fail_branch = true
             }
-        } else if op == Opcode.Backref {
+        } else if op == .Backref {
             next_pos := EvalBackref(prog, ins, units, pos, st.caps[..])
             if next_pos < 0 {
                 fail_branch = true
@@ -410,14 +382,14 @@ RunSubprogram(
                 pos = next_pos
                 pc += 1
             }
-        } else if op == Opcode.LoopInit {
+        } else if op == .LoopInit {
             try UpdateLoopFrame(st, ins.a, LoopFrame(count: 0, start_pos: -1))
             pc += 1
-        } else if op == Opcode.LoopInc {
+        } else if op == .LoopInc {
             cur_f := st.loops[ins.a]
             try UpdateLoopFrame(st, ins.a, LoopFrame(count: cur_f.count + 1, start_pos: pos))
             pc += 1
-        } else if op == Opcode.LoopStep {
+        } else if op == .LoopStep {
             f := st.loops[ins.a]
             min_r := ins.b
             max_r := ins.c
@@ -434,7 +406,7 @@ RunSubprogram(
                 try PushChoice(st, ins.d, pos)
                 pc = ins.e
             }
-        } else if op == Opcode.Look {
+        } else if op == .Look {
             ok := try ExecLook(prog, units, ins, pos, st)
             if ok {
                 pc += 1
@@ -444,9 +416,7 @@ RunSubprogram(
         }
 
         if fail_branch {
-            if st.choices.Len() <= choice_base {
-                return false
-            }
+            if st.choices.Len() <= choice_base { return false }
             ch := st.choices.Pop().Must()
             RollbackState(st, ch.cap_undo_len, ch.loop_undo_len)
             pc = ch.pc
@@ -510,9 +480,7 @@ StepStringClass(
             }
         }
     }
-    if st.cands.Len() == 0 {
-        return -1
-    }
+    if st.cands.Len() == 0 { return -1 }
     var k := st.cands.Len() - 1
     for k >= 1 {
         ml := st.cands[k]
@@ -527,24 +495,18 @@ StepStringClass(
 EvalAssert(ins: Inst, units: []u16, pos: int): bool {
     k := ins.a
     if k == AssertStart {
-        if pos == 0 {
-            return true
-        }
+        if pos == 0 { return true }
         return ins.f1 && IsLineTerminator(u32(units[pos - 1]))
     }
     if k == AssertEnd {
-        if pos == units.Len() {
-            return true
-        }
+        if pos == units.Len() { return true }
         return ins.f1 && IsLineTerminator(u32(units[pos]))
     }
     // AssertWordBound / AssertNotWordBound
     left_w := pos > 0 && IsWordChar(u32(units[pos - 1]), ins.f2)
     right_w := pos < units.Len() && IsWordChar(u32(units[pos]), ins.f2)
     is_bound := left_w != right_w
-    if k == AssertWordBound {
-        return is_bound
-    }
+    if k == AssertWordBound { return is_bound }
     return !is_bound
 }
 
@@ -559,29 +521,17 @@ EvalBackref(prog: &Prog, ins: Inst, units: []u16, pos: int, caps: []Span): int {
             break
         }
     }
-    if !found {
-        return pos
-    }
+    if !found { return pos }
     pat := units[sp.start..sp.end]
     plen := pat.Len()
-    if plen == 0 {
-        return pos
-    }
+    if plen == 0 { return pos }
     if !ins.f3 {
-        if pos + plen > units.Len() {
-            return -1
-        }
-        if UnitsEqualFold(pat, units[pos..pos + plen], ins.f1, ins.f2) {
-            return pos + plen
-        }
+        if pos + plen > units.Len() { return -1 }
+        if UnitsEqualFold(pat, units[pos..pos + plen], ins.f1, ins.f2) { return pos + plen }
         return -1
     }
-    if pos < plen {
-        return -1
-    }
-    if UnitsEqualFold(pat, units[pos - plen..pos], ins.f1, ins.f2) {
-        return pos - plen
-    }
+    if pos < plen { return -1 }
+    if UnitsEqualFold(pat, units[pos - plen..pos], ins.f1, ins.f2) { return pos - plen }
     return -1
 }
 

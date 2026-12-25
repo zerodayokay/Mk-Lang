@@ -15,7 +15,7 @@ import std.codegen
 /// A required field must be present outside the defaults. Other constraints
 /// also check defaults and apply only to present values.
 export Settings(g: mut Gen, t: Type) {
-    if t.Kind() != TypeKind.Struct {
+    if t.Kind() != .Struct {
         g.FailOn(t, "config.Settings requires a struct")
         return
     }
@@ -36,10 +36,10 @@ export Settings(g: mut Gen, t: Type) {
             return
         }
         ty := f.Type()
-        optional := ty.Kind() == TypeKind.Optional
+        optional := ty.Kind() == .Optional
         elem := if optional { ty.Elem() } else { ty }
         kind := elem.Text()
-        if elem.Kind() != TypeKind.Scalar ||
+        if elem.Kind() != .Scalar ||
             (kind != "str" && kind != "int" && kind != "bool" && kind != "f64") {
             g.FailAt(f, "config.Settings accepts str, int, bool, f64 or their optionals")
             return

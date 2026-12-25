@@ -104,9 +104,7 @@ export Atlas.Glyph(
     fitted := if rows.n > 0 { 1 } else { 0 }
     // 15 bits, 16, 16, 2 and 1.
     key := Cast[u64]((((number << 16 | glyph & 0xFFFF) << 16 | scaled) << 2 | step) << 1 | fitted)
-    if s := self.glyphs.Get(&key) {
-        return some(s.At(column, row))
-    }
+    if s := self.glyphs.Get(&key) { return some(s.At(column, row)) }
     var work := try self.a.Sub()
     defer work.Free()
     o := try (try face.Outline(&work, glyph)).Fit(&work, rows)
@@ -143,9 +141,7 @@ Slot.At(&self, column: int, row: int): Place {
 Atlas.Room(mut self, width: int, height: int): OutOfMemory!?(sx: int, sy: int) {
     w := width + 1
     h := height + 1
-    if width > self.width {
-        return none
-    }
+    if width > self.width { return none }
     var best := -1
     var top := 0
     for i in 0..self.shelves.Len() {
@@ -157,9 +153,7 @@ Atlas.Room(mut self, width: int, height: int): OutOfMemory!?(sx: int, sy: int) {
         }
     }
     if best < 0 {
-        if top + height > self.height {
-            return none
-        }
+        if top + height > self.height { return none }
         best = self.shelves.Len()
         try self.shelves.Push(Shelf(y: top, height: h, used: 0))
     }

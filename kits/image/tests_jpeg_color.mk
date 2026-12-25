@@ -38,9 +38,11 @@ FlatColors(a: &Arena, at: fn(int): Ycc, is_ycck: bool): OutOfMemory!image.Image 
         try parts.Segment(0xEE, &[0x41, 0x64, 0x6F, 0x62, 0x65, 0, 100, 0, 0, 0, 0, 2])
     }
     channels := if is_ycck { 4 } else { 3 }
-    try parts.Tables()
-    try parts.Frame(0xC0, ColorsAcross * 8, ColorsAcross * 8, channels)
-    try parts.Scan(channels, 0, 63, 0)
+    try {
+        parts.Tables()
+        parts.Frame(0xC0, ColorsAcross * 8, ColorsAcross * 8, channels)
+        parts.Scan(channels, 0, 63, 0)
+    }
     var last: [4]int = [128; 4]
     for i in 0..ColorsInAll {
         color := at(i)

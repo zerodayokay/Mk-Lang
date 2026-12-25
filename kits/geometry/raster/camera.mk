@@ -7,9 +7,7 @@ import std.math
 
 Checked(m: Mat4): ?Mat4 {
     for i in 0..16 {
-        if !math.IsFiniteF32(m.m[i]) {
-            return none
-        }
+        if !math.IsFiniteF32(m.m[i]) { return none }
     }
     return some(m)
 }
@@ -19,9 +17,7 @@ Checked(m: Mat4): ?Mat4 {
 export nosuspend noalloc LookAt(eye: Vec3, target: Vec3, up: Vec3): ?Mat4 {
     f := target.Sub(eye).Unit()
     side := f.Cross(up.Unit())
-    if !(side.Dot(side) > 1e-12) {
-        return none
-    }
+    if !(side.Dot(side) > 1e-12) { return none }
     s := side.Unit()
     u := s.Cross(f)
     return Checked(Mat4(m: [
@@ -41,14 +37,10 @@ export nosuspend noalloc Perspective(fov_deg: f32, aspect: f32, near: f32, far: 
     }
     rad := fov_deg * (3.14159265 / 180.0)
     half_tan := math.TanF32(rad * 0.5)
-    if !(half_tan > 0.0) {
-        return none
-    }
+    if !(half_tan > 0.0) { return none }
     f := 1.0 / half_tan
     q := far / (near - far)
-    if !(f / aspect > 0.0) {
-        return none
-    }
+    if !(f / aspect > 0.0) { return none }
     return Checked(Mat4(m: [
         f / aspect, 0.0, 0.0, 0.0,
         0.0, f, 0.0, 0.0,
@@ -62,9 +54,7 @@ export nosuspend noalloc Perspective(fov_deg: f32, aspect: f32, near: f32, far: 
 export nosuspend noalloc Ortho(
     left: f32, right: f32, bottom: f32, top: f32, near: f32, far: f32,
 ): ?Mat4 {
-    if !(left < right && bottom < top && near >= 0.0 && near < far) {
-        return none
-    }
+    if !(left < right && bottom < top && near >= 0.0 && near < far) { return none }
     // Differences and sums of opposing bounds can exceed f32.
     rl := f64(right) - f64(left)
     tb := f64(top) - f64(bottom)
@@ -75,9 +65,7 @@ export nosuspend noalloc Ortho(
     tx := Narrow(-(f64(right) + f64(left)) / rl) else return none
     ty := Narrow(-(f64(top) + f64(bottom)) / tb) else return none
     tz := Narrow(f64(near) / nf) else return none
-    if sx == 0.0 || sy == 0.0 || sz == 0.0 {
-        return none
-    }
+    if sx == 0.0 || sy == 0.0 || sz == 0.0 { return none }
     return some(Mat4(m: [
         sx, 0.0, 0.0, tx,
         0.0, sy, 0.0, ty,

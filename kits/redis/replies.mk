@@ -19,22 +19,13 @@ RespReader.ExceedAllowance(mut self): FrameTooLarge {
 }
 
 RespReader.ReplyFailure(&self, e: Error): ReplyError {
-    match e {
-        FrameTooLarge {
-            if self.left == AllowanceExceeded {
-                return ReplyLimit
-            }
-        }
-        _ {}
-    }
+    if e is FrameTooLarge && self.left == AllowanceExceeded { return ReplyLimit }
     return e
 }
 
 RespReader.Charge(mut self, bytes: int): FrameTooLarge!void {
     if self.left >= 0 {
-        if bytes > self.left {
-            fail self.ExceedAllowance()
-        }
+        if bytes > self.left { fail self.ExceedAllowance() }
         self.left -= bytes
     }
 }
@@ -42,9 +33,7 @@ RespReader.Charge(mut self, bytes: int): FrameTooLarge!void {
 // The shortest frame is three bytes. Reject an impossible element
 // count before reserving slots for the children. Pairs cost at least six.
 RespReader.CheckChildren(mut self, n: int, minimum: int): FrameTooLarge!void {
-    if self.left >= 0 && n > self.left / minimum {
-        fail self.ExceedAllowance()
-    }
+    if self.left >= 0 && n > self.left / minimum { fail self.ExceedAllowance() }
 }
 
 /// Ordered replies to a flushed pipeline. End the client loan with
@@ -84,12 +73,8 @@ Client.ReadLimitedReply(mut self, a: &Arena, io: Io): ReplyError!Value from a {
 /// Any read error leaves the client dirty. Reset a after the last use
 /// of the value or after failure, which can leave partial data in a.
 export Replies.Next(mut self, a: &Arena, io: Io): ReplyError!?Value from a {
-    if self.failed.Load() {
-        fail DirtyConn
-    }
-    if self.count == 0 {
-        return none
-    }
+    if self.failed.Load() { fail DirtyConn }
+    if self.count == 0 { return none }
     onerr self.failed.Store(true)
     v := try self.client.ReadLimitedReply(a, io)
     self.count -= 1
@@ -104,9 +89,7 @@ export Replies.Next(mut self, a: &Arena, io: Io): ReplyError!?Value from a {
 /// at a time. Unread Redis command errors are skipped. On failure use
 /// Discard. Call Next for every result if command errors matter.
 export Replies.Close(self, io: Io): ReplyError!void {
-    if self.failed.Load() {
-        fail DirtyConn
-    }
+    if self.failed.Load() { fail DirtyConn }
     if self.count > 0 {
         self.failed.Store(true)
         var scratch := try Arena.New(self.client.heap)

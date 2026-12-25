@@ -370,8 +370,8 @@ test "Sandbox tells an exception code from an exit code" (sys: &System) {
     texts := ["exited 0", "exited 101", "exited 2147483647", "crashed 0x80000000", "crashed 0xc0000005",
         "crashed 0xefffffff", "exited 4026531840", "exited 4294967295"]
     for i, code in codes {
-        Assert((try a.Fmt("{end}", (end: EndOf(record.Ending.Ended, code)))) == texts[i])
+        Assert((try a.Fmt("{end}", (end: EndOf(.Ended, code)))) == texts[i])
     }
     // A bound that ended the run explains it, whatever the code says.
-    Assert((try a.Fmt("{end}", (end: EndOf(record.Ending.Memory, 0xC0000017)))) == "memory")
+    Assert((try a.Fmt("{end}", (end: EndOf(.Memory, 0xC0000017)))) == "memory")
 }

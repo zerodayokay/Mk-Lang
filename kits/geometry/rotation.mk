@@ -23,9 +23,7 @@ export struct Quat {
 /// non-finite axis or a non-finite angle. O(1), no allocation.
 export nosuspend noalloc Quat.Around(axis: Vec3, degrees: f64): ?Quat {
     u := axis.Unit()
-    if !(u.Dot(u) > 0.0) || !math.IsFinite(degrees) {
-        return none
-    }
+    if !(u.Dot(u) > 0.0) || !math.IsFinite(degrees) { return none }
     half := HalfAngle(degrees)
     v := u.Scale(half.sin)
     return some(Quat(x: v.x, y: v.y, z: v.z, w: half.cos))
@@ -73,9 +71,7 @@ export nosuspend noalloc Quat.Conjugate(self): Quat {
 export nosuspend noalloc Quat.Unit(self): ?Quat {
     q := self.Level()
     n := math.Sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w)
-    if !(n > 0.0 && math.IsFinite(n)) {
-        return none
-    }
+    if !(n > 0.0 && math.IsFinite(n)) { return none }
     return some(Quat(x: q.x / n, y: q.y / n, z: q.z / n, w: q.w / n))
 }
 
@@ -118,9 +114,7 @@ export nosuspend noalloc Quat.Slerp(self, to: Quat, t: f64): ?Quat {
     end := to.Unit() else return none
     turn := end.Mul(from.Conjugate()).Turn() else return none
     degrees := turn.degrees * t
-    if !math.IsFinite(degrees) {
-        return none
-    }
+    if !math.IsFinite(degrees) { return none }
     // Without an axis both are the same rotation.
     step := Quat.Around(turn.axis, degrees) else return some(from)
     return step.Mul(from).Unit()

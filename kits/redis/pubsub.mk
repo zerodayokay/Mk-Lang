@@ -58,29 +58,29 @@ export Client.Publish(mut self, io: Io, channel: str, message: str): Error!i64 {
 
 /// Publishes binary bytes to channel (`PUBLISH`), returning receiver count.
 export Client.PublishBytes(mut self, io: Io, channel: str, message: []u8): Error!i64 {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.tx, 3)
-    try AppendBulkStr(alloc, mut self.tx, "PUBLISH")
-    try AppendBulkStr(alloc, mut self.tx, channel)
-    try AppendBulkBytes(alloc, mut self.tx, message)
+    try {
+        AppendArrayHeader(alloc, mut self.tx, 3)
+        AppendBulkStr(alloc, mut self.tx, "PUBLISH")
+        AppendBulkStr(alloc, mut self.tx, channel)
+        AppendBulkBytes(alloc, mut self.tx, message)
+    }
     return try self.SendAndExpectInt(io)
 }
 
 /// Publishes a message to a sharded channel (`SPUBLISH`), returning receiver count.
 export Client.SPublish(mut self, io: Io, channel: str, message: str): Error!i64 {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.tx, 3)
-    try AppendBulkStr(alloc, mut self.tx, "SPUBLISH")
-    try AppendBulkStr(alloc, mut self.tx, channel)
-    try AppendBulkStr(alloc, mut self.tx, message)
+    try {
+        AppendArrayHeader(alloc, mut self.tx, 3)
+        AppendBulkStr(alloc, mut self.tx, "SPUBLISH")
+        AppendBulkStr(alloc, mut self.tx, channel)
+        AppendBulkStr(alloc, mut self.tx, message)
+    }
     return try self.SendAndExpectInt(io)
 }
 
@@ -93,9 +93,7 @@ export PubSub.Protocol(&self): Protocol {
 // for its reply (confirmations arrive in order through NextEvent so in-flight
 // published messages are never lost).
 PubSub.SendControl(mut self, io: Io, cmd: str, targets: []str): Error!void {
-    if self.client.dirty {
-        fail DirtyConn
-    }
+    if self.client.dirty { fail DirtyConn }
     self.client.tx.Clear()
     try EncodeCmdKeys(self.client.heap.Alloc(), mut self.client.tx, cmd, targets)
     self.client.dirty = true
@@ -109,25 +107,19 @@ PubSub.SendControl(mut self, io: Io, cmd: str, targets: []str): Error!void {
 
 /// Subscribes to one or more exact channels (`SUBSCRIBE`).
 export PubSub.Subscribe(mut self, io: Io, channels: []str): Error!void {
-    if channels.Len() == 0 {
-        return
-    }
+    if channels.Len() == 0 { return }
     try self.SendControl(io, "SUBSCRIBE", channels)
 }
 
 /// Subscribes to one or more glob channel patterns (`PSUBSCRIBE`).
 export PubSub.PSubscribe(mut self, io: Io, patterns: []str): Error!void {
-    if patterns.Len() == 0 {
-        return
-    }
+    if patterns.Len() == 0 { return }
     try self.SendControl(io, "PSUBSCRIBE", patterns)
 }
 
 /// Subscribes to one or more sharded channels (`SSUBSCRIBE`).
 export PubSub.SSubscribe(mut self, io: Io, channels: []str): Error!void {
-    if channels.Len() == 0 {
-        return
-    }
+    if channels.Len() == 0 { return }
     try self.SendControl(io, "SSUBSCRIBE", channels)
 }
 
@@ -148,18 +140,18 @@ export PubSub.SUnsubscribe(mut self, io: Io, channels: []str): Error!void {
 
 /// Sends a Pub/Sub `PING [payload]`; the server's Pong arrives via NextEvent.
 export PubSub.Ping(mut self, io: Io, payload: str): Error!void {
-    if self.client.dirty {
-        fail DirtyConn
-    }
+    if self.client.dirty { fail DirtyConn }
     self.client.tx.Clear()
     alloc := self.client.heap.Alloc()
     if payload.Len() == 0 {
         try AppendArrayHeader(alloc, mut self.client.tx, 1)
         try AppendBulkStr(alloc, mut self.client.tx, "PING")
     } else {
-        try AppendArrayHeader(alloc, mut self.client.tx, 2)
-        try AppendBulkStr(alloc, mut self.client.tx, "PING")
-        try AppendBulkStr(alloc, mut self.client.tx, payload)
+        try {
+            AppendArrayHeader(alloc, mut self.client.tx, 2)
+            AppendBulkStr(alloc, mut self.client.tx, "PING")
+            AppendBulkStr(alloc, mut self.client.tx, payload)
+        }
     }
     self.client.dirty = true
     self.client.transport.WriteAll(io, self.client.tx.Items()) else e {
@@ -172,9 +164,7 @@ export PubSub.Ping(mut self, io: Io, payload: str): Error!void {
 
 // ChannelOrEmpty decodes an optional channel name (UNSUBSCRIBE all sends Null).
 ChannelOrEmpty(v: Value): Error!str from v {
-    if v.IsNull() {
-        return ""
-    }
+    if v.IsNull() { return "" }
     return try v.AsStr()
 }
 
@@ -184,15 +174,11 @@ NormalizePubSubFrame(val: Value): Error!PubSubEvent from val {
     tag := val.KindTag()
     match val {
         .Push(items) | .Array(items) {
-            if items.Len() == 0 {
-                fail ProtocolError(detail: "empty pub/sub frame")
-            }
+            if items.Len() == 0 { fail ProtocolError(detail: "empty pub/sub frame") }
             kind := try items[0].AsStr()
             return match kind {
                 "message" {
-                    if items.Len() < 3 {
-                        fail ProtocolError(detail: "short pub/sub message frame")
-                    }
+                    if items.Len() < 3 { fail ProtocolError(detail: "short pub/sub message frame") }
                     PubSubEvent.Message(
                         channel: try items[1].AsStr(),
                         payload: try items[2].AsBytes(),
@@ -245,13 +231,11 @@ NormalizePubSubFrame(val: Value): Error!PubSubEvent from val {
             }
         }
         .SimpleStr(s) {
-            if s == "PONG" {
-                return PubSubEvent.Pong(payload: b"")
-            }
-            return PubSubEvent.Pong(payload: s.AsBytes())
+            if s == "PONG" { return .Pong(payload: b"") }
+            return .Pong(payload: s.AsBytes())
         }
         .Bulk(b) {
-            return PubSubEvent.Pong(payload: b)
+            return .Pong(payload: b)
         }
         .ServerErr(kind, message) {
             fail ClassifyServerError(kind, message)
@@ -267,9 +251,7 @@ NormalizePubSubFrame(val: Value): Error!PubSubEvent from val {
 /// first byte: a timeout/cancel before any byte arrives leaves the connection
 /// clean and usable for subsequent NextEvent calls.
 export PubSub.NextEvent(mut self, a: &Arena, io: Io): Error!PubSubEvent from a {
-    if self.client.dirty {
-        fail DirtyConn
-    }
+    if self.client.dirty { fail DirtyConn }
     alloc := self.client.heap.Alloc()
     tr := self.client.transport.Ref()
     // Peek first byte before setting dirty so an idle timeout/cancel leaves the

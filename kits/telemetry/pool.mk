@@ -26,14 +26,14 @@ export PoolRegistry(
     a: &Arena, pools: [][]Label, capacity: int,
 ): Invalid|OutOfMemory!Registry from a, pools *pools into a {
     if capacity < 0 || capacity > MaxSeries / PoolNames.Len() {
-        fail Invalid(index: 0, problem: Problem.Limit)
+        fail Invalid(index: 0, problem: .Limit)
     }
-    if pools.Len() > capacity { fail Invalid(index: capacity, problem: Problem.Limit) }
+    if pools.Len() > capacity { fail Invalid(index: capacity, problem: .Limit) }
     var series := List[Series].New(a)
     try series.Reserve(pools.Len() * PoolNames.Len())
     for name in PoolNames {
         for labels in pools {
-            try series.Push(Series(name, kind: Kind.Gauge, labels))
+            try series.Push(Series(name, kind: .Gauge, labels))
         }
     }
     return try Registry.New(a, series.Done()[..], capacity * PoolNames.Len())

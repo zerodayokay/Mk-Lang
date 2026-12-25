@@ -32,12 +32,8 @@ export Conn.Begin(mut self, a: &Arena, io: Io): Error!Tx from self {
 
 /// Starts a transaction with explicit isolation, read_only, and deferrable modes.
 export Conn.BeginOpts(mut self, a: &Arena, io: Io, opts: TxOptions): Error!Tx from self {
-    if self.tainted {
-        fail Closed
-    }
-    if self.tx_status != b'I' {
-        fail BadTxState
-    }
+    if self.tainted { fail Closed }
+    if self.tx_status != b'I' { fail BadTxState }
     var scratch := try a.Sub()
     defer scratch.Free()
     var sql := Text.New(&scratch)
@@ -89,7 +85,7 @@ export Tx.Savepoint(mut self, a: &Arena, io: Io, name: str): Error!void {
     var scratch := try a.Sub()
     defer scratch.Free()
     q := try QuoteIdent(&scratch, name)
-    sql := try scratch.Fmt("SAVEPOINT {q}", (q))
+    sql := try scratch.Fmt("SAVEPOINT {q}")
     _ = try self.conn.ExecSimple(&scratch, io, sql)
 }
 
@@ -98,7 +94,7 @@ export Tx.RollbackTo(mut self, a: &Arena, io: Io, name: str): Error!void {
     var scratch := try a.Sub()
     defer scratch.Free()
     q := try QuoteIdent(&scratch, name)
-    sql := try scratch.Fmt("ROLLBACK TO SAVEPOINT {q}", (q))
+    sql := try scratch.Fmt("ROLLBACK TO SAVEPOINT {q}")
     _ = try self.conn.ExecSimple(&scratch, io, sql)
 }
 
@@ -107,7 +103,7 @@ export Tx.ReleaseSavepoint(mut self, a: &Arena, io: Io, name: str): Error!void {
     var scratch := try a.Sub()
     defer scratch.Free()
     q := try QuoteIdent(&scratch, name)
-    sql := try scratch.Fmt("RELEASE SAVEPOINT {q}", (q))
+    sql := try scratch.Fmt("RELEASE SAVEPOINT {q}")
     _ = try self.conn.ExecSimple(&scratch, io, sql)
 }
 

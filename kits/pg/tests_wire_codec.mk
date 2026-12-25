@@ -100,10 +100,7 @@ test "PG-SCRAM RFC 7677 SCRAM-SHA-256 vector, SASLprep, and attack rejection" (s
     _ = ScramProcessServerFirst(a, mut st2, "pencil", server_first, 4096, 1_000_000).Must()
     var rejected := false
     ScramVerifyServerFinal(a, mut st2, "v=7rriTRBi23WpRR/wtup+mMhUZUn/dB5nLTJRsjl95G4=") else e {
-        Assert(match e {
-            ScramFailed { true }
-            _ { false }
-        })
+        Assert(e is ScramFailed)
         rejected = true
     }
     Assert(rejected)
@@ -120,10 +117,7 @@ test "PG-SCRAM RFC 7677 SCRAM-SHA-256 vector, SASLprep, and attack rejection" (s
         4096,
         1_000_000,
     ) else e {
-        Assert(match e {
-            ScramFailed { true }
-            _ { false }
-        })
+        Assert(e is ScramFailed)
         nonce_rej = true
         ""
     }
@@ -139,10 +133,7 @@ test "PG-SCRAM RFC 7677 SCRAM-SHA-256 vector, SASLprep, and attack rejection" (s
         4096,
         4096,
     ) else e {
-        Assert(match e {
-            ScramFailed { true }
-            _ { false }
-        })
+        Assert(e is ScramFailed)
         max_rej = true
         ""
     }
@@ -158,10 +149,7 @@ test "PG-SCRAM RFC 7677 SCRAM-SHA-256 vector, SASLprep, and attack rejection" (s
         4096,
         1_000_000,
     ) else e {
-        Assert(match e {
-            ScramFailed { true }
-            _ { false }
-        })
+        Assert(e is ScramFailed)
         min_rej = true
         ""
     }
@@ -177,10 +165,7 @@ test "PG-SCRAM RFC 7677 SCRAM-SHA-256 vector, SASLprep, and attack rejection" (s
         4096,
         1_000_000,
     ) else e {
-        Assert(match e {
-            ScramFailed { true }
-            _ { false }
-        })
+        Assert(e is ScramFailed)
         order_rej = true
         ""
     }
@@ -189,10 +174,7 @@ test "PG-SCRAM RFC 7677 SCRAM-SHA-256 vector, SASLprep, and attack rejection" (s
     // Embedded NUL in ScramBeginWithNonce username MUST be rejected.
     var nul_user_rej := false
     _ = ScramBeginWithNonce(a, "alice\0admin", "validNonce") else e {
-        Assert(match e {
-            ScramFailed { true }
-            _ { false }
-        })
+        Assert(e is ScramFailed)
         nul_user_rej = true
         (state: st3, client_first: "")
     }
@@ -222,10 +204,7 @@ test "PG-SCRAM RFC 7677 SCRAM-SHA-256 vector, SASLprep, and attack rejection" (s
     for bad_pw in ["bad\u{0007}bell", "bad\u{2FF0}c7", "bad\u{200E}c8", "bad\u{202E}bidi"] {
         var pw_rej := false
         _ = SaslPrep(a, bad_pw) else e {
-            Assert(match e {
-                ScramFailed { true }
-                _ { false }
-            })
+            Assert(e is ScramFailed)
             pw_rej = true
             ""
         }
@@ -501,7 +480,7 @@ test "PG-Url ParseUrl covers postgres/postgresql, percent-decoding, IPv6, Unix s
     Assert(c1.host == "db.example.com")
     Assert(c1.port == 5433)
     Assert(c1.database == "appdb")
-    Assert(c1.ssl_mode == SslMode.VerifyFull)
+    Assert(c1.ssl_mode == .VerifyFull)
     Assert(c1.app_name.Must() == "mk_test")
     Assert(c1.connect_timeout.Nanos() == time.Seconds(7).Nanos())
 
@@ -514,18 +493,18 @@ test "PG-Url ParseUrl covers postgres/postgresql, percent-decoding, IPv6, Unix s
     Assert(c2.port == 5434)
     Assert(c2.user == "pguser")
     Assert(c2.database == "prod")
-    Assert(c2.ssl_mode == SslMode.Require)
+    Assert(c2.ssl_mode == .Require)
     Assert(c2.connect_timeout.Nanos() == time.Millis(2500).Nanos())
 
     // Unix socket host query param
     c3 := ParseUrl(a, "postgres:///localdb?host=/var/run/postgresql&sslmode=disable").Must()
     Assert(c3.host == "/var/run/postgresql")
     Assert(c3.database == "localdb")
-    Assert(c3.ssl_mode == SslMode.Disable)
+    Assert(c3.ssl_mode == .Disable)
 
     // Partial zero Config compatibility
     cz := Config(host: "127.0.0.1", user: "postgres", password: "pw", database: "db", ..zero)
-    Assert(cz.ssl_mode == SslMode.Prefer)
+    Assert(cz.ssl_mode == .Prefer)
     Assert(cz.port == 0)
     Assert(EffectivePort(cz.port) == 5432)
     Assert(cz.app_name.IsNone())
@@ -540,10 +519,7 @@ test "PG-Url ParseUrl covers postgres/postgresql, percent-decoding, IPv6, Unix s
         "postgres://host/db?connect_timeout=-5",
     ] {
         _ = ParseUrl(a, bad) else e {
-            Assert(match e {
-                InvalidUrl(..) { true }
-                _ { false }
-            })
+            Assert(e is InvalidUrl(..))
             DefaultConfig()
         }
     }
@@ -662,10 +638,7 @@ test "PG-Security NUL smuggling, binary array DoS, date/array/oid hardening, wir
     ] {
         var got_inv := false
         _ = ParseUrl(a, bad_url) else e {
-            got_inv = match e {
-                InvalidUrl(..) { true }
-                _ { false }
-            }
+            got_inv = e is InvalidUrl(..)
             DefaultConfig()
         }
         Assert(got_inv)
@@ -676,10 +649,7 @@ test "PG-Security NUL smuggling, binary array DoS, date/array/oid hardening, wir
     defer w.Free(alloc)
     var nul_proto := false
     w.WriteStartup(alloc, "alice\0admin", "db", none) else e {
-        nul_proto = match e {
-            Protocol(..) { true }
-            _ { false }
-        }
+        nul_proto = e is Protocol(..)
     }
     Assert(nul_proto)
     w.ClearTx()
@@ -687,10 +657,7 @@ test "PG-Security NUL smuggling, binary array DoS, date/array/oid hardening, wir
     var over_msg: [80]u8 = [b'A'; 80]
     var over_proto := false
     w.WriteQuery(alloc, str.From(&over_msg).Must()) else e {
-        over_proto = match e {
-            Protocol(..) { true }
-            _ { false }
-        }
+        over_proto = e is Protocol(..)
     }
     Assert(over_proto)
     w.ClearTx()
@@ -713,10 +680,7 @@ test "PG-Security NUL smuggling, binary array DoS, date/array/oid hardening, wir
     r_dos32 := MakeTestRow(a, "a4", OidInt4Array, 1, some(&dos_arr))
     var dos32_rej := false
     _ = r_dos32.I32Array(a, 0) else e {
-        dos32_rej = match e {
-            TypeMismatch(..) { true }
-            _ { false }
-        }
+        dos32_rej = e is TypeMismatch(..)
         List[i32].New(a).Done()[..]
     }
     Assert(dos32_rej)
@@ -725,10 +689,7 @@ test "PG-Security NUL smuggling, binary array DoS, date/array/oid hardening, wir
     r_dos64 := MakeTestRow(a, "a8", OidInt8Array, 1, some(&dos_arr))
     var dos64_rej := false
     _ = r_dos64.I64Array(a, 0) else e {
-        dos64_rej = match e {
-            TypeMismatch(..) { true }
-            _ { false }
-        }
+        dos64_rej = e is TypeMismatch(..)
         List[i64].New(a).Done()[..]
     }
     Assert(dos64_rej)
@@ -737,10 +698,7 @@ test "PG-Security NUL smuggling, binary array DoS, date/array/oid hardening, wir
     r_doss := MakeTestRow(a, "as", OidTextArray, 1, some(&dos_arr))
     var doss_rej := false
     _ = r_doss.StrArray(a, 0) else e {
-        doss_rej = match e {
-            TypeMismatch(..) { true }
-            _ { false }
-        }
+        doss_rej = e is TypeMismatch(..)
         List[str].New(a).Done()[..]
     }
     Assert(doss_rej)
@@ -758,10 +716,7 @@ test "PG-Security NUL smuggling, binary array DoS, date/array/oid hardening, wir
         r_inf := MakeTestRow(a, "ts", OidTimestamptz, 1, some(&tb))
         var inf_rej := false
         _ = r_inf.Time(0) else e {
-            inf_rej = match e {
-                TypeMismatch(..) { true }
-                _ { false }
-            }
+            inf_rej = e is TypeMismatch(..)
             time.FromUnix(0, 0)
         }
         Assert(inf_rej)
@@ -782,10 +737,7 @@ test "PG-Security NUL smuggling, binary array DoS, date/array/oid hardening, wir
     Assert(r_oid.I64(0).Must() == 3_000_000_000)
     var oid_rej := false
     _ = r_oid.I32(0) else e {
-        oid_rej = match e {
-            TypeMismatch(..) { true }
-            _ { false }
-        }
+        oid_rej = e is TypeMismatch(..)
         0
     }
     Assert(oid_rej)

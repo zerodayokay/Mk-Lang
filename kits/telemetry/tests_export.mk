@@ -9,10 +9,10 @@ const RouteLabels: []Label = [
     Label(name: "path", value: ""),
 ]
 const ExportSeries: []Series = [
-    Series(name: "jobs_total", kind: Kind.Counter, labels: TestFast),
-    Series(name: "jobs_total", kind: Kind.Counter, labels: TestSlow),
-    Series(name: "active", kind: Kind.Gauge, labels: NoLabels),
-    Series(name: "size", kind: Kind.Histogram(bounds: TestCuts), labels: RouteLabels),
+    Series(name: "jobs_total", kind: .Counter, labels: TestFast),
+    Series(name: "jobs_total", kind: .Counter, labels: TestSlow),
+    Series(name: "active", kind: .Gauge, labels: NoLabels),
+    Series(name: "size", kind: .Histogram(bounds: TestCuts), labels: RouteLabels),
 ]
 
 const Scrape = """
@@ -57,9 +57,11 @@ test "Telemetry export writes exact decimal values and escapes labels" (sys: &Sy
     level := r.Gauge("active", NoLabels).Must()
     level.Set(-10)
     h := r.Histogram("size", RouteLabels).Must()
-    try h.ObserveWith(8, TraceParent.Parse(Parent))
-    try h.Observe(0)
-    try h.Observe(3)
+    try {
+        h.ObserveWith(8, TraceParent.Parse(Parent))
+        h.Observe(0)
+        h.Observe(3)
+    }
     snapshot := try r.Snapshot(sys.arena)
     for as_json in [false, true] {
         expected := if as_json { Report } else { Scrape }

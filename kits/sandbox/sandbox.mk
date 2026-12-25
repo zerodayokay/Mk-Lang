@@ -60,16 +60,18 @@ export SeccompFilter.AllowRuntimeBase(mut self): Error!void {
     } else {
         fail InvalidRule(reason: "unsupported seccomp audit architecture")
     }
-    try self.AddArgRule(
-        clone_nr,
-        0,
-        ArgCmpOp.MaskedEq,
-        CloneThreadFlag,
-        CloneThreadFlag,
-        SeccompRetAllow,
-    )
-    try self.AddSelfArgRule(tgkill_nr, 0, SeccompRetAllow)
-    try self.DenyErrno(Clone3Nr, Enosys)
+    try {
+        self.AddArgRule(
+            clone_nr,
+            0,
+            .MaskedEq,
+            CloneThreadFlag,
+            CloneThreadFlag,
+            SeccompRetAllow,
+        )
+        self.AddSelfArgRule(tgkill_nr, 0, SeccompRetAllow)
+        self.DenyErrno(Clone3Nr, Enosys)
+    }
 }
 
 /// MinimalComputeSeccomp constructs a seccomp-bpf allowlist for pure compute workers
@@ -84,9 +86,7 @@ export MinimalComputeSeccomp(a: &Arena, deny_errno: u16): Error!SeccompFilter fr
 /// ApplyHardenedImageAndExtensionMitigations locks down extension points and
 /// remote/low-integrity image loading on Windows (fails UnsupportedTarget elsewhere).
 export ApplyHardenedImageAndExtensionMitigations(io: Io): Error!void {
-    if Target.os != Os.Windows {
-        fail UnsupportedTarget
-    }
+    if Target.os != .Windows { fail UnsupportedTarget }
     try ApplyMitigationPolicy(io, PolicyExtensionPointDisable, ExtensionPointDisable)
     try ApplyMitigationPolicy(io, PolicyImageLoad, ImageLoadNoRemote | ImageLoadNoLowLabel)
 }

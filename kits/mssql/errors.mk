@@ -22,7 +22,7 @@ export struct ErrorText {
 
 /// Returns the valid UTF-8 string stored in this ErrorText.
 export ErrorText.Str(&self): str from self {
-    return str.From(self.buf[0..int(self.len)]) else { "" }
+    return str.From(self.buf[0..self.len]) else { "" }
 }
 
 impl Format for ErrorText {
@@ -39,7 +39,7 @@ export struct ShortText {
 
 /// Returns the valid UTF-8 string stored in this ShortText.
 export ShortText.Str(&self): str from self {
-    return str.From(self.buf[0..int(self.len)]) else { "" }
+    return str.From(self.buf[0..self.len]) else { "" }
 }
 
 impl Format for ShortText {

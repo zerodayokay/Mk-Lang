@@ -149,9 +149,7 @@ ParseFixedOffsetSec(s: str): ?i32 {
         return some(0)
     }
     b := s.AsBytes()
-    if b[0] != b'+' && b[0] != b'-' {
-        return none
-    }
+    if b[0] != b'+' && b[0] != b'-' { return none }
     sign: i32 = if b[0] == b'-' { -1 } else { 1 }
     if b.Len() == 6 && b[3] == b':' {
         if b[1] < b'0' || b[1] > b'9' || b[2] < b'0' || b[2] > b'9' || b[4] < b'0' || b[4] > b'9' || b[5] < b'0' || b[5] > b'9' {
@@ -159,9 +157,7 @@ ParseFixedOffsetSec(s: str): ?i32 {
         }
         hh := i32(b[1] - b'0') * 10 + i32(b[2] - b'0')
         mm := i32(b[4] - b'0') * 10 + i32(b[5] - b'0')
-        if hh > 23 || mm > 59 {
-            return none
-        }
+        if hh > 23 || mm > 59 { return none }
         return some(sign * (hh * 3600 + mm * 60))
     }
     if b.Len() == 5 {
@@ -170,9 +166,7 @@ ParseFixedOffsetSec(s: str): ?i32 {
         }
         hh := i32(b[1] - b'0') * 10 + i32(b[2] - b'0')
         mm := i32(b[3] - b'0') * 10 + i32(b[4] - b'0')
-        if hh > 23 || mm > 59 {
-            return none
-        }
+        if hh > 23 || mm > 59 { return none }
         return some(sign * (hh * 3600 + mm * 60))
     }
     return none
@@ -180,9 +174,7 @@ ParseFixedOffsetSec(s: str): ?i32 {
 
 // Locates a calendar record offset inside Provider.date_sec for (loc_idx, cal_key), walking parents.
 FindCalRecord(p: &blob.Provider, start_idx: int, cal_key: str): int {
-    if p.date_sec.Len() < p.LocaleCount() * 4 {
-        return -1
-    }
+    if p.date_sec.Len() < p.LocaleCount() * 4 { return -1 }
     key := cal_key.AsBytes()
     var cur := start_idx
     for cur >= 0 {
@@ -211,9 +203,7 @@ FindCalRecord(p: &blob.Provider, start_idx: int, cal_key: str): int {
         cur = p.ParentOf(cur)
     }
     // Fallback to gregory if specific calendar record missing in minimal profile.
-    if cal_key != "gregory" {
-        return FindCalRecord(p, start_idx, "gregory")
-    }
+    if cal_key != "gregory" { return FindCalRecord(p, start_idx, "gregory") }
     return -1
 }
 
@@ -248,9 +238,7 @@ CalDtPat(p: &blob.Provider, rec: int, style_idx: int): str from p {
 }
 
 CalAmPm(p: &blob.Provider, rec: int, is_pm: bool, width: int): str from p {
-    if rec < 0 || rec + 168 > p.date_sec.Len() {
-        return if is_pm { "PM" } else { "AM" }
-    }
+    if rec < 0 || rec + 168 > p.date_sec.Len() { return if is_pm { "PM" } else { "AM" } }
     // width: 0=wide, 1=abbr, 2=narrow
     slot := width * 2 + (if is_pm { 1 } else { 0 })
     s := p.Str(blob.U32(p.date_sec, rec + 48 + slot * 4))
@@ -262,9 +250,7 @@ CalAmPm(p: &blob.Provider, rec: int, is_pm: bool, width: int): str from p {
 }
 
 CalWeekday(p: &blob.Provider, rec: int, dow: u8, width: int): str from p {
-    if rec < 0 || rec + 168 > p.date_sec.Len() || dow > 6 {
-        return ""
-    }
+    if rec < 0 || rec + 168 > p.date_sec.Len() || dow > 6 { return "" }
     base := if width == 0 { 72 } else if width == 1 { 100 } else { 128 }
     s := p.Str(blob.U32(p.date_sec, rec + base + int(dow) * 4))
     if s.Len() > 0 { return s }
@@ -272,13 +258,9 @@ CalWeekday(p: &blob.Provider, rec: int, dow: u8, width: int): str from p {
 }
 
 CalMonthName(p: &blob.Provider, rec: int, idx: u8, width: int): str from p {
-    if rec < 0 || rec + 168 > p.date_sec.Len() {
-        return ""
-    }
+    if rec < 0 || rec + 168 > p.date_sec.Len() { return "" }
     mcnt := int(blob.U16(p.date_sec, rec + 156))
-    if int(idx) >= mcnt {
-        return ""
-    }
+    if int(idx) >= mcnt { return "" }
     base := rec + 168 + width * mcnt * 4
     s := p.Str(blob.U32(p.date_sec, base + int(idx) * 4))
     if s.Len() > 0 { return s }
@@ -286,14 +268,10 @@ CalMonthName(p: &blob.Provider, rec: int, idx: u8, width: int): str from p {
 }
 
 CalEraName(p: &blob.Provider, rec: int, idx: u8, width: int): str from p {
-    if rec < 0 || rec + 168 > p.date_sec.Len() {
-        return ""
-    }
+    if rec < 0 || rec + 168 > p.date_sec.Len() { return "" }
     mcnt := int(blob.U16(p.date_sec, rec + 156))
     ecnt := int(blob.U16(p.date_sec, rec + 158))
-    if int(idx) >= ecnt {
-        return ""
-    }
+    if int(idx) >= ecnt { return "" }
     ebase := rec + 168 + 3 * mcnt * 4 + width * ecnt * 4
     s := p.Str(blob.U32(p.date_sec, ebase + int(idx) * 4))
     if s.Len() > 0 { return s }
@@ -301,9 +279,7 @@ CalEraName(p: &blob.Provider, rec: int, idx: u8, width: int): str from p {
 }
 
 CalLookupAvail(p: &blob.Provider, rec: int, skel: []u8): ?str from p {
-    if rec < 0 || rec + 168 > p.date_sec.Len() {
-        return none
-    }
+    if rec < 0 || rec + 168 > p.date_sec.Len() { return none }
     mcnt := int(blob.U16(p.date_sec, rec + 156))
     ecnt := int(blob.U16(p.date_sec, rec + 158))
     acnt := int(blob.U16(p.date_sec, rec + 160))
@@ -318,9 +294,7 @@ CalLookupAvail(p: &blob.Provider, rec: int, skel: []u8): ?str from p {
         eoff := abase + mid * 8
         ksid := blob.U32(p.date_sec, eoff)
         c := blob.CompareBytes(p.StrBytes(ksid), skel)
-        if c == 0 {
-            return some(p.Str(blob.U32(p.date_sec, eoff + 4)))
-        }
+        if c == 0 { return some(p.Str(blob.U32(p.date_sec, eoff + 4))) }
         if c < 0 {
             lo = mid + 1
         } else {
@@ -331,9 +305,7 @@ CalLookupAvail(p: &blob.Provider, rec: int, skel: []u8): ?str from p {
 }
 
 CalLookupInterval(p: &blob.Provider, rec: int, key: []u8): ?str from p {
-    if rec < 0 || rec + 168 > p.date_sec.Len() {
-        return none
-    }
+    if rec < 0 || rec + 168 > p.date_sec.Len() { return none }
     mcnt := int(blob.U16(p.date_sec, rec + 156))
     ecnt := int(blob.U16(p.date_sec, rec + 158))
     acnt := int(blob.U16(p.date_sec, rec + 160))
@@ -349,9 +321,7 @@ CalLookupInterval(p: &blob.Provider, rec: int, key: []u8): ?str from p {
         eoff := ibase + mid * 8
         ksid := blob.U32(p.date_sec, eoff)
         c := blob.CompareBytes(p.StrBytes(ksid), key)
-        if c == 0 {
-            return some(p.Str(blob.U32(p.date_sec, eoff + 4)))
-        }
+        if c == 0 { return some(p.Str(blob.U32(p.date_sec, eoff + 4))) }
         if c < 0 {
             lo = mid + 1
         } else {
@@ -372,9 +342,7 @@ StyleToIdx(s: DateStyle): int {
 }
 
 Utf8Step(b: []u8, i: int): int {
-    if i >= b.Len() {
-        return 0
-    }
+    if i >= b.Len() { return 0 }
     b0 := b[i]
     w := if b0 < 0x80 { 1 } else if (b0 & 0xE0) == 0xC0 { 2 } else if (b0 & 0xF0) == 0xE0 { 3 } else { 4 }
     return if i + w <= b.Len() { w } else { b.Len() - i }
@@ -413,9 +381,7 @@ ClockSpaceEnd(pat: str, start: int): int {
     for i < b.Len() {
         end := i + Utf8Step(b, i)
         ch := pat[i..end]
-        if ch != " " && ch != "\u{a0}" && ch != "\u{202f}" && ch != "\u{2009}" {
-            break
-        }
+        if ch != " " && ch != "\u{a0}" && ch != "\u{202f}" && ch != "\u{2009}" { break }
         i = end
     }
     return i
@@ -432,16 +398,14 @@ ApplyHourCycleToPattern(
     hc: locale.HourCycle,
     explicit_hc: bool,
 ): OutOfMemory!str from a {
-    if !explicit_hc {
-        return try a.Dup(pat)
-    }
+    if !explicit_hc { return try a.Dup(pat) }
     target_h := match hc {
         .H11 { "K" }
         .H12 { "h" }
         .H23 { "H" }
         .H24 { "k" }
     }
-    want_12 := hc == locale.HourCycle.H11 || hc == locale.HourCycle.H12
+    want_12 := hc == .H11 || hc == .H12
     var t := Text.New(a)
     b := pat.AsBytes()
     var i := 0
@@ -504,46 +468,46 @@ BuildComponentPattern(
     opts: &DateTimeOptions,
     hc: locale.HourCycle,
 ): OutOfMemory!(pattern: str, skeleton: str) from a {
-    has_any := opts.weekday != FieldWidth.Omit || opts.era != FieldWidth.Omit ||
-        opts.year != FieldWidth.Omit || opts.month != FieldWidth.Omit ||
-        opts.day != FieldWidth.Omit || opts.day_period != FieldWidth.Omit ||
-        opts.hour != FieldWidth.Omit || opts.minute != FieldWidth.Omit ||
-        opts.second != FieldWidth.Omit || opts.fractional_second_digits > 0 ||
-        opts.time_zone_name != TimeZoneNameStyle.Omit
+    has_any := opts.weekday != .Omit || opts.era != .Omit ||
+        opts.year != .Omit || opts.month != .Omit ||
+        opts.day != .Omit || opts.day_period != .Omit ||
+        opts.hour != .Omit || opts.minute != .Omit ||
+        opts.second != .Omit || opts.fractional_second_digits > 0 ||
+        opts.time_zone_name != .Omit
     var y_w := opts.year
     var m_w := opts.month
     var d_w := opts.day
     if !has_any {
         // Default ECMA-402 ToDateTimeOptions("any", "date") -> year, month, day numeric.
-        y_w = FieldWidth.Numeric
-        m_w = FieldWidth.Numeric
-        d_w = FieldWidth.Numeric
+        y_w = .Numeric
+        m_w = .Numeric
+        d_w = .Numeric
     }
     // Build canonical date skeleton and time skeleton separately for clean CLDR avail matching.
     var dskel := Text.New(a)
-    if opts.era != FieldWidth.Omit { try dskel.Push("G") }
-    if y_w != FieldWidth.Omit { try dskel.Push("y") }
-    if m_w == FieldWidth.Long {
+    if opts.era != .Omit { try dskel.Push("G") }
+    if y_w != .Omit { try dskel.Push("y") }
+    if m_w == .Long {
         try dskel.Push("MMMM")
-    } else if m_w == FieldWidth.Short {
+    } else if m_w == .Short {
         try dskel.Push("MMM")
-    } else if m_w == FieldWidth.Narrow {
+    } else if m_w == .Narrow {
         try dskel.Push("MMMMM")
-    } else if m_w == FieldWidth.TwoDigit {
+    } else if m_w == .TwoDigit {
         try dskel.Push("MM")
-    } else if m_w == FieldWidth.Numeric {
+    } else if m_w == .Numeric {
         try dskel.Push("M")
     }
-    if opts.weekday == FieldWidth.Long {
+    if opts.weekday == .Long {
         try dskel.Push("EEEE")
-    } else if opts.weekday == FieldWidth.Short {
+    } else if opts.weekday == .Short {
         try dskel.Push("E")
-    } else if opts.weekday == FieldWidth.Narrow {
+    } else if opts.weekday == .Narrow {
         try dskel.Push("EEEEE")
     }
-    if d_w == FieldWidth.TwoDigit {
+    if d_w == .TwoDigit {
         try dskel.Push("dd")
-    } else if d_w == FieldWidth.Numeric {
+    } else if d_w == .Numeric {
         try dskel.Push("d")
     }
     dskel_str := dskel.Done()
@@ -555,53 +519,53 @@ BuildComponentPattern(
         } else {
             // Synthesize clean localized date pattern from components.
             var dp := Text.New(a)
-            if opts.weekday != FieldWidth.Omit {
-                if opts.weekday == FieldWidth.Long {
+            if opts.weekday != .Omit {
+                if opts.weekday == .Long {
                     try dp.Push("EEEE")
-                } else if opts.weekday == FieldWidth.Narrow {
+                } else if opts.weekday == .Narrow {
                     try dp.Push("EEEEE")
                 } else {
                     try dp.Push("EEE")
                 }
-                if y_w != FieldWidth.Omit || m_w != FieldWidth.Omit || d_w != FieldWidth.Omit {
+                if y_w != .Omit || m_w != .Omit || d_w != .Omit {
                     try dp.Push(", ")
                 }
             }
-            is_text_month := m_w == FieldWidth.Long || m_w == FieldWidth.Short || m_w == FieldWidth.Narrow
+            is_text_month := m_w == .Long || m_w == .Short || m_w == .Narrow
             if is_text_month {
-                if m_w == FieldWidth.Long {
+                if m_w == .Long {
                     try dp.Push("MMMM")
-                } else if m_w == FieldWidth.Short {
+                } else if m_w == .Short {
                     try dp.Push("MMM")
                 } else {
                     try dp.Push("MMMMM")
                 }
-                if d_w != FieldWidth.Omit {
+                if d_w != .Omit {
                     try dp.Push(" ")
-                    if d_w == FieldWidth.TwoDigit { try dp.Push("dd") } else { try dp.Push("d") }
+                    if d_w == .TwoDigit { try dp.Push("dd") } else { try dp.Push("d") }
                 }
-                if y_w != FieldWidth.Omit {
-                    if d_w != FieldWidth.Omit { try dp.Push(", ") } else { try dp.Push(" ") }
-                    if y_w == FieldWidth.TwoDigit { try dp.Push("yy") } else { try dp.Push("y") }
+                if y_w != .Omit {
+                    if d_w != .Omit { try dp.Push(", ") } else { try dp.Push(" ") }
+                    if y_w == .TwoDigit { try dp.Push("yy") } else { try dp.Push("y") }
                 }
             } else {
-                if m_w != FieldWidth.Omit {
-                    if m_w == FieldWidth.TwoDigit { try dp.Push("MM") } else { try dp.Push("M") }
+                if m_w != .Omit {
+                    if m_w == .TwoDigit { try dp.Push("MM") } else { try dp.Push("M") }
                 }
-                if d_w != FieldWidth.Omit {
-                    if m_w != FieldWidth.Omit { try dp.Push("/") }
-                    if d_w == FieldWidth.TwoDigit { try dp.Push("dd") } else { try dp.Push("d") }
+                if d_w != .Omit {
+                    if m_w != .Omit { try dp.Push("/") }
+                    if d_w == .TwoDigit { try dp.Push("dd") } else { try dp.Push("d") }
                 }
-                if y_w != FieldWidth.Omit {
-                    if m_w != FieldWidth.Omit || d_w != FieldWidth.Omit { try dp.Push("/") }
-                    if y_w == FieldWidth.TwoDigit { try dp.Push("yy") } else { try dp.Push("y") }
+                if y_w != .Omit {
+                    if m_w != .Omit || d_w != .Omit { try dp.Push("/") }
+                    if y_w == .TwoDigit { try dp.Push("yy") } else { try dp.Push("y") }
                 }
             }
-            if opts.era != FieldWidth.Omit {
+            if opts.era != .Omit {
                 if dp.Len() > 0 { try dp.Push(" ") }
-                if opts.era == FieldWidth.Long {
+                if opts.era == .Long {
                     try dp.Push("GGGG")
-                } else if opts.era == FieldWidth.Narrow {
+                } else if opts.era == .Narrow {
                     try dp.Push("GGGGG")
                 } else {
                     try dp.Push("G")
@@ -613,11 +577,11 @@ BuildComponentPattern(
 
     // Time pattern
     var tp := Text.New(a)
-    has_time := opts.hour != FieldWidth.Omit || opts.minute != FieldWidth.Omit ||
-        opts.second != FieldWidth.Omit || opts.fractional_second_digits > 0 ||
-        opts.day_period != FieldWidth.Omit
+    has_time := opts.hour != .Omit || opts.minute != .Omit ||
+        opts.second != .Omit || opts.fractional_second_digits > 0 ||
+        opts.day_period != .Omit
     if has_time {
-        if opts.hour != FieldWidth.Omit {
+        if opts.hour != .Omit {
             hch := match hc {
                 .H11 { "K" }
                 .H12 { "h" }
@@ -625,21 +589,21 @@ BuildComponentPattern(
                 .H24 { "k" }
             }
             try tp.Push(hch)
-            if opts.hour == FieldWidth.TwoDigit {
+            if opts.hour == .TwoDigit {
                 try tp.Push(hch)
             }
         }
-        if opts.minute != FieldWidth.Omit {
-            if opts.hour != FieldWidth.Omit { try tp.Push(":") }
-            if opts.minute == FieldWidth.TwoDigit || opts.hour != FieldWidth.Omit {
+        if opts.minute != .Omit {
+            if opts.hour != .Omit { try tp.Push(":") }
+            if opts.minute == .TwoDigit || opts.hour != .Omit {
                 try tp.Push("mm")
             } else {
                 try tp.Push("m")
             }
         }
-        if opts.second != FieldWidth.Omit || opts.fractional_second_digits > 0 {
-            if opts.minute != FieldWidth.Omit || opts.hour != FieldWidth.Omit { try tp.Push(":") }
-            if opts.second == FieldWidth.TwoDigit || opts.minute != FieldWidth.Omit || opts.fractional_second_digits > 0 {
+        if opts.second != .Omit || opts.fractional_second_digits > 0 {
+            if opts.minute != .Omit || opts.hour != .Omit { try tp.Push(":") }
+            if opts.second == .TwoDigit || opts.minute != .Omit || opts.fractional_second_digits > 0 {
                 try tp.Push("ss")
             } else {
                 try tp.Push("s")
@@ -652,18 +616,18 @@ BuildComponentPattern(
                 }
             }
         }
-        if opts.day_period != FieldWidth.Omit || (opts.hour != FieldWidth.Omit && (hc == locale.HourCycle.H11 || hc == locale.HourCycle.H12)) {
+        if opts.day_period != .Omit || (opts.hour != .Omit && (hc == .H11 || hc == .H12)) {
             if tp.Len() > 0 { try tp.Push(" ") }
-            if opts.day_period == FieldWidth.Long {
+            if opts.day_period == .Long {
                 try tp.Push("aaaa")
-            } else if opts.day_period == FieldWidth.Narrow {
+            } else if opts.day_period == .Narrow {
                 try tp.Push("aaaaa")
             } else {
                 try tp.Push("a")
             }
         }
     }
-    if opts.time_zone_name != TimeZoneNameStyle.Omit {
+    if opts.time_zone_name != .Omit {
         if tp.Len() > 0 { try tp.Push(" ") }
         tz_tok := match opts.time_zone_name {
             .Short { "z" }
@@ -710,10 +674,8 @@ export DateTimeFormat.New(
         }
     } else {
         cals := try res.requested.Calendars(a, p)
-        if cals.Len() > 0 {
-            if cid := calendar.ParseCalendarId(cals[0]) {
-                cal = cid
-            }
+        if cals.Len() > 0, cid := calendar.ParseCalendarId(cals[0]) {
+            cal = cid
         }
     }
     // Resolve numbering system
@@ -760,15 +722,15 @@ export DateTimeFormat.New(
     rec := FindCalRecord(p, res.locale_idx, cal.CldrKey())
     var pat := ""
     var skel := ""
-    if opts.date_style != DateStyle.None || opts.time_style != DateStyle.None {
-        if opts.date_style != DateStyle.None && opts.time_style != DateStyle.None {
+    if opts.date_style != .None || opts.time_style != .None {
+        if opts.date_style != .None && opts.time_style != .None {
             d_i := StyleToIdx(opts.date_style)
             t_i := StyleToIdx(opts.time_style)
             dp := CalDatePat(p, rec, d_i)
             tp := CalTimePat(p, rec, t_i)
             dtp := CalDtPat(p, rec, d_i)
             pat = try CombineDateTimePat(a, dtp, dp, tp)
-        } else if opts.date_style != DateStyle.None {
+        } else if opts.date_style != .None {
             pat = try a.Dup(CalDatePat(p, rec, StyleToIdx(opts.date_style)))
             skel = match opts.date_style {
                 .Full { "yMMMMEEEEd" }

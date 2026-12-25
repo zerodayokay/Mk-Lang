@@ -174,15 +174,15 @@ export NumberOptions.Default(): NumberOptions {
     return NumberOptions(
         currency: "",
         unit: "",
-        unit_display: UnitDisplay.Short,
+        unit_display: .Short,
         numbering_system: "",
-        use_grouping: UseGrouping.Auto,
+        use_grouping: .Auto,
         min_int_digits: 1,
         max_frac_digits: 3,
         min_sig_digits: 1,
         max_sig_digits: 21,
         rounding_increment: 1,
-        rounding_mode: RoundingMode.HalfExpand,
+        rounding_mode: .HalfExpand,
         ..zero
     )
 }
@@ -223,14 +223,10 @@ export plain view struct NumberFormat {
 /// Looks up the default ISO 4217 currency fraction digits from `NUMF` subtable 0
 /// (e.g. `JPY` -> 0, `USD` -> 2, `KWD` -> 3).
 export CurrencyFractionDigits(p: &blob.Provider, code: str): int {
-    if p.numf.Len() < 8 {
-        return 2
-    }
+    if p.numf.Len() < 8 { return 2 }
     off := blob.SubOff(p.numf, 0)
     count := blob.TableCount(p.numf, off, 8)
-    if count == 0 {
-        return 2
-    }
+    if count == 0 { return 2 }
     base := off + 4
     var lo := 0
     var hi := count
@@ -240,9 +236,7 @@ export CurrencyFractionDigits(p: &blob.Provider, code: str): int {
         eoff := base + mid * 8
         ksid := blob.U32(p.numf, eoff)
         c := blob.CompareBytes(p.StrBytes(ksid), key)
-        if c == 0 {
-            return int(blob.U8(p.numf, eoff + 4))
-        }
+        if c == 0 { return int(blob.U8(p.numf, eoff + 4)) }
         if c < 0 {
             lo = mid + 1
         } else {
@@ -254,17 +248,11 @@ export CurrencyFractionDigits(p: &blob.Provider, code: str): int {
 
 // Helper to locate a locale's NUMF record offset (absolute in p.numf), or -1.
 NumfRecOff(p: &blob.Provider, loc_idx: int): int {
-    if p.numf.Len() < 8 || loc_idx < 0 || loc_idx >= p.LocaleCount() {
-        return -1
-    }
+    if p.numf.Len() < 8 || loc_idx < 0 || loc_idx >= p.LocaleCount() { return -1 }
     loc_base := blob.SubOff(p.numf, 1)
-    if loc_base < 0 || loc_base > p.numf.Len() - (loc_idx + 1) * 4 {
-        return -1
-    }
+    if loc_base < 0 || loc_base > p.numf.Len() - (loc_idx + 1) * 4 { return -1 }
     roff := int(blob.U32(p.numf, loc_base + loc_idx * 4))
-    if roff <= 0 || roff > p.numf.Len() - loc_base - 40 {
-        return -1
-    }
+    if roff <= 0 || roff > p.numf.Len() - loc_base - 40 { return -1 }
     return loc_base + roff
 }
 
@@ -289,17 +277,11 @@ ParseGroupingSizes(pat: str): (primary: int, secondary: int) {
             last_dig = i
         }
     }
-    if last_comma < 0 || last_dig <= last_comma {
-        return (primary: 3, secondary: 3)
-    }
+    if last_comma < 0 || last_dig <= last_comma { return (primary: 3, secondary: 3) }
     prim := last_dig - last_comma
     sec := if prev_comma >= 0 { last_comma - prev_comma - 1 } else { prim }
-    if prim <= 0 {
-        return (primary: 3, secondary: 3)
-    }
-    if sec <= 0 {
-        return (primary: prim, secondary: prim)
-    }
+    if prim <= 0 { return (primary: 3, secondary: 3) }
+    if sec <= 0 { return (primary: prim, secondary: prim) }
     return (primary: prim, secondary: sec)
 }
 
@@ -371,12 +353,8 @@ export NumberFormat.New(
     var opts := opts_in
     // Resolve numbering system: option -> locale -u-nu- -> locale NUMF default -> "latn".
     var ns := opts.numbering_system
-    if ns.Len() == 0 {
-        if nu := res.requested.NumberingSystem() {
-            if locale.IsValidNumberingSystem(p, nu) {
-                ns = nu
-            }
-        }
+    if ns.Len() == 0, nu := res.requested.NumberingSystem(), locale.IsValidNumberingSystem(p, nu) {
+        ns = nu
     }
     var min_grp := 1
     var std_dec := "#,##0.###"
@@ -414,9 +392,7 @@ export NumberFormat.New(
                 if s5.Len() > 0 { range_pat = s5 }
                 got_pats = true
             }
-            if ns.Len() > 0 && got_pats {
-                break
-            }
+            if ns.Len() > 0 && got_pats { break }
         }
         cur = p.ParentOf(cur)
     }
@@ -425,21 +401,21 @@ export NumberFormat.New(
     }
     // ECMA-402 SetNumberFormatDigitOptions defaults when neither frac nor sig specified.
     if !opts.use_frac_digits && !opts.use_sig_digits {
-        if opts.notation == Notation.Compact {
+        if opts.notation == .Compact {
             opts.use_frac_digits = true
             opts.min_frac_digits = 0
             opts.max_frac_digits = 0
             opts.use_sig_digits = true
             opts.min_sig_digits = 1
             opts.max_sig_digits = 2
-            opts.rounding_priority = RoundingPriority.MorePrecision
-            opts.trailing_zero_display = TrailingZeroDisplay.StripIfInteger
-        } else if opts.style == NumberStyle.Currency {
+            opts.rounding_priority = .MorePrecision
+            opts.trailing_zero_display = .StripIfInteger
+        } else if opts.style == .Currency {
             cd := CurrencyFractionDigits(p, opts.currency)
             opts.use_frac_digits = true
             opts.min_frac_digits = cd
             opts.max_frac_digits = cd
-        } else if opts.style == NumberStyle.Percent {
+        } else if opts.style == .Percent {
             opts.use_frac_digits = true
             opts.min_frac_digits = 0
             opts.max_frac_digits = 0
@@ -484,9 +460,7 @@ export TransliterateDigits(
     ns: str,
     ascii: str,
 ): OutOfMemory!str from a {
-    if ns == "latn" || ns.Len() == 0 {
-        return try a.Dup(ascii)
-    }
+    if ns == "latn" || ns.Len() == 0 { return try a.Dup(ascii) }
     dsid := p.KvLookup(p.nums, 0, ns.AsBytes()) else return try a.Dup(ascii)
     dstr := p.Str(dsid)
     db := dstr.AsBytes()
@@ -498,17 +472,13 @@ export TransliterateDigits(
     for cnt < 10 && off < db.Len() {
         b0 := db[off]
         w := if b0 < 0x80 { 1 } else if (b0 & 0xE0) == 0xC0 { 2 } else if (b0 & 0xF0) == 0xE0 { 3 } else { 4 }
-        if off + w > db.Len() {
-            break
-        }
+        if off + w > db.Len() { break }
         starts[cnt] = off
         ends[cnt] = off + w
         off += w
         cnt += 1
     }
-    if cnt != 10 {
-        return try a.Dup(ascii)
-    }
+    if cnt != 10 { return try a.Dup(ascii) }
     var out := Text.New(a)
     ab := ascii.AsBytes()
     for i in 0..ab.Len() {
@@ -555,18 +525,14 @@ LookupCompact(
                 if epow == pow10 {
                     ez := int(blob.U8(p.numf, eoff + 2))
                     epat := p.Str(blob.U32(p.numf, eoff + 4))
-                    if ecat == cat {
-                        return some((zeros: ez, pat: epat))
-                    }
+                    if ecat == cat { return some((zeros: ez, pat: epat)) }
                     if ecat == 5 {
                         other_z = ez
                         other_pat = epat
                     }
                 }
             }
-            if other_pat.Len() > 0 {
-                return some((zeros: other_z, pat: other_pat))
-            }
+            if other_pat.Len() > 0 { return some((zeros: other_z, pat: other_pat)) }
         }
         cur = p.ParentOf(cur)
     }
@@ -581,9 +547,7 @@ LookupCurrencyDisplay(
     disp: CurrencyDisplay,
     cat: plural.PluralCategory,
 ): str from p, code {
-    if disp == CurrencyDisplay.Code {
-        return code
-    }
+    if disp == .Code { return code }
     var cur := start_idx
     key := code.AsBytes()
     for cur >= 0 {
@@ -611,7 +575,7 @@ LookupCurrencyDisplay(
                         .NarrowSymbol { p.Str(blob.U32(p.numf, eoff + 8)) }
                         .Code { code }
                         .Name {
-                            if cat == plural.PluralCategory.One {
+                            if cat == .One {
                                 s := p.Str(blob.U32(p.numf, eoff + 16))
                                 if s.Len() > 0 { s } else { p.Str(blob.U32(p.numf, eoff + 12)) }
                             } else {
@@ -620,9 +584,7 @@ LookupCurrencyDisplay(
                             }
                         }
                     }
-                    if res.Len() > 0 {
-                        return res
-                    }
+                    if res.Len() > 0 { return res }
                     break
                 }
                 if c < 0 {
@@ -645,9 +607,7 @@ LookupUnitPattern(
     style: UnitDisplay,
     cat: u8,
 ): str from p {
-    if p.unit_sec.Len() < p.LocaleCount() * 4 {
-        return "{0} "
-    }
+    if p.unit_sec.Len() < p.LocaleCount() * 4 { return "{0} " }
     sidx := match style {
         .Long { 0 }
         .Short { 1 }
@@ -670,13 +630,9 @@ LookupUnitPattern(
                 if c == 0 {
                     st_off := eoff + 4 + sidx * 28
                     pat := p.Str(blob.U32(p.unit_sec, st_off + 4 + int(cat) * 4))
-                    if pat.Len() > 0 {
-                        return pat
-                    }
+                    if pat.Len() > 0 { return pat }
                     other := p.Str(blob.U32(p.unit_sec, st_off + 4 + 5 * 4))
-                    if other.Len() > 0 {
-                        return other
-                    }
+                    if other.Len() > 0 { return other }
                     break
                 }
                 if c < 0 {
@@ -697,9 +653,7 @@ LookupUnitPerPattern(
     unit_name: str,
     style: UnitDisplay,
 ): str from p {
-    if p.unit_sec.Len() < p.LocaleCount() * 4 {
-        return ""
-    }
+    if p.unit_sec.Len() < p.LocaleCount() * 4 { return "" }
     sidx := match style {
         .Long { 0 }
         .Short { 1 }
@@ -722,9 +676,7 @@ LookupUnitPerPattern(
                 if c == 0 {
                     st_off := eoff + 4 + sidx * 28
                     per := p.Str(blob.U32(p.unit_sec, st_off))
-                    if per.Len() > 0 {
-                        return per
-                    }
+                    if per.Len() > 0 { return per }
                     break
                 }
                 if c < 0 {
@@ -765,16 +717,12 @@ SplitSubpattern(
             last_num = i
         }
     }
-    if first_num < 0 {
-        return (prefix: sub, suffix: "", has_neg_sub: semi >= 0)
-    }
+    if first_num < 0 { return (prefix: sub, suffix: "", has_neg_sub: semi >= 0) }
     return (prefix: sub[0..first_num], suffix: sub[last_num + 1..sb.Len()], has_neg_sub: semi >= 0)
 }
 
 Utf8StepNum(b: []u8, i: int): int {
-    if i >= b.Len() {
-        return 0
-    }
+    if i >= b.Len() { return 0 }
     b0 := b[i]
     w := if b0 < 0x80 { 1 } else if (b0 & 0xE0) == 0xC0 { 2 } else if (b0 & 0xF0) == 0xE0 { 3 } else { 4 }
     return if i + w <= b.Len() { w } else { b.Len() - i }

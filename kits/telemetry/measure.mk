@@ -102,7 +102,9 @@ export Gauge.Add(&self, change: i64): Overflow!void {
     defer g.Unlock()
     r := g.Mut()
     if change > 0 && r.level > 9223372036854775807 - change ||
-        change < 0 && r.level < -9223372036854775808 - change { fail Overflow }
+        change < 0 && r.level < -9223372036854775808 - change {
+        fail Overflow
+    }
     r.level += change
 }
 
@@ -125,7 +127,5 @@ export Histogram.ObserveWith(&self, value: u64, context: ?TraceParent): Overflow
     r.total += value
     r.count += 1
     r.buckets[bucket] += 1
-    if t := context {
-        if t.Sampled() { r.exemplar = some(Exemplar(value, context: t)) }
-    }
+    if t := context, t.Sampled() { r.exemplar = some(Exemplar(value, context: t)) }
 }

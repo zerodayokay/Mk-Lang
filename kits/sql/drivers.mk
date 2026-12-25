@@ -20,7 +20,7 @@ export SQLiteRow(g: mut Gen, t: Type, stmt: Type, value: Type) {
 /// Decode SQLite's integer representation of a boolean without treating
 /// other integers as true. No allocation.
 export SQLiteBool(v: i64, column: int): Mismatch!bool {
-    if v != 0 && v != 1 { fail Mismatch(problem: Problem.Type, column) }
+    if v != 0 && v != 1 { fail Mismatch(problem: .Type, column) }
     return v == 1
 }
 
@@ -52,7 +52,7 @@ ServerRow(g: mut Gen, t: Type, row_type: Type, errors: Type, postgres: bool) {
     var bytea := false
     for f in t.Fields() {
         ty := f.Type()
-        optional := ty.Kind() == TypeKind.Optional
+        optional := ty.Kind() == .Optional
         elem := if optional { ty.Elem() } else { ty }
         kind := elem.Text()
         name := g.Str(f.Name())

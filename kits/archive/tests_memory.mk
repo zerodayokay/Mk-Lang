@@ -12,7 +12,7 @@ OneBody(a: &Arena, io: Io, format: Format, body: []u8, out: mut Writer): Error!v
     var r := Reader.Of(body)
     var e := try Encoder.New(a, io, out, format, Limits.Default())
     onerr e.Abandon()
-    size := if format == Format.Tar { some(body.Len()) } else { none }
+    size := if format == .Tar { some(body.Len()) } else { none }
     try e.Add(Entry.File("file", size), mut r)
     try e.Finish()
 }
@@ -46,14 +46,13 @@ test "Archive a larger body does not grow retained state or scratch" (sys: &Syst
     bytes := try sys.arena.Slice[u8](2 << 20)
     wire := try sys.arena.Slice[u8](3 << 20)
     for i in 0..bytes.Len() { bytes[i] = Trunc[u8](i * 127) }
-    for format in [Format.Tar, Format.Zip] {
+    for format in [Format.Tar, .Zip] {
         small := try BodyPeaks(sys, format, bytes[..128], wire)
         large := try BodyPeaks(sys, format, bytes[..], wire)
         Assert(small.write == large.write && small.read == large.read)
         Assert(large.write < 2 << 20 && large.read < 512 << 10)
-        zip := format == Format.Zip
-        try sys.Print("archive zip={zip} body=128,2097152 writer={w} reader={r} held=0\n",
-            (zip, w: large.write, r: large.read))
+        zip := format == .Zip
+        try sys.Print("archive zip={zip} body=128,2097152 writer={large.write} reader={large.read} held=0\n")
     }
 }
 
@@ -68,7 +67,7 @@ Attempt(alloc: &Alloc, io: Io, format: Format): Error!void {
 }
 
 test "Archive release at every backing allocation refusal" (sys: &System) {
-    for format in [Format.Tar, Format.Zip] {
+    for format in [Format.Tar, .Zip] {
         for persistent in [false, true] {
             result := try testing.CheckAllocations(sys.heap.Alloc(), 0, 128, persistent, fn(
                 f: &mem.Failing,
@@ -84,11 +83,8 @@ test "Archive release at every backing allocation refusal" (sys: &System) {
                 }
             })
             Assert(result.points > 0)
-            zip := format == Format.Zip
-            try sys.Print(
-                "archive zip={zip} persistent={persistent} points={n}\n",
-                (zip, persistent, n: result.points),
-            )
+            zip := format == .Zip
+            try sys.Print("archive zip={zip} persistent={persistent} points={result.points}\n")
         }
     }
 }

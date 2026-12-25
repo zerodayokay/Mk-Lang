@@ -91,9 +91,7 @@ NewJpegBits(data: []u8, pos: int): JpegBits from data {
 
 JpegBits.Fill(mut self, need: int) {
     for self.nbits < need && self.nbits <= 24 {
-        if self.eof || self.marker != 0 {
-            break
-        }
+        if self.eof || self.marker != 0 { break }
         if self.pos >= self.data.Len() {
             self.eof = true
             break
@@ -126,18 +124,14 @@ JpegBits.Fill(mut self, need: int) {
 }
 
 JpegBits.ReadBits(mut self, n: int): image.Error!i32 {
-    if n == 0 {
-        return 0
-    }
-    if n > 16 {
-        fail image.Invalid(why: image.Why.BadImage)
-    }
+    if n == 0 { return 0 }
+    if n > 16 { fail image.Invalid(why: .BadImage) }
     self.Fill(n)
     if self.nbits < n {
         // A whole scan has all its bits before the next marker. With zeros for
         // the missing ones, a scan without data would cost a code and a number
         // for every pixel, and no byte of the file would pay for them.
-        fail image.Invalid(why: image.Why.Truncated)
+        fail image.Invalid(why: .Truncated)
     }
     shift := self.nbits - n
     mask := (u32(1) << Trunc[u32](n)) - 1
@@ -148,9 +142,7 @@ JpegBits.ReadBits(mut self, n: int): image.Error!i32 {
 }
 
 JpegBits.DecodeHuff(mut self, t: &HuffTable): image.Error!int {
-    if !t.defined {
-        fail image.Invalid(why: image.Why.BadImage)
-    }
+    if !t.defined { fail image.Invalid(why: .BadImage) }
     self.Fill(16)
     if self.nbits >= 8 {
         top8 := (self.buf >> Trunc[u32](self.nbits - 8)) & 0xFF
@@ -167,27 +159,19 @@ JpegBits.DecodeHuff(mut self, t: &HuffTable): image.Error!int {
         code = (code << 1) | bit
         if t.maxcode[bits] >= 0 && code <= t.maxcode[bits] {
             idx := Cast[int](t.valptr[bits] + (code - t.mincode[bits]))
-            if idx < 0 || idx >= 256 {
-                fail image.Invalid(why: image.Why.BadImage)
-            }
+            if idx < 0 || idx >= 256 { fail image.Invalid(why: .BadImage) }
             return Cast[int](t.vals[idx])
         }
     }
-    fail image.Invalid(why: image.Why.BadImage)
+    fail image.Invalid(why: .BadImage)
 }
 
 ReceiveExtend(bits: mut JpegBits, s: int): image.Error!i32 {
-    if s == 0 {
-        return 0
-    }
-    if s > 15 {
-        fail image.Invalid(why: image.Why.BadImage)
-    }
+    if s == 0 { return 0 }
+    if s > 15 { fail image.Invalid(why: .BadImage) }
     v := try bits.ReadBits(s)
     half := i32(1) << Trunc[u32](s - 1)
-    if v < half {
-        return v + ((-1) << Trunc[u32](s)) + 1
-    }
+    if v < half { return v + ((-1) << Trunc[u32](s)) + 1 }
     return v
 }
 
@@ -251,7 +235,7 @@ NewJpegFrame(): JpegFrame {
 /// std.image.Invalid(Why.Truncated), at a marker as at the end of the file.
 export DecodeJpeg(a: &Arena, data: []u8, limits: Limits): image.Error!image.Image from a {
     if data.Len() < 4 || data[0] != 0xFF || data[1] != 0xD8 {
-        fail image.Invalid(why: image.Why.BadSignature)
+        fail image.Invalid(why: .BadSignature)
     }
     var fr := NewJpegFrame()
     fr.visits_left = i64(if limits.max_block_visits > 0 {
@@ -271,22 +255,16 @@ export DecodeJpeg(a: &Arena, data: []u8, limits: Limits): image.Error!image.Imag
         for pos < data.Len() && data[pos] == 0xFF {
             pos += 1
         }
-        if pos >= data.Len() {
-            break
-        }
+        if pos >= data.Len() { break }
         marker := data[pos]
         pos += 1
 
         if marker == 0x00 || (marker >= 0xD0 && marker <= 0xD7) || marker == 0x01 || marker == 0xD8 {
             continue
         }
-        if marker == 0xD9 {
-            break
-        }
+        if marker == 0xD9 { break }
         seg_len := try ReadU16BE(data, pos)
-        if seg_len < 2 || pos + seg_len > data.Len() {
-            fail image.Invalid(why: image.Why.Truncated)
-        }
+        if seg_len < 2 || pos + seg_len > data.Len() { fail image.Invalid(why: .Truncated) }
         seg := data[pos + 2..pos + seg_len]
         pos += seg_len
 
@@ -295,9 +273,7 @@ export DecodeJpeg(a: &Arena, data: []u8, limits: Limits): image.Error!image.Imag
         } else if marker == 0xC4 {
             try ParseDht(seg, mut fr)
         } else if marker == 0xDD {
-            if seg.Len() != 2 {
-                fail image.Invalid(why: image.Why.BadHeader)
-            }
+            if seg.Len() != 2 { fail image.Invalid(why: .BadHeader) }
             fr.restart_interval = try ReadU16BE(seg, 0)
         } else if marker == 0xEE {
             if seg.Len() >= 12 && MatchesMagic(seg, "Adobe") {
@@ -305,24 +281,18 @@ export DecodeJpeg(a: &Arena, data: []u8, limits: Limits): image.Error!image.Imag
                 fr.adobe_transform = Cast[int](seg[11])
             }
         } else if marker == 0xC0 || marker == 0xC2 {
-            if fr.has_sof {
-                fail image.Invalid(why: image.Why.BadHeader)
-            }
+            if fr.has_sof { fail image.Invalid(why: .BadHeader) }
             fr.is_prog = marker == 0xC2
             coeffs = try ParseSof(a, seg, limits, mut fr)
         } else if marker >= 0xC1 && marker <= 0xCF && marker != 0xC4 && marker != 0xC8 && marker != 0xCC {
             fail image.Unsupported
         } else if marker == 0xDA {
-            if !fr.has_sof {
-                fail image.Invalid(why: image.Why.BadHeader)
-            }
+            if !fr.has_sof { fail image.Invalid(why: .BadHeader) }
             pos = try DecodeScan(seg, data, pos, mut fr, coeffs, mut eob_run)
         }
     }
 
-    if !fr.has_sof || coeffs.Len() == 0 {
-        fail image.Invalid(why: image.Why.BadHeader)
-    }
+    if !fr.has_sof || coeffs.Len() == 0 { fail image.Invalid(why: .BadHeader) }
     return try RenderJpeg(a, &fr, coeffs[..], limits)
 }
 
@@ -333,22 +303,16 @@ ParseDqt(seg: []u8, fr: mut JpegFrame): image.Error!void {
         i += 1
         pq := info >> 4
         tq := Cast[int](info & 0x0F)
-        if pq > 1 || tq >= 4 {
-            fail image.Invalid(why: image.Why.BadHeader)
-        }
+        if pq > 1 || tq >= 4 { fail image.Invalid(why: .BadHeader) }
         need := if pq == 0 { 64 } else { 128 }
-        if i + need > seg.Len() {
-            fail image.Invalid(why: image.Why.Truncated)
-        }
+        if i + need > seg.Len() { fail image.Invalid(why: .Truncated) }
         for k in 0..64 {
             val := if pq == 0 {
                 i32(seg[i + k])
             } else {
                 Trunc[i32](try ReadU16BE(seg, i + k * 2))
             }
-            if val <= 0 {
-                fail image.Invalid(why: image.Why.BadHeader)
-            }
+            if val <= 0 { fail image.Invalid(why: .BadHeader) }
             fr.qts[tq][ZigZag[k]] = val
         }
         fr.qt_defined[tq] = true
@@ -363,18 +327,14 @@ ParseDht(seg: []u8, fr: mut JpegFrame): image.Error!void {
         i += 1
         tc := info >> 4
         th := Cast[int](info & 0x0F)
-        if tc > 1 || th >= 4 || i + 16 > seg.Len() {
-            fail image.Invalid(why: image.Why.BadHeader)
-        }
+        if tc > 1 || th >= 4 || i + 16 > seg.Len() { fail image.Invalid(why: .BadHeader) }
         counts := seg[i..i + 16]
         i += 16
         var total := 0
         for c in counts {
             total += Cast[int](c)
         }
-        if total > 256 || i + total > seg.Len() {
-            fail image.Invalid(why: image.Why.BadHeader)
-        }
+        if total > 256 || i + total > seg.Len() { fail image.Invalid(why: .BadHeader) }
         syms := seg[i..i + total]
         i += total
         tab := BuildHuffTable(counts, syms)
@@ -387,24 +347,16 @@ ParseDht(seg: []u8, fr: mut JpegFrame): image.Error!void {
 }
 
 ParseSof(a: &Arena, seg: []u8, limits: Limits, fr: mut JpegFrame): image.Error!mut []i16 from a {
-    if seg.Len() < 6 {
-        fail image.Invalid(why: image.Why.BadHeader)
-    }
+    if seg.Len() < 6 { fail image.Invalid(why: .BadHeader) }
     prec := seg[0]
-    if prec != 8 {
-        fail image.Unsupported
-    }
+    if prec != 8 { fail image.Unsupported }
     h := try ReadU16BE(seg, 1)
     w := try ReadU16BE(seg, 3)
     nc := Cast[int](seg[5])
-    if nc != 1 && nc != 3 && nc != 4 {
-        fail image.Unsupported
-    }
+    if nc != 1 && nc != 3 && nc != 4 { fail image.Unsupported }
     out_bpp := if nc == 1 { 1 } else { 3 }
     _ = try CheckImageDims(w, h, out_bpp, limits)
-    if seg.Len() != 6 + nc * 3 {
-        fail image.Invalid(why: image.Why.BadHeader)
-    }
+    if seg.Len() != 6 + nc * 3 { fail image.Invalid(why: .BadHeader) }
 
     fr.width = w
     fr.height = h
@@ -418,9 +370,7 @@ ParseSof(a: &Arena, seg: []u8, limits: Limits, fr: mut JpegFrame): image.Error!m
         qt := Cast[int](seg[6 + i * 3 + 2])
         hs := Cast[int](hv >> 4)
         vs := Cast[int](hv & 0x0F)
-        if hs <= 0 || hs > 4 || vs <= 0 || vs > 4 || qt >= 4 {
-            fail image.Invalid(why: image.Why.BadHeader)
-        }
+        if hs <= 0 || hs > 4 || vs <= 0 || vs > 4 || qt >= 4 { fail image.Invalid(why: .BadHeader) }
         if hs > max_h {
             max_h = hs
         }
@@ -443,18 +393,14 @@ ParseSof(a: &Arena, seg: []u8, limits: Limits, fr: mut JpegFrame): image.Error!m
         by := fr.mcu_rows * fr.comps[i].v
         fr.comps[i].bx = bx
         fr.comps[i].by = by
-        if i64(bx) * i64(by) > 64_000_000 {
-            fail image.TooLarge
-        }
+        if i64(bx) * i64(by) > 64_000_000 { fail image.TooLarge }
         fr.comps[i].off = Trunc[int](total_blocks * 64)
         total_blocks += i64(bx) * i64(by)
     }
     // Enforce memory cap against decoded coefficient buffer as well.
     coeff_bytes := total_blocks * 64 * 2
     max_coeff := i64(MathMaxCoeff(limits.max_bytes))
-    if limits.max_bytes > 0 && coeff_bytes > max_coeff {
-        fail image.TooLarge
-    }
+    if limits.max_bytes > 0 && coeff_bytes > max_coeff { fail image.TooLarge }
     buf := try a.Slice[i16](Trunc[int](total_blocks * 64))
     return buf
 }
@@ -462,12 +408,8 @@ ParseSof(a: &Arena, seg: []u8, limits: Limits, fr: mut JpegFrame): image.Error!m
 MathMaxCoeff(max_bytes: int): int {
     // Allow progressive/4:4:4 coefficients up to max(max_bytes * 2, 1 MiB) when max_bytes is tiny,
     // while strictly rejecting excessive allocations above 4x max_bytes.
-    if max_bytes <= 0 {
-        return 268435456
-    }
-    if max_bytes > 500_000_000 {
-        return 2_000_000_000
-    }
+    if max_bytes <= 0 { return 268435456 }
+    if max_bytes > 500_000_000 { return 2_000_000_000 }
     return max_bytes * 4
 }
 
@@ -479,12 +421,10 @@ DecodeScan(
     coeffs: mut []i16,
     eob_run: mut i32,
 ): image.Error!int {
-    if seg.Len() < 1 {
-        fail image.Invalid(why: image.Why.BadHeader)
-    }
+    if seg.Len() < 1 { fail image.Invalid(why: .BadHeader) }
     ns := Cast[int](seg[0])
     if ns <= 0 || ns > fr.ncomp || ns > 4 || seg.Len() != 4 + ns * 2 {
-        fail image.Invalid(why: image.Why.BadHeader)
+        fail image.Invalid(why: .BadHeader)
     }
     var specs: [4]ScanCompSpec = Zero()
     for i in 0..ns {
@@ -497,14 +437,10 @@ DecodeScan(
                 break
             }
         }
-        if cidx < 0 {
-            fail image.Invalid(why: image.Why.BadHeader)
-        }
+        if cidx < 0 { fail image.Invalid(why: .BadHeader) }
         dc := Cast[int](tabs >> 4)
         ac := Cast[int](tabs & 0x0F)
-        if dc >= 4 || ac >= 4 {
-            fail image.Invalid(why: image.Why.BadHeader)
-        }
+        if dc >= 4 || ac >= 4 { fail image.Invalid(why: .BadHeader) }
         specs[i] = ScanCompSpec(comp_idx: cidx, dc_tab: dc, ac_tab: ac)
         fr.comps[cidx].dc_pred = 0
     }
@@ -513,11 +449,9 @@ DecodeScan(
     ahal := seg[3 + ns * 2]
     ah := Cast[int](ahal >> 4)
     al := Cast[int](ahal & 0x0F)
-    if ss > se || se >= 64 || ah > 13 || al > 13 {
-        fail image.Invalid(why: image.Why.BadHeader)
-    }
+    if ss > se || se >= 64 || ah > 13 || al > 13 { fail image.Invalid(why: .BadHeader) }
     if !fr.is_prog && (ss != 0 || se != 63 || ah != 0 || al != 0) {
-        fail image.Invalid(why: image.Why.BadHeader)
+        fail image.Invalid(why: .BadHeader)
     }
     *eob_run = 0
 
@@ -599,9 +533,7 @@ DecodeScan(
 
 // TakeVisits charges the blocks of a scan, before any of them is decoded.
 TakeVisits(fr: mut JpegFrame, blocks: i64): image.Error!void {
-    if blocks > fr.visits_left {
-        fail image.TooLarge
-    }
+    if blocks > fr.visits_left { fail image.TooLarge }
     fr.visits_left -= blocks
 }
 
@@ -659,9 +591,7 @@ DecodeBlock(
                 break
             }
             k += r
-            if k >= 64 {
-                fail image.Invalid(why: image.Why.BadImage)
-            }
+            if k >= 64 { fail image.Invalid(why: .BadImage) }
             v := try ReceiveExtend(bits, ac_s)
             blk[ZigZag[k]] = Trunc[i16](v)
             k += 1
@@ -703,9 +633,7 @@ DecodeBlock(
                 break
             }
             k += r
-            if k > se {
-                fail image.Invalid(why: image.Why.BadImage)
-            }
+            if k > se { fail image.Invalid(why: .BadImage) }
             v := try ReceiveExtend(bits, ac_s)
             blk[ZigZag[k]] = Trunc[i16](v << Trunc[u32](al))
             k += 1
@@ -734,9 +662,7 @@ DecodeAcRefine(
             s := rs & 0x0F
             var new_val: i16 = 0
             if s != 0 {
-                if s != 1 {
-                    fail image.Invalid(why: image.Why.BadImage)
-                }
+                if s != 1 { fail image.Invalid(why: .BadImage) }
                 sign_bit := try bits.ReadBits(1)
                 new_val = if sign_bit != 0 { p1 } else { -p1 }
             } else if r != 15 {
@@ -759,16 +685,12 @@ DecodeAcRefine(
                     k += 1
                     continue
                 }
-                if r == 0 {
-                    break
-                }
+                if r == 0 { break }
                 r -= 1
                 k += 1
             }
             if s != 0 {
-                if k > se {
-                    fail image.Invalid(why: image.Why.BadImage)
-                }
+                if k > se { fail image.Invalid(why: .BadImage) }
                 blk[ZigZag[k]] = new_val
             }
             k += 1
@@ -817,9 +739,7 @@ RenderJpeg(
     h := fr.height
     nc := fr.ncomp
     for i in 0..nc {
-        if !fr.qt_defined[fr.comps[i].qt] {
-            fail image.Invalid(why: image.Why.BadHeader)
-        }
+        if !fr.qt_defined[fr.comps[i].qt] { fail image.Invalid(why: .BadHeader) }
     }
     // Reconstruct per-component sample planes (bounded by component block counts * 64).
     empty_u8 := try a.Slice[u8](0)
@@ -865,7 +785,7 @@ RenderJpeg(
                 out[dst_y + x] = p0[src_y + x]
             }
         }
-        return image.Image(width: w, height: h, pixels: image.Pixels.Gray8, data: out[..])
+        return image.Image(width: w, height: h, pixels: .Gray8, data: out[..])
     }
 
     out_len := try CheckImageDims(w, h, 3, limits)
@@ -911,7 +831,7 @@ RenderJpeg(
             }
         }
     }
-    return image.Image(width: w, height: h, pixels: image.Pixels.Rgb8, data: out[..])
+    return image.Image(width: w, height: h, pixels: .Rgb8, data: out[..])
 }
 
 // IJG integer slow IDCT (ITU-T.81 A.3.3, 13-bit fixed-point Loeffler scaled).

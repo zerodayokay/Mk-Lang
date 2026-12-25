@@ -53,10 +53,12 @@ test "Frames WebP combines a compressed alpha plane and both codecs" (sys: &Syst
     // Make the partial alpha frame the first display.
     body := MixedWebp
     var wire := List[u8].New(sys.arena)
-    try wire.Extend(body[..4])
-    try MbLe32(mut wire, 150)
-    try wire.Extend(body[8..44])
-    try wire.Extend(body[136..250])
+    try {
+        wire.Extend(body[..4])
+        MbLe32(mut wire, 150)
+        wire.Extend(body[8..44])
+        wire.Extend(body[136..250])
+    }
     bytes := wire.Done()
     pic := try DecodeWebp(sys.arena, bytes[..], DefaultLimits)
     Assert(pic.data[3] == 0)

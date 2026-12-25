@@ -130,8 +130,8 @@ Md5HexBytes(digest: &[16]u8, dst: mut [32]u8) {
     hex := b"0123456789abcdef"
     for i in 0..16 {
         b := digest[i]
-        dst[i * 2] = hex[int(b >> 4)]
-        dst[i * 2 + 1] = hex[int(b & 0x0F)]
+        dst[i * 2] = hex[b >> 4]
+        dst[i * 2 + 1] = hex[b & 0x0F]
     }
 }
 

@@ -27,13 +27,13 @@ GuardPath(sys: &System, stem: str): str from sys {
     for b in rnd {
         tag = (tag << GuardBitsPerByte) | u64(b)
     }
-    return sys.arena.Fmt("{s}_{t}.db", (s: stem, t: tag)).Must()
+    return sys.arena.Fmt("{stem}_{tag}.db").Must()
 }
 
 RemoveGuardFiles(sys: &System, path: str) {
     fs.Remove(sys.io, path) else {}
-    fs.Remove(sys.io, sys.arena.Fmt("{p}-wal", (p: path)).Must()) else {}
-    fs.Remove(sys.io, sys.arena.Fmt("{p}-shm", (p: path)).Must()) else {}
+    fs.Remove(sys.io, sys.arena.Fmt("{path}-wal").Must()) else {}
+    fs.Remove(sys.io, sys.arena.Fmt("{path}-shm").Must()) else {}
 }
 
 CountRows(pool: &WalPool, sys: &System): i64 {
@@ -175,7 +175,7 @@ test "kit WalPool readers see the database file grow and shrink through checkpoi
     w3 := pool.Writer(sys.io).Must()
     w3.Db().Exec(
         sys.io,
-        sys.arena.Fmt("DELETE FROM t WHERE id > {k}", (k: SizeSeedRows)).Must(),
+        sys.arena.Fmt("DELETE FROM t WHERE id > {SizeSeedRows}").Must(),
     ).Must()
     w3.Db().Exec(sys.io, "VACUUM").Must()
     w3.Release()
@@ -215,14 +215,13 @@ test "kit rollback journals: commits, rollbacks and a second connection see the 
     for mode in JournalModes {
         path := GuardPath(sys, "kit_guard_journal")
         RemoveGuardFiles(sys, path)
-        fs.Remove(sys.io, sys.arena.Fmt("{p}-journal", (p: path)).Must()) else {}
+        fs.Remove(sys.io, sys.arena.Fmt("{path}-journal").Must()) else {}
         a := Open(sys.arena, sys.io, path).Must()
         b := Open(sys.arena, sys.io, path).Must()
         a.Exec(
             sys.io,
             sys.arena.Fmt(
-                "PRAGMA journal_mode={m}; CREATE TABLE t(id INTEGER PRIMARY KEY, pad BLOB)",
-                (m: mode),
+                "PRAGMA journal_mode={mode}; CREATE TABLE t(id INTEGER PRIMARY KEY, pad BLOB)",
             ).Must(),
         ).Must()
         fill := sys.arena.Fmt(
@@ -246,7 +245,7 @@ test "kit rollback journals: commits, rollbacks and a second connection see the 
         b.Close()
         a.Close()
         RemoveGuardFiles(sys, path)
-        fs.Remove(sys.io, sys.arena.Fmt("{p}-journal", (p: path)).Must()) else {}
+        fs.Remove(sys.io, sys.arena.Fmt("{path}-journal").Must()) else {}
     }
 }
 
@@ -269,7 +268,7 @@ UntrustHeaderSize(sys: &System, path: str) {
 test "kit a second connection sees VACUUM shrink the file when only the file size tells it (the VFS's cached size follows a truncate)" (sys: &System) {
     path := GuardPath(sys, "kit_guard_trunc")
     RemoveGuardFiles(sys, path)
-    fs.Remove(sys.io, sys.arena.Fmt("{p}-journal", (p: path)).Must()) else {}
+    fs.Remove(sys.io, sys.arena.Fmt("{path}-journal").Must()) else {}
     a := Open(sys.arena, sys.io, path).Must()
     b := Open(sys.arena, sys.io, path).Must()
     a.Exec(
@@ -295,5 +294,5 @@ test "kit a second connection sees VACUUM shrink the file when only the file siz
     b.Close()
     a.Close()
     RemoveGuardFiles(sys, path)
-    fs.Remove(sys.io, sys.arena.Fmt("{p}-journal", (p: path)).Must()) else {}
+    fs.Remove(sys.io, sys.arena.Fmt("{path}-journal").Must()) else {}
 }

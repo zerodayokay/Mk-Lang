@@ -11,8 +11,8 @@ Build(a: &Arena, capacity: int): OutOfMemory![]Series from a {
     try list.Reserve(capacity)
     for i in 0..capacity {
         var labels := List[Label].New(a)
-        try labels.Push(Label(name: "queue", value: try a.Fmt("q{i}", (i))))
-        try list.Push(Series(name: "work_total", kind: Kind.Counter, labels: labels.Done()[..]))
+        try labels.Push(Label(name: "queue", value: try a.Fmt("q{i}")))
+        try list.Push(Series(name: "work_total", kind: .Counter, labels: labels.Done()[..]))
     }
     return list.Done()[..]
 }
@@ -67,7 +67,7 @@ test "Telemetry budget at the label cap uses no new backing storage" (sys: &Syst
     items := try Build(sys.arena, 129)
     for n in [1, 8, 128] {
         match Registry.New(sys.arena, items[..n + 1], n) {
-            err(Invalid(index, problem)) { Assert(index == n && problem == Problem.Limit) }
+            err(Invalid(index, problem)) { Assert(index == n && problem == .Limit) }
             _ { Assert(false) }
         }
         clean := mem.Failing.New(sys.heap.Alloc(), -1)
@@ -79,7 +79,7 @@ test "Telemetry budget at the label cap uses no new backing storage" (sys: &Syst
         Assert(gate.Requests() == allowed && gate.Failed() == 0)
         Assert(count.Live() == 0 && count.Bytes() == 0)
         try sys.Print("registry labels={n} build={allowed} updates=65536 extra=0 peak={peak} live=0\n",
-            (n, allowed, peak: count.Peak()))
+            (peak: count.Peak()))
     }
 }
 
@@ -96,10 +96,12 @@ test "Telemetry budget established counter gauge and histogram need no growth" (
         n := probe.Requests()
         used := count.Bytes()
         for i in 0..32768 {
-            try c.Add(2)
-            try g.Add(1)
-            try h.ObserveWith(Cast[u64](i), TraceParent.Parse(Parent))
-            try g.Add(-1)
+            try {
+                c.Add(2)
+                g.Add(1)
+                h.ObserveWith(Cast[u64](i), TraceParent.Parse(Parent))
+                g.Add(-1)
+            }
         }
         Assert(used == count.Bytes() && n == probe.Requests())
         Assert(c.Value() == 65536 && g.Value() == 0)

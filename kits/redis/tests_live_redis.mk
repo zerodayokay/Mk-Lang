@@ -19,11 +19,11 @@ LiveRunCommandSuite(sys: &System, base_url: str, proto: Protocol, tag: str): Err
     defer a.Free()
     var cfg := try ParseUrl(&a, base_url)
     cfg.protocol = proto
-    cfg.client_name = some(try a.Fmt("mk-live-{tag}", (tag)))
+    cfg.client_name = some(try a.Fmt("mk-live-{tag}"))
 
     var cl := try Connect(sys.heap, &a, sys.io, &cfg)
     defer cl.Close(sys.io)
-    want_proto := if proto == Protocol.Resp2 { Protocol.Resp2 } else { Protocol.Resp3 }
+    want_proto := if proto == .Resp2 { Protocol.Resp2 } else { .Resp3 }
     Assert(cl.Protocol() == want_proto)
 
     // Server commands
@@ -33,18 +33,18 @@ LiveRunCommandSuite(sys: &System, base_url: str, proto: Protocol, tag: str): Err
     Assert((try cl.Info(&a, sys.io, "server")).Has("redis_version"))
 
     // Cleanup test keys first
-    k_str := try a.Fmt("mk_live:{tag}:str", (tag))
-    k_bin := try a.Fmt("mk_live:{tag}:bin", (tag))
-    k_nx := try a.Fmt("mk_live:{tag}:nx", (tag))
-    k_ex := try a.Fmt("mk_live:{tag}:ex", (tag))
-    k_ex2 := try a.Fmt("mk_live:{tag}:ex2", (tag))
-    k_ctr := try a.Fmt("mk_live:{tag}:ctr", (tag))
-    k_flt := try a.Fmt("mk_live:{tag}:flt", (tag))
-    k_hash := try a.Fmt("mk_live:{tag}:hash", (tag))
-    k_list := try a.Fmt("mk_live:{tag}:list", (tag))
-    k_set := try a.Fmt("mk_live:{tag}:set", (tag))
-    k_zset := try a.Fmt("mk_live:{tag}:zset", (tag))
-    k_stream := try a.Fmt("mk_live:{tag}:stream", (tag))
+    k_str := try a.Fmt("mk_live:{tag}:str")
+    k_bin := try a.Fmt("mk_live:{tag}:bin")
+    k_nx := try a.Fmt("mk_live:{tag}:nx")
+    k_ex := try a.Fmt("mk_live:{tag}:ex")
+    k_ex2 := try a.Fmt("mk_live:{tag}:ex2")
+    k_ctr := try a.Fmt("mk_live:{tag}:ctr")
+    k_flt := try a.Fmt("mk_live:{tag}:flt")
+    k_hash := try a.Fmt("mk_live:{tag}:hash")
+    k_list := try a.Fmt("mk_live:{tag}:list")
+    k_set := try a.Fmt("mk_live:{tag}:set")
+    k_zset := try a.Fmt("mk_live:{tag}:zset")
+    k_stream := try a.Fmt("mk_live:{tag}:stream")
     cleanup: [12]str = [
         k_str,
         k_bin,
@@ -103,7 +103,7 @@ LiveRunCommandSuite(sys: &System, base_url: str, proto: Protocol, tag: str): Err
 
     // Keys + SCAN
     Assert(try cl.KeyType(&a, sys.io, k_str) == "string")
-    scan_pat := try a.Fmt("mk_live:{tag}:*", (tag))
+    scan_pat := try a.Fmt("mk_live:{tag}:*")
     sopts := ScanOpts(pattern: some(scan_pat), count: 100, key_type: none)
     var found_keys := 0
     var cur := "0"
@@ -111,9 +111,7 @@ LiveRunCommandSuite(sys: &System, base_url: str, proto: Protocol, tag: str): Err
         page := try cl.Scan(&a, sys.io, cur, &sopts)
         found_keys += page.keys.Len()
         cur = page.cursor
-        if page.Done() {
-            break
-        }
+        if page.Done() { break }
     }
     Assert(found_keys >= 5)
 
@@ -210,7 +208,7 @@ LiveRunCommandSuite(sys: &System, base_url: str, proto: Protocol, tag: str): Err
     _ = try cl.DoStr(&a, sys.io, &flush_args)
     script := "return redis.call('GET', KEYS[1]) .. ':' .. ARGV[1]"
     lkeys: [1]str = [k_str]
-    largs: [1]Arg = [Arg.Str(s: "lua")]
+    largs: [1]Arg = [.Str(s: "lua")]
     ev1 := try cl.EvalOrLoad(&a, sys.io, script, &lkeys, &largs)
     Assert(try ev1.AsStr() == "hello world:lua")
     ev2 := try cl.EvalOrLoad(&a, sys.io, script, &lkeys, &largs)
@@ -222,8 +220,8 @@ LiveRunCommandSuite(sys: &System, base_url: str, proto: Protocol, tag: str): Err
 
 test "LIVE RESP3 and RESP2 full command matrix against Redis" (sys: &System) {
     url_str := sys.Env("MK_REDIS_URL") else return
-    try LiveRunCommandSuite(sys, url_str, Protocol.Auto, "r3")
-    try LiveRunCommandSuite(sys, url_str, Protocol.Resp2, "r2")
+    try LiveRunCommandSuite(sys, url_str, .Auto, "r3")
+    try LiveRunCommandSuite(sys, url_str, .Resp2, "r2")
 }
 
 test "LIVE ACL password authentication (RESP3 + RESP2 + wrong password rejection)" (sys: &System) {
@@ -232,8 +230,8 @@ test "LIVE ACL password authentication (RESP3 + RESP2 + wrong password rejection
     defer a.Free()
 
     // Valid ACL connection in RESP3 (Auto) and RESP2
-    try LiveRunCommandSuite(sys, acl_url, Protocol.Auto, "acl3")
-    try LiveRunCommandSuite(sys, acl_url, Protocol.Resp2, "acl2")
+    try LiveRunCommandSuite(sys, acl_url, .Auto, "acl3")
+    try LiveRunCommandSuite(sys, acl_url, .Resp2, "acl2")
 
     // Wrong password must fail with IsNoAuth (WRONGPASS)
     var bad_cfg := try ParseUrl(&a, acl_url)
@@ -251,7 +249,7 @@ test "LIVE ACL password authentication (RESP3 + RESP2 + wrong password rejection
     // No password on ACL server must fail with IsNoAuth (NOAUTH)
     var noauth_cfg := try ParseUrl(&a, acl_url)
     noauth_cfg.password = none
-    noauth_cfg.protocol = Protocol.Resp2
+    noauth_cfg.protocol = .Resp2
     var cl := try Connect(sys.heap, &a, sys.io, &noauth_cfg)
     defer cl.Close(sys.io)
     cl.Ping(sys.io) else e {
@@ -329,7 +327,7 @@ LiveRunPubSub(sys: &System, url_str: str, proto: Protocol, chan_name: str): Erro
             }
             defer p.Close(io)
             for i in 0..5 {
-                msg := pa.Fmt("msg-{i}", (i)) else { "msg" }
+                msg := pa.Fmt("msg-{i}") else { "msg" }
                 _ = p.Publish(io, ch, msg) else {
                     _ = errs.Add(1)
                     return
@@ -339,7 +337,7 @@ LiveRunPubSub(sys: &System, url_str: str, proto: Protocol, chan_name: str): Erro
 
         for i in 0..5 {
             ev := try sub.NextEvent(&a, sys.io)
-            want := try a.Fmt("msg-{i}", (i))
+            want := try a.Fmt("msg-{i}")
             match ev {
                 .Message(channel, payload) {
                     Assert(channel == chan_name && str.From(payload).Must() == want)
@@ -377,8 +375,8 @@ LiveRunPubSub(sys: &System, url_str: str, proto: Protocol, chan_name: str): Erro
 
 test "LIVE PubSub across concurrent tasks in RESP3 and RESP2" (sys: &System) {
     url_str := sys.Env("MK_REDIS_URL") else return
-    try LiveRunPubSub(sys, url_str, Protocol.Auto, "mk_live:pub:r3")
-    try LiveRunPubSub(sys, url_str, Protocol.Resp2, "mk_live:pub:r2")
+    try LiveRunPubSub(sys, url_str, .Auto, "mk_live:pub:r3")
+    try LiveRunPubSub(sys, url_str, .Resp2, "mk_live:pub:r2")
 }
 
 LivePoolWorker(pool: &Pool, heap: &Heap, io: Io, key: str, iters: int, errs: &atomic.AtomicInt) {
@@ -508,29 +506,19 @@ test "LIVE throughput and latency benchmark (10k sequential, 10k pipelined, 8k p
     pool_ops := i64(8000) * 1_000_000_000 / (if pool_ns > 0 { pool_ns } else { 1 })
     pool_us := pool_ns / 8000 / 1000
 
-    _ = try cl.Del(sys.io, &dk)
+    try {
+        _ = cl.Del(sys.io, &dk)
 
-    try sys.Print(
-        "\n[redis bench] seq SET (10k):  {seq_set_ops} ops/s  (avg {seq_set_us} us/op)\n",
-        (seq_set_ops, seq_set_us),
-    )
-    try sys.Print(
-        "[redis bench] seq GET (10k):  {seq_get_ops} ops/s  (avg {seq_get_us} us/op)\n",
-        (seq_get_ops, seq_get_us),
-    )
-    try sys.Print(
-        "[redis bench] pipe100 (10k):  {pipe_ops} ops/s  (avg {pipe_us} us/op)\n",
-        (pipe_ops, pipe_us),
-    )
-    try sys.Print(
-        "[redis bench] pool 8x (8k):   {pool_ops} ops/s  (avg {pool_us} us/op)\n",
-        (pool_ops, pool_us),
-    )
+        sys.Print("\n[redis bench] seq SET (10k):  {seq_set_ops} ops/s  (avg {seq_set_us} us/op)\n")
+        sys.Print("[redis bench] seq GET (10k):  {seq_get_ops} ops/s  (avg {seq_get_us} us/op)\n")
+        sys.Print("[redis bench] pipe100 (10k):  {pipe_ops} ops/s  (avg {pipe_us} us/op)\n")
+        sys.Print("[redis bench] pool 8x (8k):   {pool_ops} ops/s  (avg {pool_us} us/op)\n")
+    }
 }
 
 test "LIVE bounded replies preserve command order, errors and reuse on RESP2 and RESP3" (sys: &System) {
     url := sys.Env("MK_REDIS_URL") else return
-    for protocol in [Protocol.Resp2, Protocol.Resp3] {
+    for protocol in [Protocol.Resp2, .Resp3] {
         var cfg := try ParseUrl(sys.arena, url)
         cfg.protocol = protocol
         var c := try Connect(sys.heap, sys.arena, sys.io, &cfg)
@@ -542,7 +530,7 @@ test "LIVE bounded replies preserve command order, errors and reuse on RESP2 and
         onerr requests.Discard()
         bad := ["GET"]
         for i in 0..256 {
-            msg := sys.arena.Fmt("row {i}", (i)).Must()
+            msg := sys.arena.Fmt("row {i}").Must()
             args := ["ECHO", msg]
             try requests.CmdStr(&args)
             if i % 16 == 0 {
@@ -554,7 +542,7 @@ test "LIVE bounded replies preserve command order, errors and reuse on RESP2 and
         onerr replies.Discard()
         for i in 0..256 {
             value := try replies.Next(&a, sys.io) else { Panic("missing echo") }
-            Assert(try value.AsStr() == a.Fmt("row {i}", (i)).Must())
+            Assert(try value.AsStr() == a.Fmt("row {i}").Must())
             if i % 16 == 0 {
                 err := try replies.Next(&a, sys.io) else { Panic("missing error") }
                 match err {
@@ -575,9 +563,11 @@ test "LIVE bounded replies preserve command order, errors and reuse on RESP2 and
         Assert(exact.Len() == 2 && try exact[1].AsStr() == "PONG")
         var early := c.Pipeline()
         onerr early.Discard()
-        try early.Ping()
-        try early.CmdStr(&bad)
-        try early.Ping()
+        try {
+            early.Ping()
+            early.CmdStr(&bad)
+            early.Ping()
+        }
         var tail := try early.Flush(sys.io, 512)
         onerr tail.Discard()
         Assert(try (try tail.Next(&a, sys.io)).Must().AsStr() == "PONG")

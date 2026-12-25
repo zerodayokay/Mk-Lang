@@ -30,13 +30,11 @@ export const Current = Platform(os: Target.os, arch: Target.arch)
 /// Whether this Kit provides that backend on the selected target.
 /// O(1), no allocation, no probing of kernel versions or permissions.
 export Platform.Supports(self, what: Facility): bool {
-    if self.arch != Arch.X64 && self.arch != Arch.Arm64 {
-        return false
-    }
+    if self.arch != .X64 && self.arch != .Arm64 { return false }
     return match what {
-        .Seccomp | .Landlock { self.os == Os.Linux }
-        .Job | .Token | .Mitigation | .AppContainer { self.os == Os.Windows && self.arch == Arch.X64 }
-        .Seatbelt { self.os == Os.Macos }
+        .Seccomp | .Landlock { self.os == .Linux }
+        .Job | .Token | .Mitigation | .AppContainer { self.os == .Windows && self.arch == .X64 }
+        .Seatbelt { self.os == .Macos }
     }
 }
 
@@ -52,8 +50,8 @@ export Platform.Require(self, what: Facility): UnsupportedTarget!void {
 export Platform.PreviewSeccomp(
     self, a: &Arena, filter: &SeccompFilter, pid: u32,
 ): Error![]u8 from a {
-    try self.Require(Facility.Seccomp)
-    arch := if self.arch == Arch.Arm64 { AuditArchAarch64 } else { AuditArchX8664 }
+    try self.Require(.Seccomp)
+    arch := if self.arch == .Arm64 { AuditArchAarch64 } else { AuditArchX8664 }
     if filter.audit_arch != arch {
         fail InvalidRule(reason: "filter architecture differs from the selected CPU")
     }

@@ -146,10 +146,8 @@ test "kit a kept strict statement sees a schema change" (sys: &System) {
 // CacheHold prepares the statement for i and keeps it out while those for i + 1 .. n are prepared and read,
 // then reads it: n statements out at once.
 CacheHold(d: &Db, sys: &System, i: int, n: int) {
-    if i == n {
-        return
-    }
-    q := sys.arena.Fmt("SELECT {i} * 2", (i)).Must()
+    if i == n { return }
+    q := sys.arena.Fmt("SELECT {i} * 2").Must()
     var st := d.PrepareCached(sys.arena, sys.io, q).Must()
     CacheHold(d, sys, i + 1, n)
     Assert(st.Step(sys.io).Must())
@@ -162,7 +160,7 @@ test "kit more texts than the cache keeps, and more statements out than it has e
     defer d.Close()
     for round in 0..2 {
         for i in 0..CacheOverSlots {
-            q := sys.arena.Fmt("SELECT {i} + {r}", (i, r: round)).Must()
+            q := sys.arena.Fmt("SELECT {i} + {round}").Must()
             var st := d.PrepareCached(sys.arena, sys.io, q).Must()
             Assert(st.Step(sys.io).Must())
             Assert(st.Int(0) == i64(i + round))
@@ -174,7 +172,7 @@ test "kit more texts than the cache keeps, and more statements out than it has e
 
 // CacheStrictOther compiles and runs a strict text of its own for round i: a cache miss, so a strict compile.
 CacheStrictOther(d: &Db, sys: &System, i: int) {
-    q := sys.arena.Fmt("SELECT id + {i} FROM t WHERE id = 1", (i)).Must()
+    q := sys.arena.Fmt("SELECT id + {i} FROM t WHERE id = 1").Must()
     var st := d.PrepareStrictCached(sys.arena, sys.io, q).Must()
     Assert(st.Step(sys.io).Must())
     Assert(st.Int(0) == i64(i + 1))
@@ -271,10 +269,7 @@ test "kit Stmt.StepRow steps and reads each row under one lock, stops at a row p
     }
     Assert(ok)
     done := st.StepRow(sys.io, sys.arena, 4).Must()
-    ok = match done {
-        RowStep.Done { true }
-        _ { false }
-    }
+    ok = done is RowStep.Done
     Assert(ok)
     st.Close()
 }
@@ -310,20 +305,13 @@ CacheBlobIs(v: &ColumnValue, want: []u8): bool {
 
 // CacheIsNull is whether v is Null.
 CacheIsNull(v: &ColumnValue): bool {
-    return match v {
-        ColumnValue.Null { true }
-        _ { false }
-    }
+    return v is ColumnValue.Null
 }
 
 CacheSameBytes(x: []u8, y: []u8): bool {
-    if x.Len() != y.Len() {
-        return false
-    }
+    if x.Len() != y.Len() { return false }
     for i in 0..x.Len() {
-        if x[i] != y[i] {
-            return false
-        }
+        if x[i] != y[i] { return false }
     }
     return true
 }

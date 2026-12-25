@@ -32,26 +32,18 @@ PacketWindow.More(mut self, conn: &net.Conn, io: Io): Error!bool {
             try ReadExact(conn, io, mut self.buf[..n])
             return true
         }
-        if self.eom {
-            return false
-        }
+        if self.eom { return false }
         var hdr: [8]u8 = [0; 8]
         try ReadExactTracked(conn, io, mut hdr, mut self.partial)
-        if hdr[0] != PktTabularResult {
-            fail Protocol(detail: "expected TABULAR_RESULT packet")
-        }
+        if hdr[0] != PktTabularResult { fail Protocol(detail: "expected TABULAR_RESULT packet") }
         size := int(GetU16BE(&hdr, 2))
         if size < TdsHeaderSize || size > self.max_packet || size > TdsMaxPacketHard {
             fail Protocol(detail: "TDS packet length out of bounds")
         }
         n := size - TdsHeaderSize
-        if n > self.remaining {
-            fail Protocol(detail: "TDS message exceeds max_message_bytes")
-        }
+        if n > self.remaining { fail Protocol(detail: "TDS message exceeds max_message_bytes") }
         self.eom = (hdr[1] & StatusEom) != 0
-        if n == 0 && !self.eom {
-            fail Protocol(detail: "empty TDS continuation packet")
-        }
+        if n == 0 && !self.eom { fail Protocol(detail: "empty TDS continuation packet") }
         self.remaining -= n
         self.packet_left = n
     }
@@ -74,9 +66,7 @@ TokenFeed.Available(&self): int {
 }
 
 TokenFeed.Chunk(mut self, n: int): Error!int {
-    if !try self.packets.More(self.conn, self.io) {
-        fail Protocol(detail: "truncated TDS token")
-    }
+    if !try self.packets.More(self.conn, self.io) { fail Protocol(detail: "truncated TDS token") }
     avail := self.packets.end - self.packets.pos
     take := if n < avail { n } else { avail }
     self.room -= take
@@ -112,16 +102,12 @@ struct TokReader {
 }
 
 TokReader.Bytes(&self): []u8 from self {
-    if f := &self.feed {
-        return f.packets.token.Items()
-    }
+    if f := &self.feed { return f.packets.token.Items() }
     return self.data
 }
 
 TokReader.Rem(&self): int {
-    if f := &self.feed {
-        return f.Available()
-    }
+    if f := &self.feed { return f.Available() }
     return self.data.Len() - self.pos
 }
 

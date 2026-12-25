@@ -75,7 +75,7 @@ test "Geometry an edge along a plane and planes without one place have no cut" (
     Assert((try floor.Meet(a, &lid, &wall)).IsNone() && (try floor.Meet(a, &wall, &wall)).IsNone())
     Assert((try Plane.Through(a, &o, &x, &try Exactly(a, 7.0, 0.0, 0.0))).IsNone())
     Assert((try Plane.Through(a, &x, &x, &y)).IsNone())
-    Assert((try Plane.Along(a, Axis.Z, &o, &z)).IsNone())
+    Assert((try Plane.Along(a, .Z, &o, &z)).IsNone())
 }
 
 test "Geometry one place found in four ways is one point" (sys: &System) {
@@ -101,13 +101,13 @@ test "Geometry one place found in four ways is one point" (sys: &System) {
     // Two medians of the triangle, seen from above.
     middle := try Exactly(a, 0.5, 0.0, 0.5)
     other := try Exactly(a, 0.0, 0.5, 0.5)
-    across := (try Plane.Along(a, Axis.Z, &x, &other)).Must()
+    across := (try Plane.Along(a, .Z, &x, &other)).Must()
     s := (try across.Cut(a, &y, &middle)).Must()
     for point in [&q, &r, &s] {
         Assert(try p.IsAt(a, point))
         Assert(IsNear(point, third, third, third))
-        for axis in [Axis.X, Axis.Y, Axis.Z] {
-            Assert((try p.Compare(a, point, axis)) == Sign.Zero)
+        for axis in [Axis.X, .Y, .Z] {
+            Assert((try p.Compare(a, point, axis)) == .Zero)
         }
     }
     Assert(!try p.IsAt(a, &try Exactly(a, third, third, third)))
@@ -137,10 +137,10 @@ test "Geometry the order of points is that of the places and not of their f64" (
     near := q.Near()
     held := try Exactly(a, near.x, near.y, near.z)
     above := try Exactly(a, Beyond(near.x), near.y, near.z)
-    Assert((try q.Compare(a, &held, Axis.X)) == Sign.Positive)
-    Assert((try held.Compare(a, &q, Axis.Y)) == Sign.Negative)
-    Assert((try q.Compare(a, &above, Axis.X)) == Sign.Negative)
-    Assert((try p.Compare(a, &q, Axis.Z)) == Sign.Negative)
+    Assert((try q.Compare(a, &held, .X)) == .Positive)
+    Assert((try held.Compare(a, &q, .Y)) == .Negative)
+    Assert((try q.Compare(a, &above, .X)) == .Negative)
+    Assert((try p.Compare(a, &q, .Z)) == .Negative)
 }
 
 test "Geometry a place beyond f64 is infinite and still has an order" (sys: &System) {
@@ -160,5 +160,5 @@ test "Geometry a place beyond f64 is infinite and still has an order" (sys: &Sys
         &try Exactly(a, Huge, 0.0, 3.0 * Tiny),
     )).Must()
     Assert(IsNear(&p, math.Inf, 0.0, 0.0) && IsNear(&q, math.Inf, 0.0, 0.0))
-    Assert((try q.Compare(a, &p, Axis.X)) == Sign.Positive && !try p.IsAt(a, &q))
+    Assert((try q.Compare(a, &p, .X)) == .Positive && !try p.IsAt(a, &q))
 }

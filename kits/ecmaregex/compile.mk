@@ -77,7 +77,7 @@ export CompileAst(a: &Arena, ast: &Ast): OutOfMemory!Prog from a {
     if ast.root >= 0 {
         try comp.EmitNode(ast.root)
     }
-    _ = try comp.EmitOp(Opcode.Match)
+    _ = try comp.EmitOp(.Match)
 
     // Extract single required ASCII/BMP literal leading unit for SIMD unanchored prefiltering.
     first := ExtractFirstUnit(ast, ast.root)
@@ -135,11 +135,9 @@ Comp.EmitOp(mut self, op: Opcode): OutOfMemory!int {
 Comp.EmitNode(mut self, id: int): OutOfMemory!void {
     nd := self.ast.nodes[id]
     k := nd.kind
-    if k == NodeKind.Empty {
-        return
-    }
-    if k == NodeKind.Lit {
-        var ins := MakeInst(Opcode.Char)
+    if k == .Empty { return }
+    if k == .Lit {
+        var ins := MakeInst(.Char)
         ins.u = nd.u
         ins.f1 = nd.flag
         ins.f2 = nd.flag2
@@ -147,24 +145,24 @@ Comp.EmitNode(mut self, id: int): OutOfMemory!void {
         _ = try self.PushInst(ins)
         return
     }
-    if k == NodeKind.Any {
-        var ins := MakeInst(Opcode.Any)
+    if k == .Any {
+        var ins := MakeInst(.Any)
         ins.f1 = nd.flag
         ins.f2 = self.ast.flags.IsUnicode()
         ins.f3 = self.rev
         _ = try self.PushInst(ins)
         return
     }
-    if k == NodeKind.CharClass {
-        var ins := MakeInst(Opcode.Class)
+    if k == .CharClass {
+        var ins := MakeInst(.Class)
         ins.a = nd.a
         ins.f2 = self.ast.flags.IsUnicode()
         ins.f3 = self.rev
         _ = try self.PushInst(ins)
         return
     }
-    if k == NodeKind.StringClass {
-        var ins := MakeInst(Opcode.StringClass)
+    if k == .StringClass {
+        var ins := MakeInst(.StringClass)
         ins.a = nd.a
         ins.b = nd.b
         ins.f1 = nd.flag
@@ -173,16 +171,16 @@ Comp.EmitNode(mut self, id: int): OutOfMemory!void {
         _ = try self.PushInst(ins)
         return
     }
-    if k == NodeKind.Assert {
-        var ins := MakeInst(Opcode.Assert)
+    if k == .Assert {
+        var ins := MakeInst(.Assert)
         ins.a = nd.a
         ins.f1 = nd.flag
         ins.f2 = nd.flag2
         _ = try self.PushInst(ins)
         return
     }
-    if k == NodeKind.Backref {
-        var ins := MakeInst(Opcode.Backref)
+    if k == .Backref {
+        var ins := MakeInst(.Backref)
         ins.a = nd.a
         ins.b = nd.b
         ins.f1 = nd.flag
@@ -191,19 +189,19 @@ Comp.EmitNode(mut self, id: int): OutOfMemory!void {
         _ = try self.PushInst(ins)
         return
     }
-    if k == NodeKind.Cap {
-        var open_ins := MakeInst(Opcode.Save)
+    if k == .Cap {
+        var open_ins := MakeInst(.Save)
         open_ins.a = nd.b
         open_ins.b = if self.rev { 1 } else { 0 }
         _ = try self.PushInst(open_ins)
         try self.EmitNode(nd.a)
-        var close_ins := MakeInst(Opcode.Save)
+        var close_ins := MakeInst(.Save)
         close_ins.a = nd.b
         close_ins.b = if self.rev { 0 } else { 1 }
         _ = try self.PushInst(close_ins)
         return
     }
-    if k == NodeKind.Cat {
+    if k == .Cat {
         if self.rev {
             var j := nd.a + nd.b - 1
             for j >= nd.a {
@@ -217,11 +215,11 @@ Comp.EmitNode(mut self, id: int): OutOfMemory!void {
         }
         return
     }
-    if k == NodeKind.Alt {
+    if k == .Alt {
         try self.EmitAlt(nd.a, nd.b)
         return
     }
-    if k == NodeKind.Quant {
+    if k == .Quant {
         try self.EmitQuant(nd)
         return
     }
@@ -230,9 +228,7 @@ Comp.EmitNode(mut self, id: int): OutOfMemory!void {
 }
 
 Comp.EmitAlt(mut self, off: int, count: int): OutOfMemory!void {
-    if count <= 0 {
-        return
-    }
+    if count <= 0 { return }
     if count == 1 {
         try self.EmitNode(self.ast.kids[off])
         return
@@ -241,10 +237,10 @@ Comp.EmitAlt(mut self, off: int, count: int): OutOfMemory!void {
     a := self.ast.arena
     var jmps := List[int].New(a)
     for idx in 0..count - 1 {
-        sp_pc := try self.EmitOp(Opcode.Split)
+        sp_pc := try self.EmitOp(.Split)
         branch_pc := self.insts.Len()
         try self.EmitNode(self.ast.kids[off + idx])
-        j_pc := try self.EmitOp(Opcode.Jmp)
+        j_pc := try self.EmitOp(.Jmp)
         try jmps.Push(j_pc)
         next_pc := self.insts.Len()
         self.insts[sp_pc].a = branch_pc
@@ -261,31 +257,31 @@ Comp.EmitQuant(mut self, nd: AstNode): OutOfMemory!void {
     loop_id := self.num_loops
     self.num_loops += 1
 
-    var init_ins := MakeInst(Opcode.LoopInit)
+    var init_ins := MakeInst(.LoopInit)
     init_ins.a = loop_id
     _ = try self.PushInst(init_ins)
 
-    step_pc := try self.EmitOp(Opcode.LoopStep)
+    step_pc := try self.EmitOp(.LoopStep)
     body_enter_pc := self.insts.Len()
 
-    var inc_ins := MakeInst(Opcode.LoopInc)
+    var inc_ins := MakeInst(.LoopInc)
     inc_ins.a = loop_id
     _ = try self.PushInst(inc_ins)
 
     if nd.u > 0 {
-        var rst := MakeInst(Opcode.ResetCaps)
+        var rst := MakeInst(.ResetCaps)
         rst.a = nd.d
         rst.b = Cast[int](nd.u)
         _ = try self.PushInst(rst)
     }
 
     try self.EmitNode(nd.a)
-    var back := MakeInst(Opcode.Jmp)
+    var back := MakeInst(.Jmp)
     back.a = step_pc
     _ = try self.PushInst(back)
 
     exit_pc := self.insts.Len()
-    var step := MakeInst(Opcode.LoopStep)
+    var step := MakeInst(.LoopStep)
     step.a = loop_id
     step.b = nd.b
     step.c = nd.c
@@ -297,19 +293,19 @@ Comp.EmitQuant(mut self, nd: AstNode): OutOfMemory!void {
 
 Comp.EmitLook(mut self, nd: AstNode): OutOfMemory!void {
     // Emit Jmp past inline subprogram so main execution flows seamlessly around it.
-    skip_pc := try self.EmitOp(Opcode.Jmp)
+    skip_pc := try self.EmitOp(.Jmp)
     sub_pc := self.insts.Len()
 
     prev_rev := self.rev
     self.rev = nd.flag2
     try self.EmitNode(nd.a)
     self.rev = prev_rev
-    _ = try self.EmitOp(Opcode.Match)
+    _ = try self.EmitOp(.Match)
 
     after_sub := self.insts.Len()
     self.insts[skip_pc].a = after_sub
 
-    var lk := MakeInst(Opcode.Look)
+    var lk := MakeInst(.Look)
     lk.a = sub_pc
     lk.b = nd.b
     lk.c = nd.c
@@ -320,24 +316,14 @@ Comp.EmitLook(mut self, nd: AstNode): OutOfMemory!void {
 
 // ExtractFirstUnit returns a mandatory first UTF-16 code unit (>= 0) when safe for SIMD prefiltering.
 ExtractFirstUnit(ast: &Ast, id: int): i32 {
-    if id < 0 || ast.flags.sticky || ast.flags.ignore_case {
-        return -1
-    }
+    if id < 0 || ast.flags.sticky || ast.flags.ignore_case { return -1 }
     nd := ast.nodes[id]
-    if nd.kind == NodeKind.Lit {
-        if !nd.flag && nd.u < 0xD800 {
-            return Trunc[i32](nd.u)
-        }
+    if nd.kind == .Lit {
+        if !nd.flag && nd.u < 0xD800 { return Trunc[i32](nd.u) }
         return -1
     }
-    if nd.kind == NodeKind.Cap {
-        return ExtractFirstUnit(ast, nd.a)
-    }
-    if nd.kind == NodeKind.Cat && nd.b > 0 {
-        return ExtractFirstUnit(ast, ast.kids[nd.a])
-    }
-    if nd.kind == NodeKind.Quant && nd.b >= 1 {
-        return ExtractFirstUnit(ast, nd.a)
-    }
+    if nd.kind == .Cap { return ExtractFirstUnit(ast, nd.a) }
+    if nd.kind == .Cat && nd.b > 0 { return ExtractFirstUnit(ast, ast.kids[nd.a]) }
+    if nd.kind == .Quant && nd.b >= 1 { return ExtractFirstUnit(ast, nd.a) }
     return -1
 }

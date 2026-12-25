@@ -90,9 +90,7 @@ export nosuspend noalloc Affine.Direction(&self, v: Vec3): Vec3 {
 /// Whether all twelve coefficients are finite. O(1), no allocation.
 export nosuspend noalloc Affine.IsFinite(&self): bool {
     for v in self.m {
-        if !math.IsFinite(v) {
-            return false
-        }
+        if !math.IsFinite(v) { return false }
     }
     return true
 }
@@ -108,9 +106,7 @@ export nosuspend noalloc Affine.Narrow(&self): ?[12]f32 {
         out[i] = raster.Narrow(self.m[i]) else return none
         rounded.m[i] = f64(out[i])
     }
-    if !rounded.Adjugate().IsRegular() && self.Adjugate().IsRegular() {
-        return none
-    }
+    if !rounded.Adjugate().IsRegular() && self.Adjugate().IsRegular() { return none }
     return some(out)
 }
 
@@ -142,9 +138,7 @@ RowSum(row: Vec3, v: Vec3, shift: f64): f64 {
 // with both factors scaled by powers of two and its exponent restored.
 RowTimes(row: Vec3, v: Vec3, shift: f64): f64 {
     sum := RowSum(row, v, shift)
-    if math.IsFinite(sum) {
-        return sum
-    }
+    if math.IsFinite(sum) { return sum }
     a := Scaled(row)
     b := Scaled(v)
     exp := a.exp + b.exp

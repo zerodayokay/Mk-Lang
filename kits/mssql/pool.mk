@@ -279,16 +279,12 @@ Pool.ClaimSlot(&self, io: Io): ?int {
     }
     var i := n - 1
     for i >= 0 {
-        if items[i].has_conn.Load() && !items[i].claimed.Swap(true) {
-            return some(i)
-        }
+        if items[i].has_conn.Load() && !items[i].claimed.Swap(true) { return some(i) }
         i -= 1
     }
     for attempt in 0..64 {
         for j in 0..n {
-            if !items[j].claimed.Swap(true) {
-                return some(j)
-            }
+            if !items[j].claimed.Swap(true) { return some(j) }
         }
         if attempt < 63 {
             io.NoCancel().Yield() else {}
@@ -299,9 +295,7 @@ Pool.ClaimSlot(&self, io: Io): ?int {
 
 // Checks whether an idle connection has exceeded idle_timeout or max_lifetime.
 Pool.IsExpired(&self, c: &Conn, now: time.Instant): bool {
-    if !c.IsHealthy() || c.in_tx || c.tx_desc != 0 {
-        return true
-    }
+    if !c.IsHealthy() || c.in_tx || c.tx_desc != 0 { return true }
     if self.cfg.idle_timeout.Nanos() > 0 && now.Since(c.last_used_at).Nanos() > self.cfg.idle_timeout.Nanos() {
         return true
     }
@@ -381,9 +375,7 @@ Pool.AcquireWithPermit(&self, a: &Arena, io: Io): Error!PooledConn from self *se
 /// marked with TDS RESETCONNECTION or dialing a new one up to max_conns).
 /// Propagates Canceled when io's scope is cancelled or expires while waiting.
 export Pool.Acquire(&self, a: &Arena, io: Io): Error!PooledConn from self *self into self {
-    if self.closed.Load() {
-        fail PoolClosed
-    }
+    if self.closed.Load() { fail PoolClosed }
     try self.sem.Acquire(io, 1)
     return try self.AcquireWithPermit(a, io)
 }
@@ -391,18 +383,13 @@ export Pool.Acquire(&self, a: &Arena, io: Io): Error!PooledConn from self *self 
 /// Non-blocking Acquire: immediately fails with PoolExhausted if all max_conns
 /// permits are currently checked out.
 export Pool.TryAcquire(&self, a: &Arena, io: Io): Error!PooledConn from self *self into self {
-    if self.closed.Load() {
-        fail PoolClosed
-    }
-    if !self.sem.TryAcquire(1) {
-        fail PoolExhausted
-    }
+    if self.closed.Load() { fail PoolClosed }
+    if !self.sem.TryAcquire(1) { fail PoolExhausted }
     return try self.AcquireWithPermit(a, io)
 }
 
 /// Returns current pool statistics.
 export Pool.Stats(&self, io: Io): PoolStats {
-    _ = io
     items := self.slots.Items()
     var idle_count := 0
     for i in 0..items.Len() {

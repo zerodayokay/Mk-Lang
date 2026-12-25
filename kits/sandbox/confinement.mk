@@ -56,8 +56,8 @@ impl Format for ConfinedEnd {
     /// in hexadecimal for Crashed.
     Format(&self, w: mut Writer): WriteError!void {
         match *self {
-            .Exited(code) { try Print(mut w, "exited {code}", (code)) }
-            .Crashed(code) { try Print(mut w, "crashed 0x{code:08x}", (code)) }
+            .Exited(code) { try Print(mut w, "exited {code}") }
+            .Crashed(code) { try Print(mut w, "crashed 0x{code:08x}") }
             .Deadline { try w.Str("deadline") }
             .OutputLimit { try w.Str("output limit") }
             .ErrorLimit { try w.Str("error limit") }
@@ -137,9 +137,7 @@ export AppContainer.Run(
     input: []u8,
 ): Error|NotConfined!ConfinedResult from a {
     plan := try Current.PreviewConfined(a, command, limits)
-    if input.Len() > limits.input_bytes {
-        fail InvalidRule(reason: "input passes input_bytes")
-    }
+    if input.Len() > limits.input_bytes { fail InvalidRule(reason: "input passes input_bytes") }
     // One byte past each bound is enough to see it passed.
     output := try a.Slice[u8](limits.output_bytes + 1)
     errors := try a.Slice[u8](limits.error_bytes + 1)
@@ -217,42 +215,26 @@ LaunchChecked(
 // CheckConfined compares the suspended child with its request.
 CheckConfined(asked: &record.Request, seen: &record.Confinement): NotConfined!void {
     sid := seen.container else fail NotConfined(rule: "container")
-    if sid != asked.container {
-        fail NotConfined(rule: "container")
-    }
+    if sid != asked.container { fail NotConfined(rule: "container") }
     if seen.capabilities != asked.capabilities.Len() || !seen.has_capabilities {
         fail NotConfined(rule: "capabilities")
     }
-    if seen.integrity_rid > IntegrityLow {
-        fail NotConfined(rule: "integrity level")
-    }
-    if seen.elevated {
-        fail NotConfined(rule: "administrator rights")
-    }
-    if seen.privileges > KeptPrivileges {
-        fail NotConfined(rule: "privileges")
-    }
-    if !seen.in_job || seen.ui_flags != JobUiLimitAll {
-        fail NotConfined(rule: "job")
-    }
+    if seen.integrity_rid > IntegrityLow { fail NotConfined(rule: "integrity level") }
+    if seen.elevated { fail NotConfined(rule: "administrator rights") }
+    if seen.privileges > KeptPrivileges { fail NotConfined(rule: "privileges") }
+    if !seen.in_job || seen.ui_flags != JobUiLimitAll { fail NotConfined(rule: "job") }
     if asked.deny_children && !seen.denies_children {
         fail NotConfined(rule: "child process policy")
     }
-    if asked.deny_win32k && !seen.denies_win32k {
-        fail NotConfined(rule: "win32k policy")
-    }
+    if asked.deny_win32k && !seen.denies_win32k { fail NotConfined(rule: "win32k policy") }
 }
 
 CheckJob(asked: WinJobLimits, seen: WinJobLimits): NotConfined!void {
     if seen.active_process_limit != asked.active_process_limit {
         fail NotConfined(rule: "process count")
     }
-    if seen.job_mem_bytes != asked.job_mem_bytes {
-        fail NotConfined(rule: "memory limit")
-    }
-    if !seen.kill_on_job_close || !seen.die_on_unhandled_exception {
-        fail NotConfined(rule: "job")
-    }
+    if seen.job_mem_bytes != asked.job_mem_bytes { fail NotConfined(rule: "memory limit") }
+    if !seen.kill_on_job_close || !seen.die_on_unhandled_exception { fail NotConfined(rule: "job") }
 }
 
 EndOf(ending: record.Ending, code: u32): ConfinedEnd {
@@ -264,13 +246,13 @@ EndOf(ending: record.Ending, code: u32): ConfinedEnd {
                 ConfinedEnd.Exited(code)
             }
         }
-        .Deadline { ConfinedEnd.Deadline }
-        .OutputLimit { ConfinedEnd.OutputLimit }
-        .ErrorLimit { ConfinedEnd.ErrorLimit }
-        .Memory { ConfinedEnd.Memory }
-        .WriteLimit { ConfinedEnd.WriteLimit }
-        .ProcessorLimit { ConfinedEnd.ProcessorLimit }
-        .Canceled { ConfinedEnd.Canceled }
+        .Deadline { .Deadline }
+        .OutputLimit { .OutputLimit }
+        .ErrorLimit { .ErrorLimit }
+        .Memory { .Memory }
+        .WriteLimit { .WriteLimit }
+        .ProcessorLimit { .ProcessorLimit }
+        .Canceled { .Canceled }
     }
 }
 

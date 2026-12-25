@@ -38,10 +38,7 @@ export linear view struct Client {
 
 // IsCanceledError reports whether e is the prelude Canceled error.
 IsCanceledError(e: &Error): bool {
-    return match *e {
-        Canceled { true }
-        _ { false }
-    }
+    return *e is Canceled
 }
 
 // StripBrackets removes surrounding '[' and ']' from an IPv6 literal for TLS SNI.
@@ -54,19 +51,15 @@ StripBrackets(host: str): str from host {
 
 // FormatDialAddr formats host and port as "host:port" or "[ipv6]:port" in a.
 FormatDialAddr(a: &Arena, host: str, port: int): OutOfMemory!str from a {
-    if host.Has(":") && !host.StartsWith("[") {
-        return try a.Fmt("[{host}]:{port}", (host, port))
-    }
-    return try a.Fmt("{host}:{port}", (host, port))
+    if host.Has(":") && !host.StartsWith("[") { return try a.Fmt("[{host}]:{port}") }
+    return try a.Fmt("{host}:{port}")
 }
 
 // ShouldFallbackToResp2 reports whether a HELLO 3 server error indicates that
 // the server does not support RESP3 / HELLO and Auto mode should fall back to
 // RESP2 + AUTH. Auth failures (WRONGPASS/NOAUTH/NOPERM) return false.
 ShouldFallbackToResp2(kind: str, message: str): bool {
-    if kind == "NOPROTO" {
-        return true
-    }
+    if kind == "NOPROTO" { return true }
     if kind == "ERR" {
         if message.Has("unknown command") || message.Has("UNKNOWN COMMAND") || message.Has("HELLO") || message.Has("hello") || message.Has("not supported") {
             return true
@@ -83,9 +76,7 @@ export Connect(h: &Heap, a: &Arena, io: Io, cfg: &Config): Error!Client from h {
     scope s := io.Scope() {
         s.CancelAfter(c.connect_timeout)
         client := ConnectInner(h, a, io, &c) else e {
-            if s.Expired() && IsCanceledError(&e) {
-                fail time.TimedOut
-            }
+            if s.Expired() && IsCanceledError(&e) { fail time.TimedOut }
             fail e
         }
         return client
@@ -120,7 +111,7 @@ export ConnectTransport(
     res := try HandshakeOverPlain(h, a, io, &conn, mut rx, mut tx, &c)
     return Client(
         heap: h,
-        transport: RedisTransport.Plain(conn),
+        transport: .Plain(conn),
         rx,
         tx,
         protocol: res.protocol,
@@ -131,11 +122,9 @@ export ConnectTransport(
 
 // DialConn opens the underlying TCP or Unix-domain socket as a net.Conn.
 DialConn(a: &Arena, io: Io, c: &Config): Error!net.Conn {
-    if up := c.unix_path {
-        if up.Len() > 0 {
-            stream := try net.DialUnix(io, up)
-            return stream.Conn()
-        }
+    if up := c.unix_path, up.Len() > 0 {
+        stream := try net.DialUnix(io, up)
+        return stream.Conn()
     }
     addr := try FormatDialAddr(a, c.host, c.port)
     stream := try net.Dial(io, addr)
@@ -182,7 +171,7 @@ ConnectTlsTransport(
     res := try HandshakeOverTls(h, a, io, &tls_conn, mut rx, mut tx, c)
     return Client(
         heap: h,
-        transport: RedisTransport.Tls(conn: tls_conn),
+        transport: .Tls(conn: tls_conn),
         rx,
         tx,
         protocol: res.protocol,
@@ -202,7 +191,7 @@ UpgradeTls(
     c: &Config,
 ): Error!tls.Conn from h, conn {
     var tls_cfg := tls.DefaultConfig
-    tls_cfg.min_version = tls.Version.Tls12
+    tls_cfg.min_version = .Tls12
     tls_cfg.handshake = c.connect_timeout
     tls_cfg.insecure_skip_verify = c.tls_skip_verify
     sni_opt := OptStrText(c.tls_server_name)
@@ -242,9 +231,7 @@ ReadNonPushOverRef(
 ): Error!Value from a {
     for _ in 0..MaxConsecutivePushes {
         line := try rx.ReadHeader(alloc, a, io, tr, 0)
-        if rx.buf.Items()[line.start] != b'>' {
-            return try rx.ReadBody(alloc, a, io, tr, 0, line)
-        }
+        if rx.buf.Items()[line.start] != b'>' { return try rx.ReadBody(alloc, a, io, tr, 0, line) }
         var scratch := try a.Sub()
         defer scratch.Free()
         _ = try rx.ReadBody(alloc, &scratch, io, tr, 0, line)
@@ -261,7 +248,7 @@ HandshakeOverPlain(
     tx: mut HeapList[u8],
     c: &Config,
 ): Error!(protocol: Protocol, db: int) {
-    return try RunHandshake(h, a, io, TransportRef.Plain(conn), rx, tx, c)
+    return try RunHandshake(h, a, io, .Plain(conn), rx, tx, c)
 }
 
 HandshakeOverTls(
@@ -273,7 +260,7 @@ HandshakeOverTls(
     tx: mut HeapList[u8],
     c: &Config,
 ): Error!(protocol: Protocol, db: int) {
-    return try RunHandshake(h, a, io, TransportRef.Tls(conn), rx, tx, c)
+    return try RunHandshake(h, a, io, .Tls(conn), rx, tx, c)
 }
 
 // RunHandshake negotiates RESP3 via HELLO 3 (falling back cleanly to RESP2 +
@@ -292,7 +279,7 @@ RunHandshake(
     alloc := h.Alloc()
     var negotiated := Protocol.Resp2
 
-    if c.protocol == Protocol.Auto || c.protocol == Protocol.Resp3 {
+    if c.protocol == .Auto || c.protocol == .Resp3 {
         tx.Clear()
         pass := OptStrText(c.password)
         uname := OptStrText(c.username)
@@ -300,14 +287,18 @@ RunHandshake(
         has_auth := pass.Len() > 0
         has_name := cname.Len() > 0
         argc := 2 + (if has_auth { 3 } else { 0 }) + (if has_name { 2 } else { 0 })
-        try AppendArrayHeader(alloc, tx, argc)
-        try AppendBulkStr(alloc, tx, "HELLO")
-        try AppendBulkStr(alloc, tx, "3")
+        try {
+            AppendArrayHeader(alloc, tx, argc)
+            AppendBulkStr(alloc, tx, "HELLO")
+            AppendBulkStr(alloc, tx, "3")
+        }
         if has_auth {
             user := if uname.Len() > 0 { uname } else { "default" }
-            try AppendBulkStr(alloc, tx, "AUTH")
-            try AppendBulkStr(alloc, tx, user)
-            try AppendBulkStr(alloc, tx, pass)
+            try {
+                AppendBulkStr(alloc, tx, "AUTH")
+                AppendBulkStr(alloc, tx, user)
+                AppendBulkStr(alloc, tx, pass)
+            }
         }
         if has_name {
             try AppendBulkStr(alloc, tx, "SETNAME")
@@ -316,33 +307,33 @@ RunHandshake(
         reply := try HandshakeSendRaw(h, &scratch, io, tr, rx, tx)
         match reply {
             .ServerErr(kind, message) {
-                if c.protocol == Protocol.Auto && ShouldFallbackToResp2(kind, message) {
+                if c.protocol == .Auto && ShouldFallbackToResp2(kind, message) {
                     try RunHandshakeResp2(h, &scratch, io, tr, rx, tx, c)
-                    negotiated = Protocol.Resp2
+                    negotiated = .Resp2
                 } else {
                     fail ClassifyServerError(kind, message)
                 }
             }
             _ {
-                negotiated = Protocol.Resp3
+                negotiated = .Resp3
             }
         }
     } else {
         try RunHandshakeResp2(h, &scratch, io, tr, rx, tx, c)
-        negotiated = Protocol.Resp2
+        negotiated = .Resp2
     }
 
     var selected_db := 0
     if c.db > 0 {
         tx.Clear()
-        try AppendArrayHeader(alloc, tx, 2)
-        try AppendBulkStr(alloc, tx, "SELECT")
-        try AppendBulkI64(alloc, tx, i64(c.db))
+        try {
+            AppendArrayHeader(alloc, tx, 2)
+            AppendBulkStr(alloc, tx, "SELECT")
+            AppendBulkI64(alloc, tx, i64(c.db))
+        }
         reply := try HandshakeSendRaw(h, &scratch, io, tr, rx, tx)
         try reply.Check()
-        if !reply.IsOk() {
-            fail UnexpectedReply(want: "OK", got: KindNameOf(reply.KindTag()))
-        }
+        if !reply.IsOk() { fail UnexpectedReply(want: "OK", got: KindNameOf(reply.KindTag())) }
         selected_db = c.db
     }
     return (protocol: negotiated, db: selected_db)
@@ -451,9 +442,7 @@ Client.SendAndExpectOk(mut self, io: Io): Error!void {
     var scratch := try Arena.New(self.heap)
     defer scratch.Free()
     val := try self.SendAndRead(&scratch, io)
-    if !val.IsOk() {
-        fail UnexpectedReply(want: "OK", got: KindNameOf(val.KindTag()))
-    }
+    if !val.IsOk() { fail UnexpectedReply(want: "OK", got: KindNameOf(val.KindTag())) }
 }
 
 // SendAndExpectInt flushes self.tx and decodes an integer reply.
@@ -484,12 +473,8 @@ Client.SendAndExpectF64(mut self, io: Io): Error!f64 {
 /// and returns the decoded RESP Value in a. Fails with a classified redis.Error
 /// if Redis replies with an error frame.
 export Client.Do(mut self, a: &Arena, io: Io, args: []Arg): Error!Value from a {
-    if args.Len() == 0 {
-        fail ProtocolError(detail: "empty Redis command")
-    }
-    if self.dirty {
-        fail DirtyConn
-    }
+    if args.Len() == 0 { fail ProtocolError(detail: "empty Redis command") }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     try EncodeCommand(self.heap.Alloc(), mut self.tx, args)
     return try self.SendAndRead(a, io)
@@ -498,12 +483,8 @@ export Client.Do(mut self, a: &Arena, io: Io, args: []Arg): Error!Value from a {
 /// Executes an arbitrary Redis command with string arguments and returns the
 /// decoded RESP Value in a.
 export Client.DoStr(mut self, a: &Arena, io: Io, args: []str): Error!Value from a {
-    if args.Len() == 0 {
-        fail ProtocolError(detail: "empty Redis command")
-    }
-    if self.dirty {
-        fail DirtyConn
-    }
+    if args.Len() == 0 { fail ProtocolError(detail: "empty Redis command") }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     try EncodeStrCommand(self.heap.Alloc(), mut self.tx, args)
     return try self.SendAndRead(a, io)
@@ -512,12 +493,8 @@ export Client.DoStr(mut self, a: &Arena, io: Io, args: []str): Error!Value from 
 /// Executes an arbitrary Redis command and returns the raw RESP Value including
 /// Value.ServerErr without converting server errors into a failed Error.
 export Client.DoRaw(mut self, a: &Arena, io: Io, args: []Arg): Error!Value from a {
-    if args.Len() == 0 {
-        fail ProtocolError(detail: "empty Redis command")
-    }
-    if self.dirty {
-        fail DirtyConn
-    }
+    if args.Len() == 0 { fail ProtocolError(detail: "empty Redis command") }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     try EncodeCommand(self.heap.Alloc(), mut self.tx, args)
     return try self.SendAndReadRaw(a, io)

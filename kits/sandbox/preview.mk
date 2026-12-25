@@ -46,7 +46,7 @@ CheckLandlockPort(port: u64): InvalidRule!void {
 export Platform.PreviewLandlock(
     self, ruleset: &LandlockRuleset, abi: int,
 ): UnsupportedTarget|InvalidRule!LandlockPreview {
-    try self.Require(Facility.Landlock)
+    try self.Require(.Landlock)
     if abi < 1 { fail InvalidRule(reason: "Landlock ABI must be positive") }
     fs := ClampFsAccessForAbi(ruleset.handled_fs, abi)
     net := ClampNetAccessForAbi(ruleset.handled_net, abi)
@@ -84,7 +84,7 @@ export struct JobPreview {
 /// CreateJob passes to Windows. O(name bytes), 144 bytes in a, no handle.
 /// An empty name selects a private job. Nonpositive time caps are off.
 export Platform.PreviewJob(self, a: &Arena, name: str, lim: WinJobLimits): Error!JobPreview from a {
-    try self.Require(Facility.Job)
+    try self.Require(.Job)
     if name.Has("\0") { fail InvalidRule(reason: "job name contains NUL") }
     if lim.cpu_rate_percent_x100 > 10000 {
         fail InvalidRule(reason: "cpu_rate_percent_x100 must be 0..10000")
@@ -99,6 +99,6 @@ export Platform.PreviewJob(self, a: &Arena, name: str, lim: WinJobLimits): Error
 /// Render the profile for macOS. Uses the same arena storage and time
 /// as RenderSbpl. The returned text lives until a resets or is freed.
 export Platform.PreviewSeatbelt(self, a: &Arena, profile: &SeatbeltProfile): Error!str from a {
-    try self.Require(Facility.Seatbelt)
+    try self.Require(.Seatbelt)
     return try profile.RenderSbpl(a)
 }

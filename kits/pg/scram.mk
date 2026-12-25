@@ -27,13 +27,9 @@ IsSaslNonAsciiSpace(cp: u32): bool {
 // IsSaslProhibited reports RFC 4013 section 2.3 prohibited output code points.
 IsSaslProhibited(cp: u32): bool {
     // C.1.2 remaining non-ASCII spaces (already mapped, reject if NFKC produced one)
-    if IsSaslNonAsciiSpace(cp) {
-        return true
-    }
+    if IsSaslNonAsciiSpace(cp) { return true }
     // C.2.1 ASCII control characters
-    if cp <= 0x001F || cp == 0x007F {
-        return true
-    }
+    if cp <= 0x001F || cp == 0x007F { return true }
     // C.2.2 Non-ASCII control characters
     if (cp >= 0x0080 && cp <= 0x009F) || cp == 0x06DD || cp == 0x070F || cp == 0x180E || cp == 0x200C || cp == 0x200D || cp == 0x2028 || cp == 0x2029 || (cp >= 0x2060 && cp <= 0x2063) || (cp >= 0x206A && cp <= 0x206F) || cp == 0xFEFF || (cp >= 0xFFF9 && cp <= 0xFFFC) || (cp >= 0x1D173 && cp <= 0x1D17A) {
         return true
@@ -43,25 +39,17 @@ IsSaslProhibited(cp: u32): bool {
         return true
     }
     // C.4 Non-character code points
-    if (cp >= 0xFDD0 && cp <= 0xFDEF) || (cp & 0xFFFF) >= 0xFFFE {
-        return true
-    }
+    if (cp >= 0xFDD0 && cp <= 0xFDEF) || (cp & 0xFFFF) >= 0xFFFE { return true }
     // C.6 Inappropriate for plain text / replacement
-    if cp == 0xFFFD {
-        return true
-    }
+    if cp == 0xFFFD { return true }
     // C.7 Inappropriate for canonical representation
-    if cp >= 0x2FF0 && cp <= 0x2FFB {
-        return true
-    }
+    if cp >= 0x2FF0 && cp <= 0x2FFB { return true }
     // C.8 Change display properties or are deprecated
     if cp == 0x0340 || cp == 0x0341 || cp == 0x200E || cp == 0x200F || (cp >= 0x202A && cp <= 0x202E) {
         return true
     }
     // C.9 Tagging characters
-    if cp == 0xE0001 || (cp >= 0xE0020 && cp <= 0xE007F) {
-        return true
-    }
+    if cp == 0xE0001 || (cp >= 0xE0020 && cp <= 0xE007F) { return true }
     return false
 }
 
@@ -87,20 +75,16 @@ SaslPrepBytes(a: &Arena, input: str): Error!mut []u8 from a {
     var mapped := Text.New(&scratch)
     for ch in input.Scalars() {
         cp := u32(ch)
-        if IsSaslMapToNothing(cp) {
-            continue
-        }
+        if IsSaslMapToNothing(cp) { continue }
         if IsSaslNonAsciiSpace(cp) {
             try mapped.PushChar(' ')
             continue
         }
         try mapped.PushChar(ch)
     }
-    norm := try text.Normalize(&scratch, mapped.Str(), text.Form.Nfkc)
+    norm := try text.Normalize(&scratch, mapped.Str(), .Nfkc)
     for ch in norm.Scalars() {
-        if IsSaslProhibited(u32(ch)) {
-            fail ScramFailed
-        }
+        if IsSaslProhibited(u32(ch)) { fail ScramFailed }
     }
     out := try a.BytesUninit(norm.Len())
     out.CopyFrom(norm.AsBytes())
@@ -161,21 +145,19 @@ ScramBeginWithNonce(
     user: str,
     client_nonce: str,
 ): Error!(state: ScramState, client_first: str) from a {
-    if client_nonce.Len() == 0 || HasNulByte(user) {
-        fail ScramFailed
-    }
+    if client_nonce.Len() == 0 || HasNulByte(user) { fail ScramFailed }
     // Nonce must contain only printable ASCII excluding ','.
     for b in client_nonce.AsBytes() {
-        if b < 0x21 || b > 0x7E || b == b',' {
-            fail ScramFailed
-        }
+        if b < 0x21 || b > 0x7E || b == b',' { fail ScramFailed }
     }
     esc_user := try ScramEscapeUser(a, user)
     var bare := Text.New(a)
-    try bare.Push("n=")
-    try bare.Push(esc_user)
-    try bare.Push(",r=")
-    try bare.Push(client_nonce)
+    try {
+        bare.Push("n=")
+        bare.Push(esc_user)
+        bare.Push(",r=")
+        bare.Push(client_nonce)
+    }
     bare_str := bare.Done()
 
     var full := Text.New(a)
@@ -202,9 +184,7 @@ ParseServerFirst(
     var salt_b64: str = ""
     var iter_str: str = ""
     for part in msg.Split(",") {
-        if part.Len() < 2 || part.Byte(1) != b'=' {
-            fail ScramFailed
-        }
+        if part.Len() < 2 || part.Byte(1) != b'=' { fail ScramFailed }
         key := part.Byte(0)
         val := part[2..]
         if key == b'm' {
@@ -212,34 +192,22 @@ ParseServerFirst(
             fail ScramFailed
         }
         if idx == 0 {
-            if key != b'r' {
-                fail ScramFailed
-            }
+            if key != b'r' { fail ScramFailed }
             server_nonce = val
         } else if idx == 1 {
-            if key != b's' {
-                fail ScramFailed
-            }
+            if key != b's' { fail ScramFailed }
             salt_b64 = val
         } else if idx == 2 {
-            if key != b'i' {
-                fail ScramFailed
-            }
+            if key != b'i' { fail ScramFailed }
             iter_str = val
         } else {
             // RFC 5802 optional extensions must use single ASCII alpha keys and not duplicate r/s/i.
-            if key == b'r' || key == b's' || key == b'i' {
-                fail ScramFailed
-            }
-            if !((key >= b'a' && key <= b'z') || (key >= b'A' && key <= b'Z')) {
-                fail ScramFailed
-            }
+            if key == b'r' || key == b's' || key == b'i' { fail ScramFailed }
+            if !((key >= b'a' && key <= b'z') || (key >= b'A' && key <= b'Z')) { fail ScramFailed }
         }
         idx += 1
     }
-    if idx < 3 {
-        fail ScramFailed
-    }
+    if idx < 3 { fail ScramFailed }
 
     // Server nonce must start with client_nonce, include non-empty server entropy,
     // and contain only RFC 5802 printable ASCII excluding ','.
@@ -247,28 +215,20 @@ ParseServerFirst(
         fail ScramFailed
     }
     for b in server_nonce.AsBytes() {
-        if b < 0x21 || b > 0x7E {
-            fail ScramFailed
-        }
+        if b < 0x21 || b > 0x7E { fail ScramFailed }
     }
-    if salt_b64.Len() == 0 {
-        fail ScramFailed
-    }
+    if salt_b64.Len() == 0 { fail ScramFailed }
     // Reject non-digit or leading-zero/signed iteration counts.
     if iter_str.Len() == 0 || iter_str.Byte(0) < b'1' || iter_str.Byte(0) > b'9' {
         fail ScramFailed
     }
     for b in iter_str.AsBytes() {
-        if b < b'0' || b > b'9' {
-            fail ScramFailed
-        }
+        if b < b'0' || b > b'9' { fail ScramFailed }
     }
     iters64 := iter_str.ParseInt() else fail ScramFailed
     min_lim := if min_iters > 0 { min_iters } else { 4096 }
     max_lim := if max_iters > 0 { max_iters } else { 1_000_000 }
-    if iters64 < i64(min_lim) || iters64 > i64(max_lim) {
-        fail ScramFailed
-    }
+    if iters64 < i64(min_lim) || iters64 > i64(max_lim) { fail ScramFailed }
     return (server_nonce, salt_b64, iters: int(iters64))
 }
 
@@ -297,7 +257,7 @@ ScramProcessServerFirst(
     var salted_pwd: [32]u8 = [0; 32]
     defer crypto.Wipe(mut salted_pwd[..])
     crypto.Pbkdf2(
-        crypto.HashKind.Sha256,
+        .Sha256,
         norm_pwd[..],
         salt,
         parsed.iters,
@@ -318,11 +278,13 @@ ScramProcessServerFirst(
     without_proof_str := without_proof.Str()
 
     var auth_msg := Text.New(&scratch)
-    try auth_msg.Push(st.client_first_bare)
-    try auth_msg.Push(",")
-    try auth_msg.Push(server_first)
-    try auth_msg.Push(",")
-    try auth_msg.Push(without_proof_str)
+    try {
+        auth_msg.Push(st.client_first_bare)
+        auth_msg.Push(",")
+        auth_msg.Push(server_first)
+        auth_msg.Push(",")
+        auth_msg.Push(without_proof_str)
+    }
     auth_bytes := auth_msg.Str().AsBytes()
 
     var client_sig := crypto.Hmac256(&stored_key, auth_bytes)
@@ -338,9 +300,11 @@ ScramProcessServerFirst(
     st.has_expected_sig = true
 
     var client_final := Text.New(a)
-    try client_final.Push(without_proof_str)
-    try client_final.Push(",p=")
-    try client_final.Push(proof_b64)
+    try {
+        client_final.Push(without_proof_str)
+        client_final.Push(",p=")
+        client_final.Push(proof_b64)
+    }
     return client_final.Done()
 }
 
@@ -348,20 +312,14 @@ ScramProcessServerFirst(
 // via crypto.Equal and wipes the stored expected signature.
 ScramVerifyServerFinal(a: &Arena, st: mut ScramState, server_final: str): Error!void {
     defer st.Wipe()
-    if !st.has_expected_sig {
-        fail ScramFailed
-    }
+    if !st.has_expected_sig { fail ScramFailed }
     var v_val: ?str = none
     for part in server_final.Split(",") {
-        if part.Len() < 2 || part.Byte(1) != b'=' {
-            fail ScramFailed
-        }
+        if part.Len() < 2 || part.Byte(1) != b'=' { fail ScramFailed }
         key := part.Byte(0)
         val := part[2..]
         if key == b'v' {
-            if v_val.IsSome() {
-                fail ScramFailed
-            }
+            if v_val.IsSome() { fail ScramFailed }
             v_val = some(val)
         } else if key == b'e' {
             fail ScramFailed
@@ -376,7 +334,5 @@ ScramVerifyServerFinal(a: &Arena, st: mut ScramState, server_final: str): Error!
             _ { fail ScramFailed }
         }
     }
-    if got_sig.Len() != 32 || !crypto.Equal(got_sig, &st.expected_server_sig) {
-        fail ScramFailed
-    }
+    if got_sig.Len() != 32 || !crypto.Equal(got_sig, &st.expected_server_sig) { fail ScramFailed }
 }

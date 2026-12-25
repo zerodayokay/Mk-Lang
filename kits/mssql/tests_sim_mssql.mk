@@ -85,49 +85,61 @@ MockLoginResp(a: &Arena, db: str, packet_size: str): OutOfMemory![]u8 from a {
 
     // ENVCHANGE DATABASE (1)
     var env_db := List[u8].New(a)
-    try PushU8(mut env_db, EnvDatabase)
-    try PushU8(mut env_db, Trunc[u8](db.Len()))
-    _ = try PushUtf16LE(a, mut env_db, db)
-    try PushU8(mut env_db, 0)
+    try {
+        PushU8(mut env_db, EnvDatabase)
+        PushU8(mut env_db, Trunc[u8](db.Len()))
+        _ = PushUtf16LE(a, mut env_db, db)
+        PushU8(mut env_db, 0)
+    }
     edb := env_db.Done()
-    try PushU8(mut out, TokEnvChange)
-    try PushU16LE(mut out, Trunc[u16](edb.Len()))
-    try PushBytes(mut out, edb[..])
+    try {
+        PushU8(mut out, TokEnvChange)
+        PushU16LE(mut out, Trunc[u16](edb.Len()))
+        PushBytes(mut out, edb[..])
+    }
 
     // ENVCHANGE PACKETSIZE (4)
     var env_ps := List[u8].New(a)
-    try PushU8(mut env_ps, EnvPacketSize)
-    try PushU8(mut env_ps, Trunc[u8](packet_size.Len()))
-    _ = try PushUtf16LE(a, mut env_ps, packet_size)
-    try PushU8(mut env_ps, 0)
+    try {
+        PushU8(mut env_ps, EnvPacketSize)
+        PushU8(mut env_ps, Trunc[u8](packet_size.Len()))
+        _ = PushUtf16LE(a, mut env_ps, packet_size)
+        PushU8(mut env_ps, 0)
+    }
     eps := env_ps.Done()
-    try PushU8(mut out, TokEnvChange)
-    try PushU16LE(mut out, Trunc[u16](eps.Len()))
-    try PushBytes(mut out, eps[..])
+    try {
+        PushU8(mut out, TokEnvChange)
+        PushU16LE(mut out, Trunc[u16](eps.Len()))
+        PushBytes(mut out, eps[..])
+    }
 
     // LOGINACK (0xAD)
     var ack := List[u8].New(a)
-    try PushU8(mut ack, 1) // Interface T-SQL
-    // TDSVersion BE = 0x74000004
-    try PushU8(mut ack, 0x74)
-    try PushU8(mut ack, 0x00)
-    try PushU8(mut ack, 0x00)
-    try PushU8(mut ack, 0x04)
+    try {
+        PushU8(mut ack, 1) // Interface T-SQL
+        // TDSVersion BE = 0x74000004
+        PushU8(mut ack, 0x74)
+        PushU8(mut ack, 0x00)
+        PushU8(mut ack, 0x00)
+        PushU8(mut ack, 0x04)
+    }
     prog := "MockSQL"
     try PushU8(mut ack, Trunc[u8](prog.Len()))
     _ = try PushUtf16LE(a, mut ack, prog)
     ver: [4]u8 = [17, 0, 4, 141]
     try PushBytes(mut ack, &ver)
     ab := ack.Done()
-    try PushU8(mut out, TokLoginAck)
-    try PushU16LE(mut out, Trunc[u16](ab.Len()))
-    try PushBytes(mut out, ab[..])
+    try {
+        PushU8(mut out, TokLoginAck)
+        PushU16LE(mut out, Trunc[u16](ab.Len()))
+        PushBytes(mut out, ab[..])
 
-    // DONE
-    try PushU8(mut out, TokDone)
-    try PushU16LE(mut out, 0)
-    try PushU16LE(mut out, 0)
-    try PushU64LE(mut out, 0)
+        // DONE
+        PushU8(mut out, TokDone)
+        PushU16LE(mut out, 0)
+        PushU16LE(mut out, 0)
+        PushU64LE(mut out, 0)
+    }
     return out.Done()[..]
 }
 
@@ -135,77 +147,81 @@ MockLoginResp(a: &Arena, db: str, packet_size: str): OutOfMemory![]u8 from a {
 MockMultiResultResp(a: &Arena): OutOfMemory![]u8 from a {
     var out := List[u8].New(a)
 
-    // Result set 1: COLMETADATA (1 col "id" INT4) + ROW(42) + DONE(DONE_MORE | DONE_COUNT, 1)
-    try PushU8(mut out, TokColMetadata)
-    try PushU16LE(mut out, 1)
-    try PushU32LE(mut out, 0)
-    try PushU16LE(mut out, 0)
-    try PushU8(mut out, TdsInt4)
-    try PushU8(mut out, 2)
-    _ = try PushUtf16LE(a, mut out, "id")
+    try {
+        // Result set 1: COLMETADATA (1 col "id" INT4) + ROW(42) + DONE(DONE_MORE | DONE_COUNT, 1)
+        PushU8(mut out, TokColMetadata)
+        PushU16LE(mut out, 1)
+        PushU32LE(mut out, 0)
+        PushU16LE(mut out, 0)
+        PushU8(mut out, TdsInt4)
+        PushU8(mut out, 2)
+        _ = PushUtf16LE(a, mut out, "id")
 
-    try PushU8(mut out, TokRow)
-    try PushU32LE(mut out, 42)
+        PushU8(mut out, TokRow)
+        PushU32LE(mut out, 42)
 
-    try PushU8(mut out, TokDone)
-    try PushU16LE(mut out, DoneMore | DoneCount)
-    try PushU16LE(mut out, 0xC1)
-    try PushU64LE(mut out, 1)
+        PushU8(mut out, TokDone)
+        PushU16LE(mut out, DoneMore | DoneCount)
+        PushU16LE(mut out, 0xC1)
+        PushU64LE(mut out, 1)
 
-    // Result set 2: COLMETADATA (2 cols: "opt" INTN(4), "label" NVARCHAR) + NBCROW(NULL, "ok") + DONE
-    try PushU8(mut out, TokColMetadata)
-    try PushU16LE(mut out, 2)
-    try PushU32LE(mut out, 0)
-    try PushU16LE(mut out, 1)
-    try PushU8(mut out, TdsIntN)
-    try PushU8(mut out, 4)
-    try PushU8(mut out, 3)
-    _ = try PushUtf16LE(a, mut out, "opt")
+        // Result set 2: COLMETADATA (2 cols: "opt" INTN(4), "label" NVARCHAR) + NBCROW(NULL, "ok") + DONE
+        PushU8(mut out, TokColMetadata)
+        PushU16LE(mut out, 2)
+        PushU32LE(mut out, 0)
+        PushU16LE(mut out, 1)
+        PushU8(mut out, TdsIntN)
+        PushU8(mut out, 4)
+        PushU8(mut out, 3)
+        _ = PushUtf16LE(a, mut out, "opt")
 
-    try PushU32LE(mut out, 0)
-    try PushU16LE(mut out, 1)
-    try PushU8(mut out, TdsNVarChar)
-    try PushU16LE(mut out, 200)
-    try PushBytes(mut out, &DefaultCollation)
-    try PushU8(mut out, 5)
-    _ = try PushUtf16LE(a, mut out, "label")
+        PushU32LE(mut out, 0)
+        PushU16LE(mut out, 1)
+        PushU8(mut out, TdsNVarChar)
+        PushU16LE(mut out, 200)
+        PushBytes(mut out, &DefaultCollation)
+        PushU8(mut out, 5)
+        _ = PushUtf16LE(a, mut out, "label")
 
-    // NBCROW: col 0 NULL (bit 0 = 1), col 1 = "ok"
-    try PushU8(mut out, TokNbcRow)
-    try PushU8(mut out, 0x01)
-    try PushU16LE(mut out, 4)
-    _ = try PushUtf16LE(a, mut out, "ok")
+        // NBCROW: col 0 NULL (bit 0 = 1), col 1 = "ok"
+        PushU8(mut out, TokNbcRow)
+        PushU8(mut out, 0x01)
+        PushU16LE(mut out, 4)
+        _ = PushUtf16LE(a, mut out, "ok")
 
-    try PushU8(mut out, TokDone)
-    try PushU16LE(mut out, DoneCount)
-    try PushU16LE(mut out, 0xC1)
-    try PushU64LE(mut out, 1)
+        PushU8(mut out, TokDone)
+        PushU16LE(mut out, DoneCount)
+        PushU16LE(mut out, 0xC1)
+        PushU64LE(mut out, 1)
+    }
     return out.Done()[..]
 }
 
 // Builds a stored procedure response with RETURNSTATUS(7) + RETURNVALUE("@out" = 99) + DONEPROC.
 MockProcResp(a: &Arena): OutOfMemory![]u8 from a {
     var out := List[u8].New(a)
-    try PushU8(mut out, TokReturnStatus)
-    try PushU32LE(mut out, 7)
+    try {
+        PushU8(mut out, TokReturnStatus)
+        PushU32LE(mut out, 7)
 
-    // RETURNVALUE: ordinal 0, "@out", status 1, INTN(4) = 99
-    try PushU8(mut out, TokReturnValue)
-    try PushU16LE(mut out, 0)
-    try PushU8(mut out, 4)
-    _ = try PushUtf16LE(a, mut out, "@out")
-    try PushU8(mut out, 1)
-    try PushU32LE(mut out, 0)
-    try PushU16LE(mut out, 1)
-    try PushU8(mut out, TdsIntN)
-    try PushU8(mut out, 4)
-    try PushU8(mut out, 4)
-    try PushU32LE(mut out, 99)
+        // RETURNVALUE: ordinal 0, "@out", status 1, INTN(4) = 99
+        PushU8(mut out, TokReturnValue)
+        PushU16LE(mut out, 0)
+        PushU8(mut out, 4)
+        _ = PushUtf16LE(a, mut out, "@out")
+        PushU8(mut out, 1)
+        PushU32LE(mut out, 0)
+        PushU16LE(mut out, 1)
+        PushU8(mut out, TdsIntN)
+        PushU8(mut out, 4)
+        PushU8(mut out, 4)
+        PushU32LE(mut out, 99)
 
-    try PushU8(mut out, TokDoneProc)
-    try PushU16LE(mut out, 0)
-    try PushU16LE(mut out, 0)
-    try PushU64LE(mut out, 0)
+        PushU8(mut out, TokDoneProc)
+        PushU16LE(mut out, 0)
+        PushU16LE(mut out, 0)
+        PushU64LE(mut out, 0)
+    }
     return out.Done()[..]
 }
 
@@ -218,19 +234,15 @@ MockServeConn(h: &Heap, io: Io, stream: net.Stream, m: &MockMetrics, pkt_size: i
 
     // 1. PRELOGIN -> reply ENCRYPT_NOT_SUP
     m1 := MockReadMsg(&a, &c, io) else return
-    if m1.pkt_type != PktPrelogin {
-        return
-    }
+    if m1.pkt_type != PktPrelogin { return }
     pl_rep := EncodePrelogin(&a, EncNotSup, "") else return
     WriteTdsMessage(&a, &c, io, PktTabularResult, 0, pkt_size, pl_rep) else return
 
     // 2. LOGIN7 -> reply LOGINACK + ENVCHANGE
     m2 := MockReadMsg(&a, &c, io) else return
-    if m2.pkt_type != PktLogin7 {
-        return
-    }
+    if m2.pkt_type != PktLogin7 { return }
     _ = m.logins.Add(1)
-    ps_txt := a.Fmt("{n}", (n: pkt_size)) else return
+    ps_txt := a.Fmt("{pkt_size}") else return
     lrep := MockLoginResp(&a, "simdb", ps_txt) else return
     WriteTdsMessage(&a, &c, io, PktTabularResult, 0, pkt_size, lrep) else return
 
@@ -314,9 +326,7 @@ MockServeConn(h: &Heap, io: Io, stream: net.Stream, m: &MockMetrics, pkt_size: i
             sql := DecodeUtf16LE(&a, req.data[22..]) else return
             if sql.StartsWith("ROWS_") {
                 StreamReply(&a, &c, io, sql) else return
-                if sql == "ROWS_LAST" {
-                    return
-                }
+                if sql == "ROWS_LAST" { return }
                 continue
             }
             if sql == "WAIT_SLOW" {
@@ -472,7 +482,7 @@ test "std.sim deterministic TDS 7.4 client: multi-packet, RPC, NBCROW, Tx, CallP
         cfg.user = "sa"
         cfg.password = "simpass"
         cfg.database = "simdb"
-        cfg.encrypt = EncryptMode.Disable
+        cfg.encrypt = .Disable
         cfg.packet_size = 512
 
         // 1. Connect via Connect() and verify ENVCHANGE database + packet_size.
@@ -486,10 +496,7 @@ test "std.sim deterministic TDS 7.4 client: multi-packet, RPC, NBCROW, Tx, CallP
         invalid := [Param.DateTime2(v: stamp)]
         var refused := false
         _ = conn.Exec(a, io, "SELECT @p1", &invalid) else e {
-            refused = match e {
-                Protocol(..) { true }
-                _ { false }
-            }
+            refused = e is Protocol(..)
         }
         Assert(refused && m.rpc_sp_executesql.Load() == 0)
 
@@ -498,7 +505,7 @@ test "std.sim deterministic TDS 7.4 client: multi-packet, RPC, NBCROW, Tx, CallP
         for _ in 0..400 {
             big_txt.Push("ABCD").Must()
         }
-        p1: [2]Param = [Param.I32(v: 123), Param.Str(v: big_txt.Str())]
+        p1: [2]Param = [.I32(v: 123), .Str(v: big_txt.Str())]
         var rows := conn.Query(a, io, "SELECT @p1, @p2", &p1).Must()
         r0 := rows.Next().Must()
         Assert(r0.I32(0).Must() == 42)
@@ -513,7 +520,7 @@ test "std.sim deterministic TDS 7.4 client: multi-packet, RPC, NBCROW, Tx, CallP
         Assert(m.multi_pkt_seen.Load() >= 1)
 
         // 3. CallProc returning RETURNSTATUS + OUTPUT param.
-        np: [1]NamedParam = [NamedParam(name: "out", value: Param.I32(v: 0), output: true)]
+        np: [1]NamedParam = [NamedParam(name: "out", value: .I32(v: 0), output: true)]
         pr := conn.CallProc(a, io, "dbo.usp_sim", &np).Must()
         Assert(pr.return_status.Must() == 7)
         Assert(pr.output_params.Len() == 1)
@@ -526,7 +533,7 @@ test "std.sim deterministic TDS 7.4 client: multi-packet, RPC, NBCROW, Tx, CallP
         Assert(m.rpc_call_proc.Load() == 1)
 
         // 4. Native Tx (Begin -> ALL_HEADERS tx_desc -> Savepoint -> RollbackTo -> Commit).
-        var tx := conn.BeginOpts(a, io, Isolation.Serializable).Must()
+        var tx := conn.BeginOpts(a, io, .Serializable).Must()
         _ = tx.ExecBatch(a, io, "SELECT 1").Must()
         tx.Savepoint(a, io, "sp1").Must()
         tx.RollbackTo(a, io, "sp1").Must()
@@ -550,10 +557,7 @@ test "std.sim deterministic TDS 7.4 client: multi-packet, RPC, NBCROW, Tx, CallP
         scope dl := io.Scope() {
             dl.CancelAfter(time.Millis(10))
             _ = conn.ExecBatch(a, io, "WAIT_SLOW") else e {
-                got_attn = match e {
-                    CanceledByAttn { true }
-                    _ { false }
-                }
+                got_attn = e is CanceledByAttn
             }
         }
         Assert(got_attn)
@@ -592,10 +596,7 @@ test "std.sim deterministic TDS 7.4 client: multi-packet, RPC, NBCROW, Tx, CallP
             var got_exhausted := false
             for _ in 0..1 {
                 extra := pool.TryAcquire(a, io) else e {
-                    got_exhausted = match e {
-                        PoolExhausted { true }
-                        _ { false }
-                    }
+                    got_exhausted = e is PoolExhausted
                     break
                 }
                 extra.Discard()
@@ -607,10 +608,7 @@ test "std.sim deterministic TDS 7.4 client: multi-packet, RPC, NBCROW, Tx, CallP
                 dl.CancelAfter(time.Millis(5))
                 for _ in 0..1 {
                     waiter := pool.Acquire(a, io) else e {
-                        got_cancel = match e {
-                            Canceled { true }
-                            _ { false }
-                        }
+                        got_cancel = e is Canceled
                         break
                     }
                     waiter.Discard()
@@ -636,10 +634,7 @@ test "std.sim deterministic TDS 7.4 client: multi-packet, RPC, NBCROW, Tx, CallP
             scope dl := io.Scope() {
                 dl.CancelAfter(time.Millis(10))
                 _ = pc.Conn().ExecBatch(a, io, "PARTIAL_SLOW") else e {
-                    got_mid_cancel = match e {
-                        Canceled { true }
-                        _ { false }
-                    }
+                    got_mid_cancel = e is Canceled
                 }
             }
             Assert(got_mid_cancel)
@@ -649,10 +644,7 @@ test "std.sim deterministic TDS 7.4 client: multi-packet, RPC, NBCROW, Tx, CallP
             // Subsequent call on broken conn fails Closed.
             var got_closed := false
             pc.Conn().Ping(a, io) else e {
-                got_closed = match e {
-                    Closed { true }
-                    _ { false }
-                }
+                got_closed = e is Closed
             }
             Assert(got_closed)
             pc.Release(io)
@@ -670,10 +662,7 @@ test "std.sim deterministic TDS 7.4 client: multi-packet, RPC, NBCROW, Tx, CallP
             var c_trunc := Connect(h, a, io, &cfg).Must()
             var got_proto := false
             _ = c_trunc.ExecBatch(a, io, "TRUNCATED_NO_DONE") else e {
-                got_proto = match e {
-                    Protocol(..) { true }
-                    _ { false }
-                }
+                got_proto = e is Protocol(..)
             }
             Assert(got_proto)
             Assert(c_trunc.IsBroken())
@@ -736,15 +725,12 @@ test "std.sim rejects ENVCHANGE routing redirect over unencrypted login" (sys: &
         cfg.port = 14340
         cfg.user = "sa"
         cfg.password = "pw"
-        cfg.encrypt = EncryptMode.Disable
+        cfg.encrypt = .Disable
         cfg.connect_timeout = time.Nanos(0)
         var got_proto := false
         for _ in 0..1 {
             c := Connect(h, a, io, &cfg) else e {
-                got_proto = match e {
-                    Protocol(..) { true }
-                    _ { false }
-                }
+                got_proto = e is Protocol(..)
                 break
             }
             c.Abandon()

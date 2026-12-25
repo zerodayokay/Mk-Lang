@@ -77,7 +77,7 @@ const NodeOracleJs = """
 // NodeSpan appends "start:end", or "-" for a group that did not take part.
 NodeSpan(t: mut Text, a: &Arena, s: ?Span): OutOfMemory!void {
     if g := s {
-        try t.Push(try a.Fmt("{start}:{end}", (start: g.start, end: g.end)))
+        try t.Push(try a.Fmt("{g.start}:{g.end}"))
     } else {
         try t.Push("-")
     }
@@ -92,10 +92,12 @@ NodeMatch(t: mut Text, a: &Arena, m: &Match, groups: int, names: str): OutOfMemo
     }
     if names.Len() > 0 {
         for name in names.Split(",") {
-            try t.Push("|")
-            try t.Push(name)
-            try t.Push("=")
-            try NodeSpan(t, a, m.Named(name))
+            try {
+                t.Push("|")
+                t.Push(name)
+                t.Push("=")
+                NodeSpan(t, a, m.Named(name))
+            }
         }
     }
 }
@@ -164,8 +166,8 @@ test "every golden case gives the result Node gave" (sys: &System) {
             bad += 1
             try Print(
                 mut out,
-                "case {i}: /{p}/{f} on [{s}] from {l} all={all}: got {got}, Node {want}\n",
-                (i, p: c.pat, f: c.flags, s: c.subject, l: c.last, all: c.all, got, want: c.want),
+                "case {i}: /{c.pat}/{f} on [{s}] from {c.last} all={c.all}: got {got}, Node {c.want}\n",
+                (f: c.flags, s: c.subject),
             )
         }
         a.Reset()
@@ -331,13 +333,11 @@ NodeJsonUnits(t: mut Text, a: &Arena, units: []u16): OutOfMemory!void {
 // and so is every case when node is not on PATH.
 NodeTrial(sys: &System, data: []u8, executable: str): str {
     a := sys.arena
-    if data.Len() < 2 {
-        return "short"
-    }
+    if data.Len() < 2 { return "short" }
     all := (data[1] & 1) != 0
     var flags := NodeFlagSets[int(data[0]) % NodeFlagSets.Len()]
     if all && !flags.Has("g") {
-        flags = a.Fmt("g{f}", (f: flags)) else { Panic("out of memory") }
+        flags = a.Fmt("g{flags}") else { Panic("out of memory") }
     }
     last := if all { 0 } else { int(data[1] >> 1) % 8 }
     var pt := Text.New(a)
@@ -362,14 +362,10 @@ NodeTrial(sys: &System, data: []u8, executable: str): str {
             }
             continue
         }
-        if npat >= 24 {
-            continue
-        }
+        if npat >= 24 { continue }
         tok := NodePatTokens[int(d) % NodePatTokens.Len()]
         if tok == ")" {
-            if depth == 0 {
-                continue
-            }
+            if depth == 0 { continue }
             depth -= 1
         } else if tok.StartsWith("(") && !tok.EndsWith(")") {
             depth += 1
@@ -391,8 +387,7 @@ NodeTrial(sys: &System, data: []u8, executable: str): str {
     js.Push(",\"s\":") else { Panic("out of memory") }
     NodeJsonUnits(mut js, a, subject) else { Panic("out of memory") }
     tail := a.Fmt(
-        ",\"f\":\"{f}\",\"last\":{l},\"all\":{all}",
-        (f: flags, l: last, all),
+        ",\"f\":\"{flags}\",\"last\":{last},\"all\":{all}",
     ) else { Panic("out of memory") }
     js.Push(tail) else { Panic("out of memory") }
     js.Push("}]") else { Panic("out of memory") }
@@ -405,25 +400,19 @@ NodeTrial(sys: &System, data: []u8, executable: str): str {
             _ { return "process" }
         }
     }
-    if r.code != 0 {
-        return "exit"
-    }
+    if r.code != 0 { return "exit" }
     line := str.From(r.stdout) else { Panic("node wrote no UTF-8") }
     body := line.Trim()
     slash := body.Find("/") else { Panic("node wrote no result") }
     names := body[0..slash]
     want := body[slash + 1..]
-    if want == "timeout" {
-        return "timeout"
-    }
+    if want == "timeout" { return "timeout" }
     got := NodeResult(a, pat, flags, subject, last, all, names) else { Panic("out of memory") }
-    if got == "budget" {
-        return "budget"
-    }
+    if got == "budget" { return "budget" }
     if got != want {
         sys.Print(
             "pattern {p}\nflags {f} start {l} all {all}\nsubject [{s}]\nengine {got}\nnode {want}\n",
-            (p: ptext, f: flags, l: last, all, s: stext, got, want),
+            (p: ptext, f: flags, l: last, s: stext),
         ) else {}
     }
     Assert(got == want)
@@ -435,16 +424,12 @@ NodeTrial(sys: &System, data: []u8, executable: str): str {
 // A partial last line is not a completed record.
 NodeFuzz(sys: &System, data: []u8) {
     outcome := NodeTrial(sys, data, "node")
-    if mode := sys.Env("MK_TESTING_FUZZ") {
-        if mode == "run" {
-            sys.Print("node {outcome}\n", (outcome)).Must()
-        }
+    if mode := sys.Env("MK_TESTING_FUZZ"), mode == "run" {
+        sys.Print("node {outcome}\n").Must()
     }
     path := sys.Env("MK_ECMAREGEX_REPORT") else return
-    if path.Len() == 0 {
-        return
-    }
-    line := sys.arena.Fmt("{outcome}\n", (outcome)).Must()
+    if path.Len() == 0 { return }
+    line := sys.arena.Fmt("{outcome}\n").Must()
     var f := fs.OpenWith(sys.io, path, fs.Append).Must()
     f.WriteAll(sys.io, line.AsBytes()).Must()
     f.Close(sys.io).Must()

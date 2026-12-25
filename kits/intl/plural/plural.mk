@@ -41,12 +41,12 @@ export PluralCategory.Code(self): u8 {
 
 /// Converts a 0..5 code into a `PluralCategory`.
 export CategoryFromCode(code: u8): PluralCategory {
-    if code == 0 { return PluralCategory.Zero }
-    if code == 1 { return PluralCategory.One }
-    if code == 2 { return PluralCategory.Two }
-    if code == 3 { return PluralCategory.Few }
-    if code == 4 { return PluralCategory.Many }
-    return PluralCategory.Other
+    if code == 0 { return .Zero }
+    if code == 1 { return .One }
+    if code == 2 { return .Two }
+    if code == 3 { return .Few }
+    if code == 4 { return .Many }
+    return .Other
 }
 
 /// Returns the canonical ECMA-402 string (`"zero"`, `"one"`, `"two"`, `"few"`, `"many"`, `"other"`).
@@ -160,13 +160,9 @@ export Operands.FromI64(n: i64): Operands {
 export Operands.FromF64(x: f64): Operands {
     bits := x.Bits()
     exp_bits := (bits >> 52) & 0x7FF
-    if exp_bits == 0x7FF {
-        return Zero[Operands]()
-    }
+    if exp_bits == 0x7FF { return Zero[Operands]() }
     sd := math.ShortestDigits(x)
-    if sd.len == 0 {
-        return Zero[Operands]()
-    }
+    if sd.len == 0 { return Zero[Operands]() }
     // Value is sd.digits[0..sd.len] with decimal point after dp = sd.exp + 1 digits.
     dp := sd.exp + 1
     var int_val: u64 = 0
@@ -218,9 +214,7 @@ export plain view struct PluralRules {
 
 FindRuleEntry(p: &blob.Provider, table_off: int, key: []u8): ?(off: int, len: int) {
     count := blob.TableCount(p.plrl, table_off, 12)
-    if count == 0 {
-        return none
-    }
+    if count == 0 { return none }
     base := table_off + 4
     var lo := 0
     var hi := count
@@ -246,9 +240,7 @@ FindRuleEntry(p: &blob.Provider, table_off: int, key: []u8): ?(off: int, len: in
 
 FindRangeEntry(p: &blob.Provider, table_off: int, key: []u8): int {
     count := blob.TableCount(p.plrl, table_off, 8)
-    if count == 0 {
-        return -1
-    }
+    if count == 0 { return -1 }
     base := table_off + 4
     var lo := 0
     var hi := count
@@ -257,9 +249,7 @@ FindRangeEntry(p: &blob.Provider, table_off: int, key: []u8): int {
         eoff := base + mid * 8
         ksid := blob.U32(p.plrl, eoff)
         c := blob.CompareBytes(p.StrBytes(ksid), key)
-        if c == 0 {
-            return int(blob.U32(p.plrl, eoff + 4))
-        }
+        if c == 0 { return int(blob.U32(p.plrl, eoff + 4)) }
         if c < 0 {
             lo = mid + 1
         } else {
@@ -295,17 +285,13 @@ export PluralRules.New(p: &blob.Provider, lang: str, kind: PluralType): PluralRu
                     break
                 }
             }
-            if dash > 0 {
-                if e := FindRuleEntry(p, rtab, b[0..dash]) {
-                    code_off = e.off
-                    code_len = e.len
-                }
+            if dash > 0, e := FindRuleEntry(p, rtab, b[0..dash]) {
+                code_off = e.off
+                code_len = e.len
             }
-            if code_off < 0 {
-                if e := FindRuleEntry(p, rtab, "root".AsBytes()) {
-                    code_off = e.off
-                    code_len = e.len
-                }
+            if code_off < 0, e := FindRuleEntry(p, rtab, "root".AsBytes()) {
+                code_off = e.off
+                code_len = e.len
             }
         }
         range_off = FindRangeEntry(p, gtab, lang.AsBytes())
@@ -328,36 +314,26 @@ export PluralRules.New(p: &blob.Provider, lang: str, kind: PluralType): PluralRu
 
 /// Evaluates the CLDR plural rule bytecode against `ops`.
 export PluralRules.Select(&self, ops: Operands): PluralCategory {
-    if self.code_off < 0 || self.code_len <= 0 || self.prov.plrl.Len() < 16 {
-        return PluralCategory.Other
-    }
+    if self.code_off < 0 || self.code_len <= 0 || self.prov.plrl.Len() < 16 { return .Other }
     code_base := blob.SubOff(self.prov.plrl, 3)
     if code_base < 0 || code_base > self.prov.plrl.Len() || self.code_off > self.prov.plrl.Len() - code_base {
-        return PluralCategory.Other
+        return .Other
     }
     start := code_base + self.code_off
-    if self.code_len > self.prov.plrl.Len() - start {
-        return PluralCategory.Other
-    }
+    if self.code_len > self.prov.plrl.Len() - start { return .Other }
     end := start + self.code_len
     sec := self.prov.plrl
     var pc := start
     for pc < end {
         cat := blob.U8(sec, pc)
         pc += 1
-        if cat == 0xFF {
-            break
-        }
-        if pc >= end {
-            break
-        }
+        if cat == 0xFF { break }
+        if pc >= end { break }
         or_count := int(blob.U8(sec, pc))
         pc += 1
         var rule_matched := false
         for _ in 0..or_count {
-            if pc >= end {
-                break
-            }
+            if pc >= end { break }
             and_count := int(blob.U8(sec, pc))
             pc += 1
             var clause_ok := true
@@ -424,11 +400,9 @@ export PluralRules.Select(&self, ops: Operands): PluralCategory {
                 rule_matched = true
             }
         }
-        if rule_matched {
-            return CategoryFromCode(cat)
-        }
+        if rule_matched { return CategoryFromCode(cat) }
     }
-    return PluralCategory.Other
+    return .Other
 }
 
 /// Convenience: selects a plural category from a formatted decimal string.
@@ -449,16 +423,12 @@ export PluralRules.SelectF64(&self, x: f64): PluralCategory {
 /// ECMA-402 `Intl.PluralRules.prototype.selectRange(start, end)`: combines
 /// start and end plural categories using the CLDR 47 pluralRanges matrix.
 export PluralRules.SelectRange(&self, start: PluralCategory, end: PluralCategory): PluralCategory {
-    if self.range_off < 0 || self.prov.plrl.Len() < 16 {
-        return end
-    }
+    if self.range_off < 0 || self.prov.plrl.Len() < 16 { return end }
     code_base := blob.SubOff(self.prov.plrl, 3)
     if code_base < 0 || code_base > self.prov.plrl.Len() || self.range_off > self.prov.plrl.Len() - code_base {
         return end
     }
     idx := code_base + self.range_off + int(start.Code()) * 6 + int(end.Code())
-    if idx < 0 || idx >= self.prov.plrl.Len() {
-        return end
-    }
+    if idx < 0 || idx >= self.prov.plrl.Len() { return end }
     return CategoryFromCode(blob.U8(self.prov.plrl, idx))
 }

@@ -14,10 +14,10 @@ export Setting.String(&self, a: &Arena, fallback: ?str): Error!?str from a {
         .Absent { fallback }
         .Raw(text) { some(text) }
         .Parsed(value) {
-            v := value.String() else fail self.Error(Problem.Type)
+            v := value.String() else fail self.Error(.Type)
             some(v)
         }
-        _ { fail self.Error(Problem.Type) }
+        _ { fail self.Error(.Type) }
     }
     if s := selected { return some(try a.Dup(s)) }
     return none
@@ -29,14 +29,14 @@ export Setting.Int(&self, fallback: ?int): Invalid!?int {
         .Absent { fallback }
         .Integer(n) { some(n) }
         .Raw(text) {
-            n := text.ParseInt() else fail self.Error(Problem.Type)
+            n := text.ParseInt() else fail self.Error(.Type)
             some(Cast[int](n))
         }
         .Parsed(value) {
-            n := value.Integer() else fail self.Error(Problem.Type)
+            n := value.Integer() else fail self.Error(.Type)
             some(Cast[int](n))
         }
-        _ { fail self.Error(Problem.Type) }
+        _ { fail self.Error(.Type) }
     }
 }
 
@@ -47,14 +47,14 @@ export Setting.Bool(&self, fallback: ?bool): Invalid!?bool {
         .Boolean(flag) { some(flag) }
         .Raw(text) {
             if text == "true" { some(true) } else if text == "false" { some(false) } else {
-                fail self.Error(Problem.Type)
+                fail self.Error(.Type)
             }
         }
         .Parsed(value) {
-            flag := value.Boolean() else fail self.Error(Problem.Type)
+            flag := value.Boolean() else fail self.Error(.Type)
             some(flag)
         }
-        _ { fail self.Error(Problem.Type) }
+        _ { fail self.Error(.Type) }
     }
 }
 
@@ -65,13 +65,13 @@ export Setting.Float(&self, fallback: ?f64): Invalid!?f64 {
         .Absent { fallback }
         .Float(x) { some(x) }
         .Raw(text) {
-            x := text.ParseFloat() else fail self.Error(Problem.Type)
+            x := text.ParseFloat() else fail self.Error(.Type)
             some(x)
         }
         .Parsed(value) {
-            x := value.Float() else fail self.Error(Problem.Type)
+            x := value.Float() else fail self.Error(.Type)
             some(x)
         }
-        _ { fail self.Error(Problem.Type) }
+        _ { fail self.Error(.Type) }
     }
 }

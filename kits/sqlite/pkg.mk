@@ -9,7 +9,7 @@
 
 const Package = pkg.Package(
     name: "sqlite",
-    mk: "0.14",
+    mk: "0.16",
     c_sources: [
         pkg.CSource(
             path: "csrc/sqlite3.c",

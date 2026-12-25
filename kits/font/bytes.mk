@@ -13,9 +13,7 @@ plain view struct Bytes {
 }
 
 Bytes.U8(&self, at: int): BadFont!int {
-    if at < 0 || at >= self.d.Len() {
-        fail BadFont(table: self.table, at)
-    }
+    if at < 0 || at >= self.d.Len() { fail BadFont(table: self.table, at) }
     return int(self.d[at])
 }
 
@@ -36,8 +34,6 @@ Bytes.U32(&self, at: int): BadFont!int {
 
 // Part is the table's bytes from at on.
 Bytes.Part(&self, at: int): BadFont!Bytes from self.d {
-    if at < 0 || at > self.d.Len() {
-        fail BadFont(table: self.table, at)
-    }
+    if at < 0 || at > self.d.Len() { fail BadFont(table: self.table, at) }
     return Bytes(d: self.d[at..], table: self.table)
 }

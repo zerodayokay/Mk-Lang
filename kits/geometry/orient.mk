@@ -41,9 +41,9 @@ gen derive.Eq(Sign)
 /// The opposite sign. Zero stays zero. O(1).
 export nosuspend noalloc Sign.Flip(self): Sign {
     return match self {
-        .Negative { Sign.Positive }
-        .Zero { Sign.Zero }
-        .Positive { Sign.Negative }
+        .Negative { .Positive }
+        .Zero { .Zero }
+        .Positive { .Negative }
     }
 }
 
@@ -67,10 +67,8 @@ const Floor: f64 = f64.FromBits(0x10)                   // 2^-1070
 // None when the rounding error could reach zero. A step that overflows makes
 // the bound infinite or NaN, and so does a coordinate that is not finite.
 Clear(det: f64, bound: f64): ?Sign {
-    if det > bound {
-        return some(Sign.Positive)
-    }
-    return if det < -bound { some(Sign.Negative) } else { none }
+    if det > bound { return some(.Positive) }
+    return if det < -bound { some(.Negative) } else { none }
 }
 
 /// On which side of the directed line from `a` to `b` the point `c` lies:
@@ -82,9 +80,7 @@ export nosuspend noalloc Orient2(a: Vec2, b: Vec2, c: Vec2): ?Sign {
     left := (a.x - c.x) * (b.y - c.y)
     right := (a.y - c.y) * (b.x - c.x)
     bound := LineShare * (math.Abs(left) + math.Abs(right)) + Floor
-    if sign := Clear(left - right, bound) {
-        return some(sign)
-    }
+    if sign := Clear(left - right, bound) { return some(sign) }
     return ExactLine(a, b, c)
 }
 
@@ -103,9 +99,7 @@ export nosuspend noalloc Orient3(a: Vec3, b: Vec3, c: Vec3, d: Vec3): ?Sign {
     z := Minor(u.x, u.y, v.x, v.y)
     size := math.Abs(w.x) * x.size + math.Abs(w.y) * y.size + math.Abs(w.z) * z.size
     det := w.x * x.det + w.y * y.det + w.z * z.det
-    if sign := Clear(det, PlaneShare * size + Floor) {
-        return some(sign)
-    }
+    if sign := Clear(det, PlaneShare * size + Floor) { return some(sign) }
     return ExactPlane(a, b, c, d)
 }
 

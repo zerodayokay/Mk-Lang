@@ -13,7 +13,7 @@ test "Sandbox names in Landlock rules are checked before insertion" (sys: &Syste
 }
 
 test "Sandbox names for Windows jobs preserve the whole name or fail" (sys: &System) {
-    if Target.os != Os.Windows { return }
+    if Target.os != .Windows { return }
     match CreateJob(sys.arena, sys.io, "\0test", DefaultWorkerJobLimits()) {
         ok(job) {
             _ = job.Close(sys.io)

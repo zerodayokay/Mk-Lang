@@ -82,29 +82,23 @@ Face.Find(&self, glyph: int): BadFont!Bytes from self.glyf {
         to = 2 * (try self.loca.U16(2 * glyph + 2))
     }
     if from_ > to || to > self.glyf.d.Len() {
-        fail BadFont(table: Table.Loca, at: if self.long_loca { 4 * glyph } else { 2 * glyph })
+        fail BadFont(table: .Loca, at: if self.long_loca { 4 * glyph } else { 2 * glyph })
     }
-    return Bytes(d: self.glyf.d[from_..to], table: Table.Glyf)
+    return Bytes(d: self.glyf.d[from_..to], table: .Glyf)
 }
 
 // Load adds glyph's contours and returns how far they are from where they
 // belong: the width table has the last word on where an outline starts.
 Face.Load(&self, l: mut Loader, glyph: int, depth: int): Error!int {
     g := try self.Find(glyph)
-    if g.d.Len() == 0 {
-        return 0
-    }
+    if g.d.Len() == 0 { return 0 }
     contours := try g.I16(0)
     left := try g.I16(2)
     if contours >= 0 {
         try LoadSimple(&g, l, contours)
     } else {
-        if depth == MaxDepth {
-            fail TooLarge
-        }
-        if shift := try self.LoadParts(&g, l, depth) {
-            return shift
-        }
+        if depth == MaxDepth { fail TooLarge }
+        if shift := try self.LoadParts(&g, l, depth) { return shift }
     }
     return (self.Bearing(glyph) else { left }) - left
 }
@@ -117,21 +111,15 @@ const SameX: int = 0x10
 const SameY: int = 0x20
 
 LoadSimple(g: &Bytes, l: mut Loader, contours: int): Error!void {
-    if contours == 0 {
-        return
-    }
+    if contours == 0 { return }
     base := l.points.Len()
     var last := -1
     for i in 0..contours {
         end := try g.U16(10 + 2 * i)
-        if end < last {
-            fail BadFont(table: Table.Glyf, at: 10 + 2 * i)
-        }
+        if end < last { fail BadFont(table: .Glyf, at: 10 + 2 * i) }
         last = end
         // Contours without a point are allowed, and count like one.
-        if base + end + 1 > MaxPoints || l.ends.Len() == MaxPoints {
-            fail TooLarge
-        }
+        if base + end + 1 > MaxPoints || l.ends.Len() == MaxPoints { fail TooLarge }
         try l.ends.Push(base + end + 1)
     }
     n := last + 1
@@ -149,9 +137,7 @@ LoadSimple(g: &Bytes, l: mut Loader, contours: int): Error!void {
             times += try g.U8(at)
             at += 1
         }
-        if times > n - i {
-            fail BadFont(table: Table.Glyf, at)
-        }
+        if times > n - i { fail BadFont(table: .Glyf, at) }
         wide += times * CoordinateSize(f, ShortX, SameX)
         i += times
     }
@@ -210,9 +196,7 @@ Face.LoadParts(&self, g: &Bytes, l: mut Loader, depth: int): Error!?int {
     var at := 10
     for true {
         l.parts += 1
-        if l.parts > MaxParts {
-            fail TooLarge
-        }
+        if l.parts > MaxParts { fail TooLarge }
         flags := try g.U16(at)
         part := try g.U16(at + 2)
         at += 4
@@ -245,10 +229,12 @@ Face.LoadParts(&self, g: &Bytes, l: mut Loader, depth: int): Error!?int {
             yy = try Scale(g, at + 2)
             at += 4
         } else if flags & FourScales != 0 {
-            xx = try Scale(g, at)
-            xy = try Scale(g, at + 2)
-            yx = try Scale(g, at + 4)
-            yy = try Scale(g, at + 6)
+            try {
+                xx = Scale(g, at)
+                xy = Scale(g, at + 2)
+                yx = Scale(g, at + 4)
+                yy = Scale(g, at + 6)
+            }
             at += 8
         }
         first := l.points.Len()
@@ -265,9 +251,7 @@ Face.LoadParts(&self, g: &Bytes, l: mut Loader, depth: int): Error!?int {
         var dy := Cast[f64](q)
         if flags & OffsetArgs == 0 {
             // The part moves so that its point q meets point p of the glyph.
-            if p >= first - base || q >= l.points.Len() - first {
-                fail BadFont(table: Table.Glyf, at)
-            }
+            if p >= first - base || q >= l.points.Len() - first { fail BadFont(table: .Glyf, at) }
             dx = l.points[base + p].x - l.points[first + q].x
             dy = l.points[base + p].y - l.points[first + q].y
         } else if flags & ScaledOffset != 0 {
@@ -280,9 +264,7 @@ Face.LoadParts(&self, g: &Bytes, l: mut Loader, depth: int): Error!?int {
                 l.points[i].y += dy
             }
         }
-        if flags & MoreParts == 0 {
-            break
-        }
+        if flags & MoreParts == 0 { break }
     }
     return shift
 }
@@ -313,9 +295,7 @@ export Outline.Segments(&self): Segments from self.points {
 /// The next segment, or none behind the last. O(1).
 export Segments.Next(mut self): ?Segment {
     for self.left == 0 {
-        if self.contour == self.o.ends.Len() {
-            return none
-        }
+        if self.contour == self.o.ends.Len() { return none }
         end := self.o.ends[self.contour]
         n := end - self.first
         self.contour += 1

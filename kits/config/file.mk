@@ -32,7 +32,7 @@ export Read(
             try bytes.Extend(buf[..left])
             p := toml.Position.After(bytes.Items())
             fail toml.Invalid(
-                problem: toml.Problem.TooLarge,
+                problem: .TooLarge,
                 offset: p.offset,
                 line: p.line,
                 column: p.column,

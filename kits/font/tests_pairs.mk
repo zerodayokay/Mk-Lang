@@ -6,8 +6,6 @@
 //
 // How: tables of a few numbers whose answers are written beside them.
 
-import std.text
-
 // Nest is a table that begins with head and an offset for each block.
 Nest(a: &Arena, head: []int, blocks: [][]u8): OutOfMemory![]u8 from a {
     var w := List[int].New(a)
@@ -80,7 +78,7 @@ test "listed pairs move, others do not" (sys: &System) {
     far := Join(a, &[Words(a, &[1, 2, 0, 12, 0, 0]).Must(), sub]).Must()
     for lookup in [Nest(a, &[2, 0, 1], &[sub]).Must(), Nest(a, &[9, 0, 1], &[far]).Must()] {
         f := FaceWith(a, "".AsBytes(), PairLookups(a, &[lookup]).Must()).Must()
-        k := f.Kerning(a, text.Script.Latin).Must()
+        k := f.Kerning(a, .Latin).Must()
         Assert(k.Tables() == 1)
         x := k.Between(GlyphA, GlyphX)
         Assert(x.advance == -30 && x.shift == 7)
@@ -113,7 +111,7 @@ test "classes stand for many glyphs" (sys: &System) {
         "".AsBytes(),
         PairLookups(a, &[Nest(a, &[2, 0, 1], &[sub]).Must()]).Must(),
     ).Must()
-    k := f.Kerning(a, text.Script.Common).Must()
+    k := f.Kerning(a, .Common).Must()
     cases := [
         (l: 4, r: 7, want: -40), (l: 4, r: 8, want: -20), (l: 4, r: 9, want: -20),
         (l: 4, r: 1, want: 0), (l: 2, r: 7, want: -5), (l: 3, r: 7, want: -5),
@@ -137,7 +135,7 @@ test "a list of ranges numbers its glyphs" (sys: &System) {
         "".AsBytes(),
         PairLookups(a, &[Nest(a, &[2, 0, 1], &[sub]).Must()]).Must(),
     ).Must()
-    k := f.Kerning(a, text.Script.Latin).Must()
+    k := f.Kerning(a, .Latin).Must()
     for c in [
         (l: 2, want: -2),
         (l: 3, want: 0),
@@ -163,12 +161,12 @@ test "tables of one lookup are tried in turn and lookups add up" (sys: &System) 
         &[Nest(a, &[2, 0, 2], &[first, second]).Must(), Nest(a, &[2, 0, 1], &[third]).Must()],
     ).Must()
     f := FaceWith(a, "".AsBytes(), gpos).Must()
-    k := f.Kerning(a, text.Script.Cyrillic).Must()
+    k := f.Kerning(a, .Cyrillic).Must()
     x := k.Between(GlyphA, GlyphX)
     Assert(k.Tables() == 3 && x.advance == -32 && x.shift == 3)
     Assert(k.Between(GlyphA, GlyphH).advance == -8)
     // Greek has a feature of its own.
-    greek := f.Kerning(a, text.Script.Greek).Must()
+    greek := f.Kerning(a, .Greek).Must()
     Assert(greek.Tables() == 1 && greek.Between(GlyphA, GlyphX).advance == -2)
 }
 
@@ -194,7 +192,7 @@ test "the old table counts when the new one has no pairs" (sys: &System) {
     sub := ListedPairs(a, GlyphA, &[(g: GlyphX, shift: 0, advance: -99)]).Must()
     for kern in [windows_form, apple_form] {
         f := FaceWith(a, kern, "".AsBytes()).Must()
-        k := f.Kerning(a, text.Script.Latin).Must()
+        k := f.Kerning(a, .Latin).Must()
         Assert(k.Tables() == 1 && k.Between(GlyphA, GlyphX).advance == -30)
         Assert(k.Between(GlyphX, GlyphA).advance == 25 && k.Between(GlyphX, GlyphX).advance == 0)
         both := FaceWith(
@@ -202,14 +200,14 @@ test "the old table counts when the new one has no pairs" (sys: &System) {
             kern,
             PairLookups(a, &[Nest(a, &[2, 0, 1], &[sub]).Must()]).Must(),
         ).Must()
-        Assert(both.Kerning(a, text.Script.Latin).Must().Between(GlyphA, GlyphX).advance == -99)
+        Assert(both.Kerning(a, .Latin).Must().Between(GlyphA, GlyphX).advance == -99)
         // Its lookup is not one of pairs.
         other := FaceWith(
             a,
             kern,
             PairLookups(a, &[Nest(a, &[1, 0, 1], &[sub]).Must()]).Must(),
         ).Must()
-        Assert(other.Kerning(a, text.Script.Latin).Must().Between(GlyphA, GlyphX).advance == -30)
+        Assert(other.Kerning(a, .Latin).Must().Between(GlyphA, GlyphX).advance == -30)
     }
 }
 
@@ -225,7 +223,7 @@ test "lists of the old table add up unless one replaces the others" (sys: &Syste
             0, 20, 3, 1, 0, 0, 0, GlyphA, GlyphX, -500,
         ]).Must()
         f := FaceWith(a, kern, "".AsBytes()).Must()
-        k := f.Kerning(a, text.Script.Latin).Must()
+        k := f.Kerning(a, .Latin).Must()
         Assert(k.Tables() == 2)
         Assert(k.Between(GlyphA, GlyphX).advance == (if replaces { -5 } else { -35 }))
     }

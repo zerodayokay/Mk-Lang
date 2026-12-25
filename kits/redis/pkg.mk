@@ -7,5 +7,5 @@
 
 const Package = pkg.Package(
     name: "redis",
-    mk: "0.14",
+    mk: "0.16",
 )

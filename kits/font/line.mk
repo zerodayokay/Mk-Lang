@@ -53,9 +53,7 @@ export SetLine(
     dir: text.Direction,
 ): Error!Line from a {
     Assert(faces.Len() > 0)
-    if !(size > 0.0) || !(size <= MaxSize) {
-        fail TooLarge
-    }
+    if !(size > 0.0) || !(size <= MaxSize) { fail TooLarge }
     var work := try a.Sub()
     defer work.Free()
     levels := try text.BidiLevels(&work, s, dir)
@@ -109,9 +107,7 @@ Setter.Run(mut self, a: &Arena, s: str, run: text.Run, out: mut List[Placed]): E
     }
     // What comes before the first letter belongs to its script.
     for i in 0..items.Len() {
-        if items[i].script != text.Script.Common {
-            break
-        }
+        if items[i].script != .Common { break }
         items[i].script = script
     }
     try self.Kern(a, mut items, rtl)
@@ -161,21 +157,17 @@ Setter.Cluster(
         // A letter with marks often has a glyph in its composed form. NFC also
         // takes characters apart, such as U+FB2A: that is only for a font
         // without a glyph for the whole.
-        composed := try text.Normalize(a, c, text.Form.Nfc)
-        if face.IsNone() || Sharing(composed) < Sharing(c) {
-            if f := self.FaceForAll(composed, rtl) {
-                c = composed
-                face = some(f)
-            }
+        composed := try text.Normalize(a, c, .Nfc)
+        if face.IsNone() || Sharing(composed) < Sharing(c), f := self.FaceForAll(composed, rtl) {
+            c = composed
+            face = some(f)
         }
     }
     var follows := false
     for x in c.Scalars() {
-        if IsHidden(x) || (x == '\r' && c.Len() > 1) {
-            continue
-        }
+        if IsHidden(x) || (x == '\r' && c.Len() > 1) { continue }
         own := text.ScriptOf(x)
-        if own != text.Script.Common && own != text.Script.Inherited {
+        if own != .Common && own != .Inherited {
             *script = own
         }
         shown := Shown(x, rtl)
@@ -218,9 +210,7 @@ Setter.Kern(mut self, a: &Arena, items: mut List[Item], rtl: bool): Error!void {
 
 Setter.KerningOf(mut self, a: &Arena, face: int, script: text.Script): Error!Kerning {
     for k in self.kernings {
-        if k.face == face && k.script == script {
-            return k.k
-        }
+        if k.face == face && k.script == script { return k.k }
     }
     k := try self.faces[face].Kerning(a, script)
     try self.kernings.Push(FaceKerning(face, script, k))
@@ -234,9 +224,7 @@ Setter.Scale(&self, face: int): f64 {
 // FaceFor is the first face that has c.
 Setter.FaceFor(&self, c: char): ?int {
     for i in 0..self.faces.Len() {
-        if self.faces[i].Glyph(c).IsSome() {
-            return some(i)
-        }
+        if self.faces[i].Glyph(c).IsSome() { return some(i) }
     }
     return none
 }
@@ -251,16 +239,14 @@ Setter.FaceForAll(&self, c: str, rtl: bool): ?int {
                 break
             }
         }
-        if all {
-            return some(i)
-        }
+        if all { return some(i) }
     }
     return none
 }
 
 // IsHidden tells the characters that only steer other ones.
 IsHidden(c: char): bool {
-    return text.Has(c, text.Property.DefaultIgnorableCodePoint)
+    return text.Has(c, .DefaultIgnorableCodePoint)
 }
 
 // Sharing counts the characters of a cluster that share one place on the line.
@@ -277,12 +263,10 @@ Sharing(c: str): int {
 
 // Shown is the character whose glyph stands for c.
 Shown(c: char, rtl: bool): char {
-    if c == '\u{a0}' || c == '\u{2028}' || c == '\u{2029}' || text.CategoryOf(c) == text.Category.Control {
+    if c == '\u{a0}' || c == '\u{2028}' || c == '\u{2029}' || text.CategoryOf(c) == .Control {
         return ' '
     }
-    if rtl {
-        return text.Mirror(c) else { c }
-    }
+    if rtl { return text.Mirror(c) else { c } }
     return c
 }
 
@@ -302,16 +286,12 @@ export NeedsShaping(s: str): ?text.Script {
         var script := text.Script.Common
         for x in c.Scalars() {
             own := text.ScriptOf(x)
-            if !IsPlain(own) {
-                return some(own)
-            }
-            if own != text.Script.Common && own != text.Script.Inherited {
+            if !IsPlain(own) { return some(own) }
+            if own != .Common && own != .Inherited {
                 script = own
             }
         }
-        if Sharing(c) > 1 && !Joins(c) {
-            return some(script)
-        }
+        if Sharing(c) > 1 && !Joins(c) { return some(script) }
     }
     return none
 }
@@ -336,6 +316,6 @@ Joins(c: str): bool {
     fixed := mem.Fixed.New(mut buf[..])
     a := Arena.NewIn(fixed.Alloc()) else return false
     defer a.Free()
-    composed := text.Normalize(&a, c, text.Form.Nfc) else return false
+    composed := text.Normalize(&a, c, .Nfc) else return false
     return Sharing(composed) == 1
 }

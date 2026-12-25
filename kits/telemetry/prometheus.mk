@@ -43,15 +43,17 @@ SampleName(
         try w.Str("{")
         for i, label in series.labels {
             if i != 0 { try w.Str(",") }
-            try w.Str(label.name)
-            try w.Str("=")
-            try Quoted(w, label.value)
+            try {
+                w.Str(label.name)
+                w.Str("=")
+                Quoted(w, label.value)
+            }
         }
         if bucket {
             if series.labels.Len() != 0 { try w.Str(",") }
             try w.Str("le=\"")
             if n := upper {
-                try Print(w, "{n}", (n))
+                try Print(w, "{n}")
             } else {
                 try w.Str("+Inf")
             }
@@ -64,7 +66,7 @@ SampleName(
 
 Unsigned(w: mut Writer, series: Series, suffix: str, n: u64): WriteError!void {
     try SampleName(w, series, suffix, false, none)
-    try Print(w, "{n}\n", (n))
+    try Print(w, "{n}\n")
 }
 
 /// Write Prometheus text, version 0.0.4. Histogram buckets are cumulative.
@@ -76,14 +78,14 @@ export Snapshot.WritePrometheus(&self, w: mut Writer): WriteError!void {
     for i, series in self.series {
         if series.name != last {
             last = series.name
-            try Print(w, "# TYPE {last} {kind}\n", (last, kind: KindName(series.kind)))
+            try Print(w, "# TYPE {last} {kind}\n", (kind: KindName(series.kind)))
         }
         r := &self.samples[i].reading
         match series.kind {
             .Counter { try Unsigned(w, series, "", r.total) }
             .Gauge {
                 try SampleName(w, series, "", false, none)
-                try Print(w, "{v}\n", (v: r.level))
+                try Print(w, "{r.level}\n")
             }
             .Histogram(bounds) {
                 for j in 0..bounds.Len() + 1 {

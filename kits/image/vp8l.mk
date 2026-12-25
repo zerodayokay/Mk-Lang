@@ -60,16 +60,10 @@ Vp8lBits.Fill(mut self, need: int) {
 }
 
 Vp8lBits.ReadBits(mut self, n: int): image.Error!int {
-    if n == 0 {
-        return 0
-    }
-    if n > 24 {
-        fail image.Invalid(why: image.Why.BadImage)
-    }
+    if n == 0 { return 0 }
+    if n > 24 { fail image.Invalid(why: .BadImage) }
     self.Fill(n)
-    if self.nbits < n {
-        fail image.Invalid(why: image.Why.Truncated)
-    }
+    if self.nbits < n { fail image.Invalid(why: .Truncated) }
     mask := (u64(1) << Trunc[u64](n)) - 1
     out := Cast[int](self.buf & mask)
     self.buf >>= Trunc[u64](n)
@@ -87,9 +81,7 @@ plain view struct Vp8lTree {
 }
 
 Vp8lTree.ReadSym(self, bits: mut Vp8lBits): image.Error!int {
-    if self.is_single {
-        return self.single_sym
-    }
+    if self.is_single { return self.single_sym }
     bits.Fill(8)
     if bits.nbits >= 8 {
         entry := self.lut[Cast[int](bits.buf & 0xFF)]
@@ -102,20 +94,14 @@ Vp8lTree.ReadSym(self, bits: mut Vp8lBits): image.Error!int {
     }
     var node := 0
     for node >= 0 {
-        if node >= self.left.Len() {
-            fail image.Invalid(why: image.Why.BadImage)
-        }
+        if node >= self.left.Len() { fail image.Invalid(why: .BadImage) }
         b := try bits.ReadBits(1)
         nxt := Cast[int](if b == 0 { self.left[node] } else { self.right[node] })
-        if nxt <= -2 {
-            return -nxt - 2
-        }
-        if nxt < 0 {
-            fail image.Invalid(why: image.Why.BadImage)
-        }
+        if nxt <= -2 { return -nxt - 2 }
+        if nxt < 0 { fail image.Invalid(why: .BadImage) }
         node = nxt
     }
-    fail image.Invalid(why: image.Why.BadImage)
+    fail image.Invalid(why: .BadImage)
 }
 
 BuildVp8lTree(a: &Arena, code_lens: []int): image.Error!Vp8lTree from a {
@@ -123,9 +109,7 @@ BuildVp8lTree(a: &Arena, code_lens: []int): image.Error!Vp8lTree from a {
     var only_sym := 0
     var counts: [16]int = [0; 16]
     for i, cl in code_lens {
-        if cl < 0 || cl > 15 {
-            fail image.Invalid(why: image.Why.BadImage)
-        }
+        if cl < 0 || cl > 15 { fail image.Invalid(why: .BadImage) }
         if cl > 0 {
             nonzero_cnt += 1
             only_sym = i
@@ -154,9 +138,7 @@ BuildVp8lTree(a: &Arena, code_lens: []int): image.Error!Vp8lTree from a {
     for len in 1..16 {
         kraft += counts[len] << (15 - len)
     }
-    if kraft != 1 << 15 {
-        fail image.Invalid(why: image.Why.BadImage)
-    }
+    if kraft != 1 << 15 { fail image.Invalid(why: .BadImage) }
 
     var next_code: [16]int = [0; 16]
     var code := 0
@@ -176,9 +158,7 @@ BuildVp8lTree(a: &Arena, code_lens: []int): image.Error!Vp8lTree from a {
     var lut: [256]i32 = [-1; 256]
 
     for sym, cl in code_lens {
-        if cl == 0 {
-            continue
-        }
+        if cl == 0 { continue }
         c := next_code[cl]
         next_code[cl] += 1
         // Insert LSB-reversed canonical code into binary trie (and LUT if cl <= 8).
@@ -200,12 +180,8 @@ BuildVp8lTree(a: &Arena, code_lens: []int): image.Error!Vp8lTree from a {
             bit := (rev >> b) & 1
             nxt := if bit == 0 { Cast[int](left[cur]) } else { Cast[int](right[cur]) }
             if nxt < 0 {
-                if nxt <= -2 {
-                    fail image.Invalid(why: image.Why.BadImage)
-                }
-                if nodes >= interior {
-                    fail image.Invalid(why: image.Why.BadImage)
-                }
+                if nxt <= -2 { fail image.Invalid(why: .BadImage) }
+                if nodes >= interior { fail image.Invalid(why: .BadImage) }
                 nid := nodes
                 nodes += 1
                 if bit == 0 {
@@ -245,9 +221,7 @@ ReadPrefixCode(a: &Arena, bits: mut Vp8lBits, alphabet_size: int): image.Error!V
         num_syms := (try bits.ReadBits(1)) + 1
         is_first_8 := try bits.ReadBits(1)
         sym0 := try bits.ReadBits(if is_first_8 == 1 { 8 } else { 1 })
-        if sym0 >= alphabet_size {
-            fail image.Invalid(why: image.Why.BadImage)
-        }
+        if sym0 >= alphabet_size { fail image.Invalid(why: .BadImage) }
         if num_syms == 1 {
             e := try a.Slice[i32](0)
             return Vp8lTree(
@@ -259,9 +233,7 @@ ReadPrefixCode(a: &Arena, bits: mut Vp8lBits, alphabet_size: int): image.Error!V
             )
         }
         sym1 := try bits.ReadBits(8)
-        if sym1 >= alphabet_size {
-            fail image.Invalid(why: image.Why.BadImage)
-        }
+        if sym1 >= alphabet_size { fail image.Invalid(why: .BadImage) }
         // RFC 9649 Simple Code Length Code assigns bit 0 -> sym0 and bit 1 -> sym1
         // regardless of numerical ordering between sym0 and sym1.
         var lut: [256]i32 = [-1; 256]
@@ -277,9 +249,7 @@ ReadPrefixCode(a: &Arena, bits: mut Vp8lBits, alphabet_size: int): image.Error!V
     }
 
     num_cl_codes := (try bits.ReadBits(4)) + 4
-    if num_cl_codes > 19 {
-        fail image.Invalid(why: image.Why.BadImage)
-    }
+    if num_cl_codes > 19 { fail image.Invalid(why: .BadImage) }
     var cl_lens: [19]int = [0; 19]
     for i in 0..num_cl_codes {
         cl_lens[Vp8lCodeLenOrder[i]] = try bits.ReadBits(3)
@@ -290,14 +260,10 @@ ReadPrefixCode(a: &Arena, bits: mut Vp8lBits, alphabet_size: int): image.Error!V
     if (try bits.ReadBits(1)) == 1 {
         nb := 2 + 2 * (try bits.ReadBits(3))
         max_symbol = 2 + (try bits.ReadBits(nb))
-        if max_symbol > alphabet_size {
-            fail image.Invalid(why: image.Why.BadImage)
-        }
+        if max_symbol > alphabet_size { fail image.Invalid(why: .BadImage) }
     }
 
-    if alphabet_size > Vp8lMaxAlphabet {
-        fail image.Invalid(why: image.Why.BadImage)
-    }
+    if alphabet_size > Vp8lMaxAlphabet { fail image.Invalid(why: .BadImage) }
     var lens_buf: [Vp8lMaxAlphabet]int = [0; Vp8lMaxAlphabet]
     lens := mut lens_buf[0..alphabet_size]
     var sym := 0
@@ -324,9 +290,7 @@ ReadPrefixCode(a: &Arena, bits: mut Vp8lBits, alphabet_size: int): image.Error!V
         } else {
             rep = 11 + (try bits.ReadBits(7))
         }
-        if sym + rep > alphabet_size {
-            fail image.Invalid(why: image.Why.BadImage)
-        }
+        if sym + rep > alphabet_size { fail image.Invalid(why: .BadImage) }
         for _ in 0..rep {
             lens[sym] = val
             sym += 1
@@ -353,17 +317,13 @@ plain view struct Vp8lTransform {
 
 /// DecodeVp8lChunk decodes a VP8L chunk payload into an RGBA8 Image under limits.
 export DecodeVp8lChunk(a: &Arena, chunk: []u8, limits: Limits): image.Error!image.Image from a {
-    if chunk.Len() < 5 || chunk[0] != 0x2F {
-        fail image.Invalid(why: image.Why.BadSignature)
-    }
+    if chunk.Len() < 5 || chunk[0] != 0x2F { fail image.Invalid(why: .BadSignature) }
     var bits := NewVp8lBits(chunk[1..])
     w := (try bits.ReadBits(14)) + 1
     h := (try bits.ReadBits(14)) + 1
     _ = try bits.ReadBits(1) // alpha_is_used hint
     ver := try bits.ReadBits(3)
-    if ver != 0 {
-        fail image.Invalid(why: image.Why.BadHeader)
-    }
+    if ver != 0 { fail image.Invalid(why: .BadHeader) }
     return try DecodeVp8lBody(a, chunk[5..], w, h, limits)
 }
 
@@ -382,7 +342,7 @@ DecodeVp8lBody(
         out[i * 4 + 2] = Trunc[u8](argb & 0xFF)
         out[i * 4 + 3] = Trunc[u8]((argb >> 24) & 0xFF)
     }
-    return image.Image(width: w, height: h, pixels: image.Pixels.Rgba8, data: out[..])
+    return image.Image(width: w, height: h, pixels: .Rgba8, data: out[..])
 }
 
 // Transform tables, prefix trees and the intermediate ARGB words share
@@ -397,9 +357,7 @@ DecodeVp8lWords(
     for (try bits.ReadBits(1)) == 1 {
         kind := try bits.ReadBits(2)
         tbit := u32(1) << Trunc[u32](kind)
-        if (seen_mask & tbit) != 0 {
-            fail image.Invalid(why: image.Why.BadHeader)
-        }
+        if (seen_mask & tbit) != 0 { fail image.Invalid(why: .BadHeader) }
         seen_mask |= tbit
 
         if kind == 0 || kind == 1 {
@@ -499,9 +457,7 @@ DecodeVp8lPixels(
     var cc_bits := 0
     if (try bits.ReadBits(1)) == 1 {
         cc_bits = try bits.ReadBits(4)
-        if cc_bits < 1 || cc_bits > 11 {
-            fail image.Invalid(why: image.Why.BadHeader)
-        }
+        if cc_bits < 1 || cc_bits > 11 { fail image.Invalid(why: .BadHeader) }
     }
     var cc_size := if cc_bits > 0 { 1 << cc_bits } else { 0 }
 
@@ -523,9 +479,7 @@ DecodeVp8lPixels(
         meta_img = m_px[..]
     }
 
-    if num_groups > 65536 {
-        fail image.TooLarge
-    }
+    if num_groups > 65536 { fail image.TooLarge }
     // A small meta image can name 65,536 groups. Every group after the first,
     // with its trie nodes, is counted against limits.max_bytes; the first is
     // fixed working memory every image has.
@@ -553,9 +507,7 @@ DecodeVp8lPixels(
         if gi > 0 {
             huff_bytes += nodes * 2 * SizeOf[i32]()
         }
-        if limits.max_bytes > 0 && huff_bytes > limits.max_bytes {
-            fail image.TooLarge
-        }
+        if limits.max_bytes > 0 && huff_bytes > limits.max_bytes { fail image.TooLarge }
         groups[gi] = Vp8lHtreeGroup(green: g, red: r, blue: b, alpha: al, dist: d)
     }
 
@@ -596,9 +548,7 @@ DecodeVp8lPixels(
             eb := Vp8lExtraLenBits[lcode]
             copy_len := Vp8lExtraLenBase[lcode] + (try bits.ReadBits(eb))
             dsym := try ht.dist.ReadSym(bits)
-            if dsym >= 40 {
-                fail image.Invalid(why: image.Why.BadImage)
-            }
+            if dsym >= 40 { fail image.Invalid(why: .BadImage) }
             var dist_code := dsym + 1
             if dsym >= 4 {
                 deb := (dsym - 2) >> 1
@@ -607,7 +557,7 @@ DecodeVp8lPixels(
             }
             dist := DistCodeToOffset(dist_code, width)
             if dist <= 0 || dist > i || i + copy_len > total_px {
-                fail image.Invalid(why: image.Why.BadImage)
+                fail image.Invalid(why: .BadImage)
             }
             for _ in 0..copy_len {
                 argb := out[i - dist]
@@ -625,9 +575,7 @@ DecodeVp8lPixels(
             continue
         }
         cidx := sym - 280
-        if cidx >= cc_size {
-            fail image.Invalid(why: image.Why.BadImage)
-        }
+        if cidx >= cc_size { fail image.Invalid(why: .BadImage) }
         argb := cache[cidx]
         out[i] = argb
         if cc_bits > 0 {
@@ -644,16 +592,12 @@ DecodeVp8lPixels(
 }
 
 DistCodeToOffset(dist_code: int, width: int): int {
-    if dist_code > 120 {
-        return dist_code - 120
-    }
+    if dist_code > 120 { return dist_code - 120 }
     code := Vp8lDistMap[dist_code - 1]
     dx := 8 - Cast[int](code & 0x0F)
     dy := Cast[int](code >> 4)
     d := dy * width + dx
-    if d < 1 {
-        return 1
-    }
+    if d < 1 { return 1 }
     return d
 }
 
@@ -774,9 +718,7 @@ AddArgbBytes(a: u32, b: u32): u32 {
 }
 
 ApplyPredictorInv(pixels: mut []u32, w: int, h: int, bits: int, bw: int, tdata: []u32) {
-    if w <= 0 || h <= 0 {
-        return
-    }
+    if w <= 0 || h <= 0 { return }
     pixels[0] = AddArgbBytes(pixels[0], 0xFF000000)
     for x in 1..w {
         pixels[x] = AddArgbBytes(pixels[x], pixels[x - 1])

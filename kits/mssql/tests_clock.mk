@@ -38,10 +38,7 @@ RefusesClockParam(a: &Arena, v: SqlDateTime2): bool {
     AppendRpcParam(a, mut buf, "", 0, &p, 1024) else e {
         bytes := buf.Done()
         Assert(bytes.Len() == 1 && bytes[0] == 42)
-        return match e {
-            Protocol(..) { true }
-            _ { false }
-        }
+        return e is Protocol(..)
     }
     return false
 }
@@ -190,18 +187,15 @@ test "TDS clock reads a null then midnight and the last tick in following rows" 
     last := rows[2].Time(0).Must()
     Assert(last.hour == 23 && last.minute == 59 && last.second == 59 && last.nanos == 999_999_900)
     for tid in [TdsDateTimeN, TdsDateTime2, TdsDateTimeOffset] {
-        match ReadDateValue(sys.arena, tid, &[0]) {
-            .Null {}
-            _ { Assert(false) }
-        }
+        if !(ReadDateValue(sys.arena, tid, &[0]) is .Null) { Assert(false) }
     }
 }
 
 test "TDS clock RPC preserves truncation and the scale seven cap" (sys: &System) {
     var v := SqlDateTime2(year: 1, month: 1, day: 1, nanos: 123_456_789, scale: 3, ..zero)
-    CheckRpcDate(sys.arena, &Param.DateTime2(v), &[0, 0, TdsDateTime2, 3, 7, 123, 0, 0, 0, 0, 0, 0])
+    CheckRpcDate(sys.arena, &.DateTime2(v), &[0, 0, TdsDateTime2, 3, 7, 123, 0, 0, 0, 0, 0, 0])
     v.scale = 255
-    CheckRpcDate(sys.arena, &Param.DateTime2(v), &[
+    CheckRpcDate(sys.arena, &.DateTime2(v), &[
         0, 0, TdsDateTime2, 7, 8, 0x87, 0xd6, 0x12, 0, 0, 0, 0, 0,
     ])
 }

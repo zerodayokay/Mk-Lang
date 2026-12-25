@@ -134,16 +134,18 @@ WriteSimAndCutPower(a: &Arena, sm: mut sim.Sim): Error!Io {
     io := sm.Io()
     d := try Open(a, io, "kit_sim.db")
     defer d.Close()
-    try d.EnableWal(io, SyncMode.Full)
+    try d.EnableWal(io, .Full)
     try d.Exec(io, "CREATE TABLE ledger(id INTEGER PRIMARY KEY, amt INTEGER NOT NULL)")
     for i in 1..16 {
         try d.BeginImmediate(io)
         var st := try d.Prepare(a, io, "INSERT INTO ledger(id, amt) VALUES (?1, ?2)")
         defer st.Close()
-        try st.BindInt(1, i64(i))
-        try st.BindInt(2, i64(i * 10))
-        _ = try st.Step(io)
-        try d.Commit(io)
+        try {
+            st.BindInt(1, i64(i))
+            st.BindInt(2, i64(i * 10))
+            _ = st.Step(io)
+            d.Commit(io)
+        }
     }
     try d.BeginImmediate(io)
     try d.Exec(io, "INSERT INTO ledger(id, amt) VALUES (999, 99999)")
@@ -188,11 +190,11 @@ test "kit Open supports all value types, metadata, transactions, and error match
     Assert(q.ColumnName(3) == "s")
     Assert(q.Step(sys.io).Must())
     Assert(q.IsNull(0))
-    Assert(q.ColumnType(1) == ValueKind.Int && q.Int(1) == 42)
-    Assert(q.ColumnType(2) == ValueKind.Float && q.Float(2) == 2.5)
-    Assert(q.ColumnType(3) == ValueKind.Text && q.Str(3) == "hello")
+    Assert(q.ColumnType(1) == .Int && q.Int(1) == 42)
+    Assert(q.ColumnType(2) == .Float && q.Float(2) == 2.5)
+    Assert(q.ColumnType(3) == .Text && q.Str(3) == "hello")
     got_blob := q.Blob(4)
-    Assert(q.ColumnType(4) == ValueKind.Blob && got_blob.Len() == 4 && got_blob[0] == 0x00 && got_blob[3] == 0x42)
+    Assert(q.ColumnType(4) == .Blob && got_blob.Len() == 4 && got_blob[0] == 0x00 && got_blob[3] == 0x42)
 }
 
 test "kit WalPool runs 1 writer and 4 concurrent readers in WAL mode" (sys: &System) {
@@ -202,8 +204,8 @@ test "kit WalPool runs 1 writer and 4 concurrent readers in WAL mode" (sys: &Sys
     for b in rnd {
         tag = (tag << 8) | u64(b)
     }
-    path := sys.arena.Fmt("kit_wal_test_{t}.db", (t: tag)).Must()
-    wal_path := sys.arena.Fmt("kit_wal_test_{t}.db-wal", (t: tag)).Must()
+    path := sys.arena.Fmt("kit_wal_test_{tag}.db").Must()
+    wal_path := sys.arena.Fmt("kit_wal_test_{tag}.db-wal").Must()
     fs.Remove(sys.io, path) else {}
     fs.Remove(sys.io, wal_path) else {}
     defer {
@@ -213,7 +215,7 @@ test "kit WalPool runs 1 writer and 4 concurrent readers in WAL mode" (sys: &Sys
 
     var opts := DefaultWalOptions
     opts.readers = KitReaders
-    opts.sync = SyncMode.Normal
+    opts.sync = .Normal
     pool := OpenWalPool(sys.heap, sys.arena, sys.io, path, &opts).Must()
     defer pool.Close()
 

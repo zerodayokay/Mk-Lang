@@ -86,7 +86,7 @@ SameFrame(x: Value, y: Value) {
 CheckSplits(sys: &System, frame: str): int {
     var source := Arena.New(sys.heap).Must()
     defer source.Free()
-    wire := source.Fmt("{frame}:73\r\n", (frame)).Must().AsBytes()
+    wire := source.Fmt("{frame}:73\r\n").Must().AsBytes()
     first := DecodeResp(&source, wire, DefaultLimits()).Must()
     Assert(first.consumed == frame.Len())
     second := DecodeResp(&source, wire[first.consumed..], DefaultLimits()).Must()
@@ -127,16 +127,15 @@ test "Redis-Fragments nested RESP2 and RESP3 agree at every cut and preserve the
         comparisons += CheckSplits(sys, atom)
         for j in 0..4 {
             other := atoms[(i + j * 5 + 1) % atoms.Len()]
-            nested := sys.arena.Fmt("*2\r\n{atom}{other}", (atom, other)).Must()
+            nested := sys.arena.Fmt("*2\r\n{atom}{other}").Must()
             comparisons += CheckSplits(sys, nested)
             full := sys.arena.Fmt(
                 "|1\r\n+meta\r\n:1\r\n%2\r\n+k\r\n~1\r\n{nested}+p\r\n>2\r\n+tag\r\n{other}",
-                (nested, other),
             ).Must()
             comparisons += CheckSplits(sys, full)
         }
     }
-    sys.Print("checked {comparisons} splits and following replies\n", (comparisons)).Must()
+    sys.Print("checked {comparisons} splits and following replies\n").Must()
 }
 
 test "Redis-Fragments budget includes skipped pushes, attributes and payload terminators" (sys: &System) {
@@ -154,10 +153,7 @@ test "Redis-Fragments budget includes skipped pushes, attributes and payload ter
         rx.left = limit
         reply := ReadNonPushOverRef(alloc, sys.arena, sys.io, tr, mut rx) else e {
             Assert(limit < need)
-            match rx.ReplyFailure(e) {
-                ReplyLimit {}
-                _ { Assert(false) }
-            }
+            if !(rx.ReplyFailure(e) is ReplyLimit) { Assert(false) }
             continue
         }
         Assert(limit == need && rx.left == 0 && reply.AsStr().Must() == "PONG")
@@ -247,7 +243,7 @@ test "Redis-Fragments malformed frames give consistent failures at each split" (
             var rx := RespReader.New(alloc, limits).Must()
             defer rx.Free(alloc)
             var got := 0
-            _ = rx.ReadValue(alloc, sys.arena, sys.io, TransportRef.Plain(conn: &conn)) else e {
+            _ = rx.ReadValue(alloc, sys.arena, sys.io, .Plain(conn: &conn)) else e {
                 got = FrameClass(e)
             }
             Assert(got == want)
@@ -270,13 +266,10 @@ test "Redis-Fragments malformed frames give consistent failures at each split" (
         var rx := RespReader.New(alloc, limits).Must()
         defer rx.Free(alloc)
         var stream_err := 0
-        _ = rx.ReadValue(alloc, sys.arena, sys.io, TransportRef.Plain(conn: &conn)) else e {
+        _ = rx.ReadValue(alloc, sys.arena, sys.io, .Plain(conn: &conn)) else e {
             stream_err = FrameClass(e)
         }
         Assert(slice_err == 1 && stream_err == 4)
     }
-    sys.Print(
-        "checked {comparisons} malformed splits and {n} prefixes\n",
-        (comparisons, n: full.Len()),
-    ).Must()
+    sys.Print("checked {comparisons} malformed splits and {n} prefixes\n", (n: full.Len())).Must()
 }

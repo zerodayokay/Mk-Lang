@@ -26,9 +26,7 @@ const SqlitePrimaryMask: i32 = 0xFF
 // is closed), StrictMisuse for Misuse, else sqlite's code.
 StrictCode(d: &Db, sys: &System, sql: str): i32 {
     st := d.PrepareStrict(sys.arena, sys.io, sql) else e {
-        if IsMisuse(e) {
-            return StrictMisuse
-        }
+        if IsMisuse(e) { return StrictMisuse }
         return ErrorCode(e) else { StrictUnknown }
     }
     st.Close()

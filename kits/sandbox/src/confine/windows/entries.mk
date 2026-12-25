@@ -140,7 +140,7 @@ Entries.At(
     how: u32,
     descriptor: uint,
 ): OutOfMemory!(handle: uint, status: i32) {
-    root := try Wide(a, try a.Fmt("\\??\\{d}", (d: place.drive)))
+    root := try Wide(a, try a.Fmt("\\??\\{place.drive}"))
     below := try Wide(a, place.below)
     // A drive is a link too, one that belongs to Windows.
     (handle: drive, status) := self.Call(
@@ -152,9 +152,7 @@ Entries.At(
         OpenIt,
         0,
     )
-    if status != 0 {
-        return (handle: 0, status)
-    }
+    if status != 0 { return (handle: 0, status) }
     defer CloseRaw(drive)
     return self.Call(
         drive,

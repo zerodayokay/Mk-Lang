@@ -36,7 +36,7 @@ Fingerprint(a: &Arena, io: Io, r: mut Reader): InputError|WriteError|OutOfMemory
 Verdict(a: &Arena, io: Io, r: mut Reader): i64 {
     sum := Fingerprint(a, io, r) else e {
         match e {
-            Invalid(problem) { Assert(problem != Problem.State) }
+            Invalid(problem) { Assert(problem != .State) }
             _ { Assert(false) }
         }
         return -1
@@ -61,7 +61,7 @@ Exercise(sys: &System, data: []u8) {
     var w := dest.Writer()
     _ = Write(sys.io, mut w, "test-boundary", parts[..], Limits.Default()) else e {
         match e {
-            Invalid(problem) { Assert(problem == Problem.Boundary && dest.Bytes().Len() == 0) }
+            Invalid(problem) { Assert(problem == .Boundary && dest.Bytes().Len() == 0) }
             _ { Assert(false) }
         }
         return
@@ -106,5 +106,5 @@ test "HTTP Kit multipart scratch is independent of the payload" (sys: &System) {
     small := try Peak(sys, data[..128])
     large := try Peak(sys, data[..])
     Assert(small == large && large < 65536)
-    try sys.Print("multipart bytes 128 and 2097152 peak {small} {large} held 0\n", (small, large))
+    try sys.Print("multipart bytes 128 and 2097152 peak {small} {large} held 0\n")
 }

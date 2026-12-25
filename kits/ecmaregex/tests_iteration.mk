@@ -65,10 +65,7 @@ test "MatchIter uses one capture snapshot at a time and supports early stop" (sy
         Assert((try it.Next(&one)).IsNone())
         Assert(n == 4096 && counted.Peak() == after_first)
         Assert(first.Named("letter").Must().start == 0)
-        try sys.Print(
-            "borrow_units={borrow} matches={n} peak={peak}\n",
-            (borrow, n, peak: counted.Peak()),
-        )
+        try sys.Print("borrow_units={borrow} matches={n} peak={peak}\n", (peak: counted.Peak()))
     }
 }
 
@@ -108,19 +105,13 @@ test "MatchIter step exhaustion is distinct from the match limit" (sys: &System)
     for _ in 0..2 {
         var stopped := false
         _ = it.Next(a) else e {
-            stopped = match e {
-                StepBudgetExceeded { true }
-                _ { false }
-            }
+            stopped = e is StepBudgetExceeded
         }
         Assert(stopped && it.start == 1)
     }
     var exhausted := false
     _ = re.ExecAllWtf8Bounded(a, w, 16, 1) else e {
-        exhausted = match e {
-            StepBudgetExceeded { true }
-            _ { false }
-        }
+        exhausted = e is StepBudgetExceeded
     }
     Assert(exhausted)
 }
@@ -147,9 +138,7 @@ test "MatchIter all global Node cases agree with a fresh VM at each search" (sys
     var cases := 0
     var count := 0
     for c in NodeCases {
-        if !c.all || c.want == "syntax" {
-            continue
-        }
+        if !c.all || c.want == "syntax" { continue }
         cases += 1
         units := try HexUnits(&work, c.subject)
         pattern := try HexUnits(&work, c.pat)
@@ -176,7 +165,7 @@ test "MatchIter all global Node cases agree with a fresh VM at each search" (sys
         work.Reset()
     }
     Assert(cases > 0 && count > 0)
-    try sys.Print("global patterns={cases} checked matches={count}\n", (cases, count))
+    try sys.Print("global patterns={cases} checked matches={count}\n")
 }
 
 test "MatchIter refusal while copying a capture leaves the same position" (sys: &System) {
@@ -209,10 +198,7 @@ test "MatchIter refusal while copying a capture leaves the same position" (sys: 
                     reached = true
                 }
                 err(e) {
-                    match e {
-                        OutOfMemory {}
-                        _ { Assert(false) }
-                    }
+                    if !(e is OutOfMemory) { Assert(false) }
                     Assert(failer.Failed() > 0 && it.start == 192)
                     retry := it.Next(a).Must().Must()
                     Assert(retry.start == 192 && retry.byte_end == 384 && retry.Group(192).Must().start == 383)
@@ -259,10 +245,7 @@ test "MatchIter work allocation failure retries the same Unicode search" (sys: &
                             reached = true
                         }
                         err(e) {
-                            match e {
-                                OutOfMemory {}
-                                _ { Assert(false) }
-                            }
+                            if !(e is OutOfMemory) { Assert(false) }
                             Assert(f.Failed() > 0 && it.start == 0)
                             if !persistent {
                                 retry := it.Next(a).Must().Must()
@@ -277,7 +260,7 @@ test "MatchIter work allocation failure retries the same Unicode search" (sys: &
             Assert(counted.Live() == 0 && counted.Bytes() == 0)
             if reached {
                 Assert(at > 2)
-                try sys.Print("VM refusals={n} persistent={persistent}\n", (n: at - 1, persistent))
+                try sys.Print("VM refusals={n} persistent={persistent}\n", (n: at - 1))
                 break
             }
         }

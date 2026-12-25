@@ -38,10 +38,10 @@ Input.Read(mut self, dst: mut []u8): ReadError!int {
 
 Input.Some(mut self, dst: mut []u8): Invalid|ReadError!int {
     n := self.Read(dst) else {
-        if self.limited { fail Invalid(problem: Problem.Limits) }
+        if self.limited { fail Invalid(problem: .Limits) }
         fail ReadError
     }
-    if n == 0 { fail Invalid(problem: Problem.Truncated) }
+    if n == 0 { fail Invalid(problem: .Truncated) }
     return n
 }
 
@@ -67,13 +67,13 @@ Input.Skip(mut self, count: int): Invalid|ReadError!void {
 Input.End(mut self): Invalid|ReadError!void {
     var b: [1]u8 = [0]
     if self.start != self.tail.Len() || try self.src.Read(mut b) != 0 {
-        if self.pos >= self.limit { fail Invalid(problem: Problem.Limits) }
-        fail Invalid(problem: Problem.Header)
+        if self.pos >= self.limit { fail Invalid(problem: .Limits) }
+        fail Invalid(problem: .Header)
     }
 }
 
 Input.Unread(mut self, src: []u8): Invalid!void {
-    if src.Len() > self.start || src.Len() > self.pos { fail Invalid(problem: Problem.Size) }
+    if src.Len() > self.start || src.Len() > self.pos { fail Invalid(problem: .Size) }
     old := self.start
     self.start -= src.Len()
     self.pos -= src.Len()
@@ -101,7 +101,7 @@ view struct Output {
 Output.Send(mut self, bytes: []u8): Invalid|WriteError!void {
     if bytes.Len() > self.cursor.limit - self.cursor.pos {
         self.cursor.limited = true
-        fail Invalid(problem: Problem.Limits)
+        fail Invalid(problem: .Limits)
     }
     try self.dst.Bytes(bytes)
     self.cursor.pos += bytes.Len()

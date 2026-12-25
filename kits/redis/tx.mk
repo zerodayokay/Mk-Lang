@@ -12,12 +12,8 @@
 
 /// Watches keys for optimistic transaction locking (`WATCH`).
 export Client.Watch(mut self, io: Io, keys: []str): Error!void {
-    if keys.Len() == 0 {
-        return
-    }
-    if self.dirty {
-        fail DirtyConn
-    }
+    if keys.Len() == 0 { return }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     try EncodeCmdKeys(self.heap.Alloc(), mut self.tx, "WATCH", keys)
     try self.SendAndExpectOk(io)
@@ -25,14 +21,14 @@ export Client.Watch(mut self, io: Io, keys: []str): Error!void {
 
 /// Clears all watched keys on this connection (`UNWATCH`).
 export Client.Unwatch(mut self, io: Io): Error!void {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.tx, 1)
-    try AppendBulkStr(alloc, mut self.tx, "UNWATCH")
-    try self.SendAndExpectOk(io)
+    try {
+        AppendArrayHeader(alloc, mut self.tx, 1)
+        AppendBulkStr(alloc, mut self.tx, "UNWATCH")
+        self.SendAndExpectOk(io)
+    }
 }
 
 /// An active Redis MULTI/EXEC transaction borrowing Client exclusively.
@@ -44,14 +40,14 @@ export linear view struct Tx {
 
 /// Begins a Redis transaction (`MULTI`), verifying +OK before returning Tx.
 export Client.Multi(mut self, io: Io): Error!Tx from self {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.tx, 1)
-    try AppendBulkStr(alloc, mut self.tx, "MULTI")
-    try self.SendAndExpectOk(io)
+    try {
+        AppendArrayHeader(alloc, mut self.tx, 1)
+        AppendBulkStr(alloc, mut self.tx, "MULTI")
+        self.SendAndExpectOk(io)
+    }
     return Tx(client: self, queued: 0)
 }
 
@@ -66,20 +62,14 @@ Tx.SendQueued(mut self, io: Io): Error!void {
     defer scratch.Free()
     val := try self.client.SendAndRead(&scratch, io)
     s := try val.AsStr()
-    if s != "QUEUED" {
-        fail UnexpectedReply(want: "QUEUED", got: "string")
-    }
+    if s != "QUEUED" { fail UnexpectedReply(want: "QUEUED", got: "string") }
     self.queued += 1
 }
 
 /// Queues an arbitrary typed command inside the MULTI block and verifies +QUEUED.
 export Tx.Cmd(mut self, io: Io, args: []Arg): Error!void {
-    if args.Len() == 0 {
-        fail ProtocolError(detail: "empty Redis command in transaction")
-    }
-    if self.client.dirty {
-        fail DirtyConn
-    }
+    if args.Len() == 0 { fail ProtocolError(detail: "empty Redis command in transaction") }
+    if self.client.dirty { fail DirtyConn }
     self.client.tx.Clear()
     try EncodeCommand(self.client.heap.Alloc(), mut self.client.tx, args)
     try self.SendQueued(io)
@@ -87,12 +77,8 @@ export Tx.Cmd(mut self, io: Io, args: []Arg): Error!void {
 
 /// Queues an arbitrary string command inside the MULTI block and verifies +QUEUED.
 export Tx.CmdStr(mut self, io: Io, args: []str): Error!void {
-    if args.Len() == 0 {
-        fail ProtocolError(detail: "empty Redis command in transaction")
-    }
-    if self.client.dirty {
-        fail DirtyConn
-    }
+    if args.Len() == 0 { fail ProtocolError(detail: "empty Redis command in transaction") }
+    if self.client.dirty { fail DirtyConn }
     self.client.tx.Clear()
     try EncodeStrCommand(self.client.heap.Alloc(), mut self.client.tx, args)
     try self.SendQueued(io)
@@ -100,22 +86,20 @@ export Tx.CmdStr(mut self, io: Io, args: []str): Error!void {
 
 /// Queues `GET key` inside the transaction.
 export Tx.Get(mut self, io: Io, key: str): Error!void {
-    if self.client.dirty {
-        fail DirtyConn
-    }
+    if self.client.dirty { fail DirtyConn }
     self.client.tx.Clear()
     alloc := self.client.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.client.tx, 2)
-    try AppendBulkStr(alloc, mut self.client.tx, "GET")
-    try AppendBulkStr(alloc, mut self.client.tx, key)
-    try self.SendQueued(io)
+    try {
+        AppendArrayHeader(alloc, mut self.client.tx, 2)
+        AppendBulkStr(alloc, mut self.client.tx, "GET")
+        AppendBulkStr(alloc, mut self.client.tx, key)
+        self.SendQueued(io)
+    }
 }
 
 /// Queues `SET key value [opts]` inside the transaction.
 export Tx.Set(mut self, io: Io, key: str, value: str, opts: &SetOpts): Error!void {
-    if self.client.dirty {
-        fail DirtyConn
-    }
+    if self.client.dirty { fail DirtyConn }
     self.client.tx.Clear()
     try EncodeSetInto(self.client.heap.Alloc(), mut self.client.tx, key, value.AsBytes(), opts)
     try self.SendQueued(io)
@@ -123,12 +107,8 @@ export Tx.Set(mut self, io: Io, key: str, value: str, opts: &SetOpts): Error!voi
 
 /// Queues `DEL keys...` inside the transaction.
 export Tx.Del(mut self, io: Io, keys: []str): Error!void {
-    if keys.Len() == 0 {
-        return
-    }
-    if self.client.dirty {
-        fail DirtyConn
-    }
+    if keys.Len() == 0 { return }
+    if self.client.dirty { fail DirtyConn }
     self.client.tx.Clear()
     try EncodeCmdKeys(self.client.heap.Alloc(), mut self.client.tx, "DEL", keys)
     try self.SendQueued(io)
@@ -136,68 +116,64 @@ export Tx.Del(mut self, io: Io, keys: []str): Error!void {
 
 /// Queues `INCR key` inside the transaction.
 export Tx.Incr(mut self, io: Io, key: str): Error!void {
-    if self.client.dirty {
-        fail DirtyConn
-    }
+    if self.client.dirty { fail DirtyConn }
     self.client.tx.Clear()
     alloc := self.client.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.client.tx, 2)
-    try AppendBulkStr(alloc, mut self.client.tx, "INCR")
-    try AppendBulkStr(alloc, mut self.client.tx, key)
-    try self.SendQueued(io)
+    try {
+        AppendArrayHeader(alloc, mut self.client.tx, 2)
+        AppendBulkStr(alloc, mut self.client.tx, "INCR")
+        AppendBulkStr(alloc, mut self.client.tx, key)
+        self.SendQueued(io)
+    }
 }
 
 /// Queues `INCRBY key delta` inside the transaction.
 export Tx.IncrBy(mut self, io: Io, key: str, delta: i64): Error!void {
-    if self.client.dirty {
-        fail DirtyConn
-    }
+    if self.client.dirty { fail DirtyConn }
     self.client.tx.Clear()
     alloc := self.client.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.client.tx, 3)
-    try AppendBulkStr(alloc, mut self.client.tx, "INCRBY")
-    try AppendBulkStr(alloc, mut self.client.tx, key)
-    try AppendBulkI64(alloc, mut self.client.tx, delta)
-    try self.SendQueued(io)
+    try {
+        AppendArrayHeader(alloc, mut self.client.tx, 3)
+        AppendBulkStr(alloc, mut self.client.tx, "INCRBY")
+        AppendBulkStr(alloc, mut self.client.tx, key)
+        AppendBulkI64(alloc, mut self.client.tx, delta)
+        self.SendQueued(io)
+    }
 }
 
 /// Queues `HGET key field` inside the transaction.
 export Tx.HGet(mut self, io: Io, key: str, field: str): Error!void {
-    if self.client.dirty {
-        fail DirtyConn
-    }
+    if self.client.dirty { fail DirtyConn }
     self.client.tx.Clear()
     alloc := self.client.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.client.tx, 3)
-    try AppendBulkStr(alloc, mut self.client.tx, "HGET")
-    try AppendBulkStr(alloc, mut self.client.tx, key)
-    try AppendBulkStr(alloc, mut self.client.tx, field)
-    try self.SendQueued(io)
+    try {
+        AppendArrayHeader(alloc, mut self.client.tx, 3)
+        AppendBulkStr(alloc, mut self.client.tx, "HGET")
+        AppendBulkStr(alloc, mut self.client.tx, key)
+        AppendBulkStr(alloc, mut self.client.tx, field)
+        self.SendQueued(io)
+    }
 }
 
 /// Queues `HSET key field value` inside the transaction.
 export Tx.HSet(mut self, io: Io, key: str, field: str, value: str): Error!void {
-    if self.client.dirty {
-        fail DirtyConn
-    }
+    if self.client.dirty { fail DirtyConn }
     self.client.tx.Clear()
     alloc := self.client.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.client.tx, 4)
-    try AppendBulkStr(alloc, mut self.client.tx, "HSET")
-    try AppendBulkStr(alloc, mut self.client.tx, key)
-    try AppendBulkStr(alloc, mut self.client.tx, field)
-    try AppendBulkStr(alloc, mut self.client.tx, value)
-    try self.SendQueued(io)
+    try {
+        AppendArrayHeader(alloc, mut self.client.tx, 4)
+        AppendBulkStr(alloc, mut self.client.tx, "HSET")
+        AppendBulkStr(alloc, mut self.client.tx, key)
+        AppendBulkStr(alloc, mut self.client.tx, field)
+        AppendBulkStr(alloc, mut self.client.tx, value)
+        self.SendQueued(io)
+    }
 }
 
 /// Queues `LPUSH key values...` inside the transaction.
 export Tx.LPush(mut self, io: Io, key: str, values: []str): Error!void {
-    if values.Len() == 0 {
-        return
-    }
-    if self.client.dirty {
-        fail DirtyConn
-    }
+    if values.Len() == 0 { return }
+    if self.client.dirty { fail DirtyConn }
     self.client.tx.Clear()
     try EncodeCmdKeyArgs(self.client.heap.Alloc(), mut self.client.tx, "LPUSH", key, values)
     try self.SendQueued(io)
@@ -205,12 +181,8 @@ export Tx.LPush(mut self, io: Io, key: str, values: []str): Error!void {
 
 /// Queues `RPUSH key values...` inside the transaction.
 export Tx.RPush(mut self, io: Io, key: str, values: []str): Error!void {
-    if values.Len() == 0 {
-        return
-    }
-    if self.client.dirty {
-        fail DirtyConn
-    }
+    if values.Len() == 0 { return }
+    if self.client.dirty { fail DirtyConn }
     self.client.tx.Clear()
     try EncodeCmdKeyArgs(self.client.heap.Alloc(), mut self.client.tx, "RPUSH", key, values)
     try self.SendQueued(io)
@@ -218,12 +190,8 @@ export Tx.RPush(mut self, io: Io, key: str, values: []str): Error!void {
 
 /// Queues `SADD key members...` inside the transaction.
 export Tx.SAdd(mut self, io: Io, key: str, members: []str): Error!void {
-    if members.Len() == 0 {
-        return
-    }
-    if self.client.dirty {
-        fail DirtyConn
-    }
+    if members.Len() == 0 { return }
+    if self.client.dirty { fail DirtyConn }
     self.client.tx.Clear()
     try EncodeCmdKeyArgs(self.client.heap.Alloc(), mut self.client.tx, "SADD", key, members)
     try self.SendQueued(io)
@@ -237,12 +205,8 @@ export Tx.ZAdd(
     members: []ZMember,
     opts: &ZAddOpts,
 ): Error!void {
-    if members.Len() == 0 {
-        return
-    }
-    if self.client.dirty {
-        fail DirtyConn
-    }
+    if members.Len() == 0 { return }
+    if self.client.dirty { fail DirtyConn }
     self.client.tx.Clear()
     try EncodeZAddInto(self.client.heap.Alloc(), mut self.client.tx, key, members, opts)
     try self.SendQueued(io)
@@ -251,30 +215,26 @@ export Tx.ZAdd(
 // ExecTx sends EXEC and returns none on WATCH conflict abort or some([]Value)
 // on commit.
 Client.ExecTx(mut self, a: &Arena, io: Io): Error!?[]Value from a {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
     try AppendArrayHeader(alloc, mut self.tx, 1)
     try AppendBulkStr(alloc, mut self.tx, "EXEC")
     val := try self.SendAndRead(a, io)
-    if val.IsNull() {
-        return none
-    }
+    if val.IsNull() { return none }
     return some(try val.AsArray())
 }
 
 // DiscardTx sends DISCARD and verifies +OK.
 Client.DiscardTx(mut self, io: Io): Error!void {
-    if self.dirty {
-        fail DirtyConn
-    }
+    if self.dirty { fail DirtyConn }
     self.tx.Clear()
     alloc := self.heap.Alloc()
-    try AppendArrayHeader(alloc, mut self.tx, 1)
-    try AppendBulkStr(alloc, mut self.tx, "DISCARD")
-    try self.SendAndExpectOk(io)
+    try {
+        AppendArrayHeader(alloc, mut self.tx, 1)
+        AppendBulkStr(alloc, mut self.tx, "DISCARD")
+        self.SendAndExpectOk(io)
+    }
 }
 
 /// Executes the transaction (`EXEC`). Returns none if the transaction was

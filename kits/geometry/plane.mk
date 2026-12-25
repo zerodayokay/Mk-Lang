@@ -112,9 +112,9 @@ export Plane.Along(a: &Arena, axis: Axis, p: &Point, q: &Point): OutOfMemory!?Pl
     exp := math.Min(p.exp, q.exp)
     way := try Way(&scratch, p, q, exp)
     tip := Whole3(
-        x: try big.FromI64(&scratch, if axis == Axis.X { 1 } else { 0 }),
-        y: try big.FromI64(&scratch, if axis == Axis.Y { 1 } else { 0 }),
-        z: try big.FromI64(&scratch, if axis == Axis.Z { 1 } else { 0 }),
+        x: try big.FromI64(&scratch, if axis == .X { 1 } else { 0 }),
+        y: try big.FromI64(&scratch, if axis == .Y { 1 } else { 0 }),
+        z: try big.FromI64(&scratch, if axis == .Z { 1 } else { 0 }),
     )
     return try KeepPlane(a, &scratch, &try tip.Cross(&scratch, &way), p, exp)
 }
@@ -127,9 +127,7 @@ KeepPlane(
     p: &Point,
     exp: int,
 ): OutOfMemory!?Plane from a {
-    if normal.x.Sign() == 0 && normal.y.Sign() == 0 && normal.z.Sign() == 0 {
-        return none
-    }
+    if normal.x.Sign() == 0 && normal.y.Sign() == 0 && normal.z.Sign() == 0 { return none }
     all := try normal.Scale(scratch, &p.Part(Below))
     level := try (try normal.Dot(scratch, &try p.Whole(scratch, exp))).Neg(scratch)
     parts := [&all.x, &all.y, &all.z, &level]
@@ -192,9 +190,7 @@ export Plane.Cut(&self, a: &Arena, p: &Point, q: &Point): OutOfMemory!?Point fro
     to := try (try q.Whole(&scratch, exp)).Scale(&scratch, &of_q)
     all := try from.Sub(&scratch, &to)
     below := try Minor2(&scratch, &of_p, &p.Part(Below), &of_q, &q.Part(Below))
-    if below.Sign() == 0 {
-        return none
-    }
+    if below.Sign() == 0 { return none }
     return some(try RoundPoint(a, &scratch, [&all.x, &all.y, &all.z, &below], exp))
 }
 
@@ -207,9 +203,7 @@ export Plane.Meet(&self, a: &Arena, second: &Plane, third: &Plane): OutOfMemory!
     [l, m, n] := [self.Normal(), second.Normal(), third.Normal()]
     by_first := try m.Cross(&scratch, &n)
     below := try l.Dot(&scratch, &by_first)
-    if below.Sign() == 0 {
-        return none
-    }
+    if below.Sign() == 0 { return none }
     x := try by_first.Scale(&scratch, &try self.Level(&scratch, exp))
     y := try (try n.Cross(&scratch, &l)).Scale(&scratch, &try second.Level(&scratch, exp))
     z := try (try l.Cross(&scratch, &m)).Scale(&scratch, &try third.Level(&scratch, exp))

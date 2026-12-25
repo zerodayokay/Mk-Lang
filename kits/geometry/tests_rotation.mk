@@ -240,9 +240,7 @@ test "Geometry a basis and its rotation send vectors to the same places" {
     var turned := 0
     for a in axes {
         for b in axes {
-            if a.Dot(b) != 0.0 {
-                continue
-            }
+            if a.Dot(b) != 0.0 { continue }
             whole := Basis(u: a, v: b, n: a.Cross(b))
             Assert(Equal(whole.Rotation().Must().Rotate(v), whole.World(v)))
             Assert(Basis(u: a, v: b, n: b.Cross(a)).Rotation().IsNone())

@@ -6,36 +6,38 @@
 import syntax
 
 Parameters(line: str, wanted: str): Invalid!str from line {
-    pieces := line.SplitOnce(";") else fail Invalid(problem: Problem.Header)
+    pieces := line.SplitOnce(";") else fail Invalid(problem: .Header)
     if !syntax.Equal(
         syntax.TrimOWS(pieces.before),
         wanted,
-    ) { fail Invalid(problem: Problem.Header) }
+    ) {
+        fail Invalid(problem: .Header)
+    }
     return syntax.TrimOWS(pieces.after)
 }
 
 Argument(text: str): Invalid!(key: str, value: str, rest: str) from text {
-    kv := text.SplitOnce("=") else fail Invalid(problem: Problem.Header)
+    kv := text.SplitOnce("=") else fail Invalid(problem: .Header)
     key := syntax.TrimOWS(kv.before)
-    if !syntax.IsToken(key) { fail Invalid(problem: Problem.Header) }
+    if !syntax.IsToken(key) { fail Invalid(problem: .Header) }
     raw := syntax.TrimOWS(kv.after)
     var value := ""
     var tail := ""
     if raw.StartsWith("\"") {
-        found := raw[1..].SplitOnce("\"") else fail Invalid(problem: Problem.Header)
+        found := raw[1..].SplitOnce("\"") else fail Invalid(problem: .Header)
         value = found.before
-        if !QuotedText(value) { fail Invalid(problem: Problem.Header) }
+        if !QuotedText(value) { fail Invalid(problem: .Header) }
         tail = syntax.TrimOWS(found.after)
     } else {
         stop := raw.Find(";") else { raw.Len() }
         value = syntax.TrimOWS(raw[..stop])
-        if !syntax.IsToken(value) { fail Invalid(problem: Problem.Header) }
+        if !syntax.IsToken(value) { fail Invalid(problem: .Header) }
         tail = raw[stop..]
     }
     if tail == "" { return (key, value, rest: "") }
-    if !tail.StartsWith(";") { fail Invalid(problem: Problem.Header) }
+    if !tail.StartsWith(";") { fail Invalid(problem: .Header) }
     rest := syntax.TrimOWS(tail[1..])
-    if rest == "" { fail Invalid(problem: Problem.Header) }
+    if rest == "" { fail Invalid(problem: .Header) }
     return (key, value, rest)
 }
 
@@ -48,17 +50,17 @@ export Boundary(content_type: str): Invalid!str from content_type {
     var text := Parameters(
         content_type,
         "multipart/form-data",
-    ) else fail Invalid(problem: Problem.Boundary)
+    ) else fail Invalid(problem: .Boundary)
     var result: ?str = none
     for text != "" {
-        (key, value, rest) := Argument(text) else fail Invalid(problem: Problem.Boundary)
+        (key, value, rest) := Argument(text) else fail Invalid(problem: .Boundary)
         if syntax.Equal(key, "boundary") {
-            if result.IsSome() { fail Invalid(problem: Problem.Boundary) }
+            if result.IsSome() { fail Invalid(problem: .Boundary) }
             result = some(value)
         }
         text = rest
     }
-    boundary := result else fail Invalid(problem: Problem.Boundary)
+    boundary := result else fail Invalid(problem: .Boundary)
     try CheckBoundary(boundary)
     return boundary
 }
@@ -70,17 +72,17 @@ Disposition(s: str): Invalid!(name: str, filename: ?str) from s {
     for text != "" {
         (key, value, rest) := try Argument(text)
         if syntax.Equal(key, "name") {
-            if field.IsSome() { fail Invalid(problem: Problem.Header) }
+            if field.IsSome() { fail Invalid(problem: .Header) }
             field = some(value)
         } else if syntax.Equal(key, "filename") {
-            if filename.IsSome() { fail Invalid(problem: Problem.Header) }
+            if filename.IsSome() { fail Invalid(problem: .Header) }
             filename = some(value)
         } else if syntax.Equal(key, "filename*") {
-            fail Invalid(problem: Problem.Header)
+            fail Invalid(problem: .Header)
         }
         text = rest
     }
-    name := field else fail Invalid(problem: Problem.Header)
+    name := field else fail Invalid(problem: .Header)
     return (name, filename)
 }
 
@@ -88,26 +90,26 @@ ReadHeader(src: str, max: int): Invalid!Header from src {
     var disposition: ?str = none
     var content_type: ?str = none
     for line in src.Split("\r\n") {
-        kv := line.SplitOnce(":") else fail Invalid(problem: Problem.Header)
-        if !syntax.IsToken(kv.before) { fail Invalid(problem: Problem.Header) }
+        kv := line.SplitOnce(":") else fail Invalid(problem: .Header)
+        if !syntax.IsToken(kv.before) { fail Invalid(problem: .Header) }
         value := syntax.TrimOWS(kv.after)
         for c in value.AsBytes() {
-            if (c < 32 && c != 9) || c == 127 { fail Invalid(problem: Problem.Header) }
+            if (c < 32 && c != 9) || c == 127 { fail Invalid(problem: .Header) }
         }
         if syntax.Equal(kv.before, "Content-Disposition") {
-            if disposition.IsSome() { fail Invalid(problem: Problem.Header) }
+            if disposition.IsSome() { fail Invalid(problem: .Header) }
             disposition = some(value)
         } else if syntax.Equal(kv.before, "Content-Type") {
-            if content_type.IsSome() { fail Invalid(problem: Problem.Header) }
+            if content_type.IsSome() { fail Invalid(problem: .Header) }
             content_type = some(value)
         } else if syntax.Equal(
             kv.before,
             "Content-Transfer-Encoding",
         ) || syntax.Equal(kv.before, "Content-Length") {
-            fail Invalid(problem: Problem.Header)
+            fail Invalid(problem: .Header)
         }
     }
-    raw := disposition else fail Invalid(problem: Problem.Header)
+    raw := disposition else fail Invalid(problem: .Header)
     (name, filename) := try Disposition(raw)
     h := Header(name, filename, content_type)
     try h.Check(max)

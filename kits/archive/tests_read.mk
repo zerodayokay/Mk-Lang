@@ -23,19 +23,19 @@ const PieceSource = text.Source[Pieces].New(Piece)
 ReadSample(a: &Arena, io: Io, format: Format, src: mut Reader): Error!void {
     var d := try Decoder.New(a, io, src, format, Limits.Default())
     match d.At(0) {
-        err(Invalid(problem)) { Assert(problem == Problem.State) }
+        err(Invalid(problem)) { Assert(problem == .State) }
         ok(_) { Assert(false) }
     }
     dir := (try d.Next()).Must()
-    Assert(dir.name == "src" && dir.kind == Kind.Directory && dir.size.Must() == 0)
+    Assert(dir.name == "src" && dir.kind == .Directory && dir.size.Must() == 0)
     match d.Next() {
-        err(Invalid(problem)) { Assert(problem == Problem.State) }
+        err(Invalid(problem)) { Assert(problem == .State) }
         _ { Assert(false) }
     }
     Assert(try d.Skip() == 0)
     first := (try d.Next()).Must()
-    Assert(first.name == "src/café.txt" && first.kind == Kind.File)
-    Assert(first.size.IsNone() == (format == Format.Zip))
+    Assert(first.name == "src/café.txt" && first.kind == .File)
+    Assert(first.size.IsNone() == (format == .Zip))
     Assert(first.modified.Must() == 1700000001)
     var bytes: [20]u8 = Zero()
     var cap := text.Capped.New(mut bytes)
@@ -57,7 +57,7 @@ ReadSample(a: &Arena, io: Io, format: Format, src: mut Reader): Error!void {
 
 test "Archive fragmented bodies and final metadata" (sys: &System) {
     var storage: [4096]u8 = Zero()
-    for format in [Format.Tar, Format.Zip] {
+    for format in [Format.Tar, .Zip] {
         var cap := text.Capped.New(mut storage)
         var w := cap.Writer()
         try WriteSample(sys.arena, sys.io, format, mut w)
@@ -86,7 +86,7 @@ Drain(a: &Arena, io: Io, format: Format, bytes: []u8, limits: Limits): Error!int
 
 test "Archive every truncated prefix and an extra nonzero byte" (sys: &System) {
     var storage: [4096]u8 = Zero()
-    for format in [Format.Tar, Format.Zip] {
+    for format in [Format.Tar, .Zip] {
         var cap := text.Capped.New(mut storage)
         {
             var w := cap.Writer()
@@ -97,14 +97,14 @@ test "Archive every truncated prefix and an extra nonzero byte" (sys: &System) {
         for cut in 0..cap.Bytes().Len() {
             tmp.Reset()
             match Drain(&tmp, sys.io, format, cap.Bytes()[..cut], Limits.Default()) {
-                err(Invalid(problem)) { Assert(problem != Problem.State) }
+                err(Invalid(problem)) { Assert(problem != .State) }
                 _ { Assert(false) }
             }
         }
         var w := cap.Writer()
         try w.Bytes(b"x")
         match Drain(&tmp, sys.io, format, cap.Bytes(), Limits.Default()) {
-            err(Invalid(problem)) { Assert(problem != Problem.State) }
+            err(Invalid(problem)) { Assert(problem != .State) }
             _ { Assert(false) }
         }
     }

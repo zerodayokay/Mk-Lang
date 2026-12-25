@@ -73,7 +73,7 @@ test "a font opens and gives its numbers" (sys: &System) {
         _ = f.Advance(wrong) else continue
         Assert(false)
     }
-    Assert(f.LeavesOut(Feature.Substitution) == false)
+    Assert(f.LeavesOut(.Substitution) == false)
 }
 
 test "outlines have the points of the file" (sys: &System) {
@@ -221,7 +221,7 @@ test "each form of character map finds the same glyphs" (sys: &System) {
     // A table of an unknown kind alone is named, not guessed at.
     m.map = Map4(a, 1, 0, xs[..2]).Must()
     Assert(match Face.Open(m.File().Must(), 0) {
-        err(Unsupported(what)) { what == Feature.CharacterMap }
+        err(Unsupported(what)) { what == .CharacterMap }
         _ { false }
     })
 }
