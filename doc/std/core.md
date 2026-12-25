@@ -643,7 +643,7 @@ ShowBad(sys: &System, e: Bad) {
 
 A format string holds holes, `{name}` or `{name:spec}`. Write `{{` and `}}` for literal braces.
 
-- Each hole names a field of the argument record, and each field of the record is used by some hole. A hole names a field or a field path, never an expression, so the format stays a constant.
+- Each hole names a field of the argument record or, where the record has none of that name, a [name in scope](#names-in-holes). Each field of the record is used by some hole. A hole names a value or a field path, never an expression, so the format stays a constant.
 - A field path, `{r.name}`, starts at a field of the record and goes through exported fields of structs and records, at any depth and through shared references. So a row prints from `(r)`.
 - A path ends at a field whose type implements `Format`. A top-level field that only paths use counts as used and needs no `Format` of its own, so a struct with no `Format` prints by its fields.
 
@@ -652,7 +652,8 @@ Each of these is E0706 at the format argument:
 - a bare hole whose field has no `Format`;
 - a path through an unexported field, or through a type with no fields;
 - a path that ends at a type with no `Format`;
-- a hole that names no field, or a field that no hole uses.
+- a field that no hole uses;
+- a hole that names no field, in a format that is not [a literal of the call](#names-in-holes).
 
 ```mk
 // verdict: reject E0706
@@ -682,6 +683,60 @@ struct Part {
 
 Show(sys: &System, p: Part): WriteError!void {
     try sys.Print("{p}\n", (p)) // <- E0706
+}
+```
+
+### Names in holes
+
+A hole reads a name in scope where the format is a string literal written in the call, and the call has no record or a record literal after it.
+
+```mk
+// verdict: ok
+const Limit = 40
+
+struct Row {
+    name: str
+    line: int
+}
+
+Bump(n: mut int): int {
+    *n += 1
+    return *n
+}
+
+export Main(sys: &System): WriteError|OutOfMemory!void {
+    r := Row(name: "a.mk", line: 7)
+    var n := 5
+    try sys.Print("{r.name}:{r.line:03} of {Limit}\n")
+    try sys.Print("{r.name}: {size} bytes\n", (size: r.name.Len())) // the record is for expressions
+    try sys.Print("{n} {m}\n", (m: Bump(mut n)))                    // the old n
+    line := try sys.arena.Fmt("[{r.line:>4}]")
+    try sys.Print("{line}\n")
+}
+```
+
+```text
+a.mk:007 of 40
+a.mk: 4 bytes
+5 6
+[   7]
+```
+
+- `"{name} {r.line}"` means what a record with a field for each hole would mean: `{name}` is the local, parameter, constant, global or import that `name` names there, and `{r.line}` is the expression `r.line`. So a private field prints where `r.line` may be written, and nowhere else (E0204). A name that is not declared is E0201, at the hole.
+- A field of the record wins over a name in scope: with `(n: 2)`, `{n}` prints 2.
+- A hole reads and never moves. A value that is not plain is borrowed for the call.
+- The values of the scope are read before the expressions in the record run. That is why `"{n} {m}"` above prints the old `n`. What a hole borrows stays borrowed while they run, so a record expression that writes to it is E0501.
+- A hole takes part in a `fn` literal's captures like any other use.
+- It works for every function shaped like `Print`: the last two parameters are `const f: str` and a record whose type is bounded by `Fields[Format]`. In any other call the string is text. `Parse("{n}")` uses no `n`, so an `n` with no other use is unused (E0208).
+- A format that is a named constant, or a parameter passed on, reads no names. Its holes name fields of the record only (E0706), and so do the holes of a call whose record is a variable.
+
+```mk
+// verdict: reject E0706
+const Banner = "{name}\n"
+
+Show(w: mut Writer, name: str): WriteError!void {
+    try Print(mut *w, "{name}\n")
+    try Print(w, Banner) // <- E0706
 }
 ```
 
@@ -733,15 +788,9 @@ Specs(w: mut Writer, name: str, n: int, x: f64): WriteError!void {
 
 ### Leaving out the record
 
-A string with no holes takes no record: `Print(mut out, "done\n")` means `Print(mut out, "done\n", ())`, and `arena.Fmt("none")` means `arena.Fmt("none", ())`. Both forms are accepted, and `mk fmt` writes the short form after a bare `Print`.
+A call whose record would be empty takes none: `Print(mut out, "done\n")` means `Print(mut out, "done\n", ())`, and `arena.Fmt("none")` means `arena.Fmt("none", ())`. Both forms are accepted, and `mk fmt` writes the short form after a bare `Print`.
 
-```mk
-// verdict: reject E0706
-// a string with holes still needs its record
-Count(w: mut Writer, n: int): WriteError!void {
-    try Print(w, "{n} items\n") // <- E0706
-}
-```
+A format whose holes all name values in scope takes no record either, `Print(mut out, "{n} items\n")` ([names in holes](#names-in-holes)).
 
 **Forwarders.** A function has `Print`'s shape when its last two parameters are a `const` `str` and a type parameter bounded by `Fields[Format]`. `System.Print`, `log.Logger.Info` and your own forwarders have it.
 
@@ -750,7 +799,7 @@ Count(w: mut Writer, n: int): WriteError!void {
 
 ```mk
 // verdict: ok
-// sys.Print, and any callee shaped like Print, take no record when the string has no holes
+// sys.Print, and any callee shaped like Print, take no record when no hole needs one
 import std.log
 
 Note[A: Fields[Format] + Plain](w: mut Writer, const f: str, args: A): WriteError!void {
@@ -4311,8 +4360,9 @@ FmtPadRun's tables when a hole has a width), stopping at the first error.
 
 f is checked against args at compile time: every hole names a field or
 a field path of args, every field is used, and every spec is valid, else
-E0706. {{ and }} write literal braces. A string with no holes takes no
-record: Print(w, "done").
+E0706. {{ and }} write literal braces. Where f is a literal in the call,
+a hole that names no field reads the name in scope, and args may be left
+out when they hold nothing: Print(w, "{n} done").
 
 ### `ReadError`
 
@@ -5153,8 +5203,8 @@ with the error of a user Format. O(output length) plus the Format calls;
 it allocates nothing.
 
 f is a const argument: the compiler checks each call's holes against
-args at that call, and a mismatch is E0706. With no hole, args may be
-left out: sys.Print("done\n").
+args at that call, and a mismatch is E0706. A hole of a literal may name
+a value in scope, and empty args may be left out: sys.Print("{n}\n").
 
 ### `System.PrintErr`
 
@@ -5167,7 +5217,7 @@ export System.PrintErr[A: Fields[Format] + Plain](&self, const f: str, args: A):
 Formats args by f and writes the text to standard error, as Print on
 Stderr() does. Fails with WriteError when the stream fails, or with the
 error of a user Format. O(output length) plus the Format calls; it
-allocates nothing. With no hole, args may be left out, as for Print.
+allocates nothing. Empty args may be left out, as for Print.
 
 ### `System.Stderr`
 

@@ -56,14 +56,14 @@ hello, Ada
 
 ### Printing
 
-`sys.Print` takes a format string and a record whose fields fill its holes.
+`sys.Print` takes a format string. A hole in it names a value in scope, or a field of the record that follows the string.
 
 ```mk
 // verdict: ok
 export Main(sys: &System): WriteError!void {
     x := 3
-    try sys.Print("x is {x}, twice {y}\n", (x, y: x * 2)) // (x) is short for (x: x)
-    try sys.Print("done\n")                               // no holes: no record
+    try sys.Print("x is {x}, twice {y}\n", (y: x * 2)) // {x} is the local, {y} the record's field
+    try sys.Print("done\n")
     try sys.PrintErr("to stderr\n")
 }
 ```
@@ -74,13 +74,13 @@ done
 to stderr
 ```
 
-- The hole `{x}` takes the record's field `x`. A field written `(x)` is short for `(x: x)`.
-- The compiler checks the holes against the record: every hole needs a field, and every field needs a hole (E0706).
-- A string with no holes takes no record.
+- A hole is a name or a field path, `{r.line}`. The record is for expressions, as `y` is here.
+- A hole takes the record's field of that name. If the record has none, it reads the name in scope. A name that is neither is E0201, at the hole.
+- Every field of the record needs a hole (E0706). A field written `(x)` is short for `(x: x)`.
 - `sys.PrintErr` writes to standard error. `Print(mut w, ...)` writes to any other `Writer`, and `arena.Fmt(...)` builds a `str`.
 - Printing can fail, so `Print` returns `WriteError!void`. Pass the error on with `try`, or drop it with `else {}`.
 
-See also: [format strings](std/core.md#formatting-and-printing) for holes, specs and `Format`, [section 9](#9-errors) for `try` and `else`.
+See also: [format strings](std/core.md#formatting-and-printing) for [names in holes](std/core.md#names-in-holes), specs and `Format`, [section 9](#9-errors) for `try` and `else`.
 
 ### How to read the examples
 
@@ -698,7 +698,7 @@ A and é 5
 - A string ends on the line it starts. Use `"""` for text on several lines.
 - A tab may appear as itself. Every other control character needs an escape (E0101).
 - An unknown escape such as `\q` is E0101. So is `\x80` in a `str`: write `\u{80}`, or use a byte string.
-- `{` and `}` are ordinary characters in a literal; `Print` and `Fmt` read holes from their format string ([section 1](#1-start-here)).
+- `{` and `}` are ordinary characters in a literal. Only a call that formats, such as `Print` or `Fmt`, reads holes from its format string ([names in holes](std/core.md#names-in-holes)).
 - `str` has no `+` (E0308). Build text with `Text` or `arena.Fmt` ([comparison and text](#comparison-and-text)).
 
 ```mk
