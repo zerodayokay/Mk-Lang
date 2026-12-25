@@ -94,8 +94,14 @@ func holesSpell(text string, ct []token, name string) bool {
 	return false
 }
 
-// uncheckedHole is the reason a rename by the text alone is refused.
-func uncheckedHole(name string) string {
+// textRenameHole is the reason a rename by the text alone is refused: of a
+// name whose uses the check does not list for a rename, an import's or a
+// record field's, or of any name without a check.
+func (s *Server) textRenameHole(c cursor) string {
+	name := c.name
+	if _, _, ok := s.symbolAtCursor(s.rootOfPath(c.f.path), c.f, c.ct[c.i].Start); ok {
+		return "cannot rename " + name + ": a string has a hole of that name, and a rename of an import or a record field does not edit strings"
+	}
 	return "cannot rename " + name + ": a string has a hole of that name, and the package was not checked, so whether the hole reads it is not known"
 }
 
