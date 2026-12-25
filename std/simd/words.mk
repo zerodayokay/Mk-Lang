@@ -3,7 +3,7 @@
 // general registers alone.
 //
 // What: the SWAR word forms of the byte routines that every public byte
-// routine takes on x86_64-freestanding, and the private alias Os.
+// routine takes on x86_64-freestanding.
 //
 // How: on freestanding (built `general-regs-only` by default) the target's
 // Target.os, a compile-time constant, picks the word form whatever the bin's
@@ -19,16 +19,10 @@
 // (TestSTDSIMD_WordForms runs the differential programs over them).
 //
 // std.core imports std.simd, so std.simd sits below the prelude and sees none
-// of its names. TargetInfo, Arch and Os are declared in std.target, the
-// lowest std module, which every std module may import; the private alias Os
-// below keeps each fork's text `Target.os == Os.Freestanding`, the universe
-// constant against std.target's enum.
+// of its names. Its forks need none: `Target.os == .Freestanding` takes the
+// enum from the universe constant Target.
 
 import std.raw
-import std.target
-
-// Os is std.target's Os, the prelude's own (std.core aliases the same enum).
-type Os = target.Os
 
 const Ones8: u64 = 0x0101010101010101
 const Highs8: u64 = 0x8080808080808080
