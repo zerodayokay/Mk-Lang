@@ -25,6 +25,7 @@ type AppliedFix struct {
 	Code diag.Code
 	At   string // file:line:col of the diagnostic
 	Why  string
+	path string // the file edited, set by the canonical stage
 }
 
 // better reports whether report a is progress over b: a later phase, or

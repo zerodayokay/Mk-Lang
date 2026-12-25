@@ -15,6 +15,7 @@
 package driver
 
 import (
+	"io"
 	"os"
 	"sort"
 	"strings"
@@ -38,6 +39,11 @@ type FixOptions struct {
 	// Canonical runs the canonical rounds of doc/style.md
 	// (canonical.go) once the package checks clean.
 	Canonical bool
+	// Mk raises the `mk` of the package's pkg.mk to this version before the
+	// canonical rounds, which write only forms that `mk` reads; "" leaves it.
+	Mk string
+	// Progress, when set, gets a line per recheck of the canonical rounds.
+	Progress io.Writer
 }
 
 // FixRound is one round of the chain: the phase it started from, how many
@@ -55,6 +61,8 @@ type FixResult struct {
 	Final Result
 	// Files are the package files the chain changed, OS paths, sorted.
 	Files []string
+	// Held are the canonical rounds the package's `mk` is too old for.
+	Held []HeldRound
 	// Stopped says why the loop ended: clean, no proven fix, no progress,
 	// or the round bound.
 	Stopped string
@@ -241,18 +249,25 @@ func (s *Session) Fix(opt FixOptions) (*FixResult, error) {
 			}
 		}
 		if opt.Canonical {
-			rounds, err := runCanonical(&cur, &res, ov, check, probe, changed)
+			// The rounds, the short form below and the layout of mk fmt
+			// (canonical_run.go).
+			r := &canonicalRun{s: s, cur: cur, res: res, ov: ov, check: check, changed: map[string]bool{}, progress: opt.Progress, refused: map[string]bool{}}
+			rounds, held, notes, err := r.upgrade(opt.Mk)
 			if err != nil {
 				return nil, err
 			}
-			out.Rounds = append(out.Rounds, rounds...)
-		}
-		// A clean package's calls of a Print-shaped callee lose a
-		// written () when the text has no hole, kept only when the result
-		// still checks clean. All the edits are rechecked together and kept
-		// or dropped together: each is proven by the same rule, so a failed
-		// recheck means a rule bug, not one bad edit to single out.
-		if cands := cur.shortForms(res, ov); len(cands) > 0 {
+			cur, res = r.cur, r.res
+			out.Rounds, out.Held = append(out.Rounds, rounds...), held
+			hashNotes = append(hashNotes, notes...)
+			for p := range r.changed {
+				changed[p] = true
+			}
+		} else if cands := cur.shortForms(res, ov); len(cands) > 0 {
+			// A clean package's calls of a Print-shaped callee lose a
+			// written () when the text has no hole, kept only when the result
+			// still checks clean. All the edits are rechecked together and kept
+			// or dropped together: each is proven by the same rule, so a failed
+			// recheck means a rule bug, not one bad edit to single out.
 			cur = nil
 			saved := ov.snapshot()
 			ov.apply(cands)

@@ -45,6 +45,12 @@ type Session struct {
 	stdB   *build
 	pkgB   *build
 	pkgMan *Manifest
+	stdMan *Manifest // std's own, of the last Check
+	// stdFiles is stdB's file paths to their module's (stdModuleAt).
+	stdFiles struct {
+		b   *build
+		mod map[string]string
+	}
 	// ms is the last Check's manifest step, whose tables hold std.pkg
 	// (mk apidiff --std reads them).
 	ms *manifestStep
@@ -426,7 +432,7 @@ func (s *Session) check(p *pipeline) {
 		}
 		return ds
 	})
-	p.manifest = ms.checked
+	p.manifest, s.stdMan = ms.checked, stdMan
 	if ok {
 		s.run(p, stdT, pkgT, stdMan, pkgMan)
 	}

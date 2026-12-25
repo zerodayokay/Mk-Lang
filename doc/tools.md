@@ -186,8 +186,22 @@ mk fix
 | Flag | Does |
 |---|---|
 | `--dry-run` | Compute the chain and write nothing |
-| `--canonical` | Then apply the rewrites of [the style guide](style.md) (`value-arm`, `field-shorthand`, `reborrow`, `zero-init`, `else-jump`, `for-bind`, `for-in`, `error-format`, `manifest-empty`, and short-form `Print`/`Fmt`), each kept only if the package still checks clean |
-| `--std module` | Rewrite the standard library's own files of this module and those under it, in the tree `MK_STD` names. Takes no path |
+| `--canonical` | Then apply the rewrites of [the style guide](style.md) (`value-arm`, `field-shorthand`, `reborrow`, `zero-init`, `deref-field`, `index-cast`, `unused-param`, `else-jump`, `for-bind`, `for-in`, `error-format`, `manifest-empty`, and short-form `Print`/`Fmt`), each kept only if the package still checks clean, and lay the files out as `mk fmt` does |
+| `--mk version` | With `--canonical`: raise the `mk` of `pkg.mk` to this version first, so the rounds may write its forms. Comments in the manifest stay |
+| `--all-targets` | With `--canonical`: run once for each operating system the manifest selects modules for. Not with `--json` |
+| `--std module` | Rewrite the standard library's own files of this module and those under it (`std` for all of it), test blocks included, in the tree `MK_STD` names. Takes no path |
+
+`mk fix --canonical` brings a package up to date in one command:
+
+- **It writes only what the package's `mk` allows.** A form newer than the `mk` in `pkg.mk` is held back, and one line says which rounds had something to write and which `--mk` unlocks them. `--mk` refuses a version older than the manifest's, and one this compiler does not know.
+- **A round is kept declaration by declaration.** When a rewrite does not check, the rest of the package still gets its rewrites. `deref-field`, `index-cast` and `unused-param` are also refused where the compiled body would do anything else than before.
+- **Other targets are checked too.** A run rewrites the code its `--target` reads. Before it writes, it checks the result under every other target the manifest selects modules for. A file that no longer checks under one of them keeps its old text, and a `note:` line says so. A target that did not check before the run proves nothing, and a note says that as well.
+
+```sh
+mk fix --canonical --mk 0.16 --dry-run      # what an upgrade would change
+mk fix --canonical --all-targets            # files of every operating system
+MK_STD=std mk fix --canonical --std std.http
+```
 
 ### `mk explain`
 

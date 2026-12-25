@@ -7,110 +7,172 @@
 // checks clean, plus the helpers applyProven, disjointRanges, unitBodies
 // and IsRewriteRound.
 //
-// How: canonicalRounds runs value-arm, the v0.14.0 rounds (field-shorthand,
-// reborrow, zero-init, else-jump, for-bind in canonical_v014.go), for-in,
-// error-format and manifest-empty, in that order; short form runs after them in Fix, and the
-// release round (canonical_release.go) runs on E0701 with the checking
-// rounds. Each round proposes text edits; the whole round is applied and
-// the package rechecked, and when the result is not clean each edit is
-// tried alone and kept only if the package still checks clean (one bad
-// candidate never disables a round). A round rewrites only what it can
+// How: canonicalRounds run in the table's order; short form and the layout of
+// mk fmt run after them, and the whole is repeated until nothing changes
+// (canonical_run.go), and the release round (canonical_release.go) runs on
+// E0701 with the checking rounds. Each round proposes text edits; the whole
+// round is applied and the package rechecked, and when the result is not
+// clean the edits of the declarations at fault are tried in smaller sets
+// (canonical_prove.go): one bad candidate never disables a round. A round
+// with `same` set also keeps an edit only when the middle form of the bodies
+// it touched stays the same (mirnormal.go). A round rewrites only what it can
 // prove the same, so each round's matcher is narrow: what it cannot prove
-// it leaves. `Or` is E0207, so its rewrite is that diagnostic's fix, which
-// the checking rounds apply.
+// it leaves. A round whose form the package's `mk` is too old for is held
+// back, and only counted. `Or` is E0207, so its rewrite is that diagnostic's
+// fix, which the checking rounds apply.
 
 package driver
 
 import (
+	"fmt"
+	"io"
 	"slices"
 	"sort"
 
 	"mk/internal/ast"
 	checker "mk/internal/check"
+	"mk/internal/format"
 	"mk/internal/source"
 )
 
-// canonicalRound is one canonical round of doc/style.md: its name and the
-// edits it proposes over the clean package of session s.
+// canonicalRound is one canonical round of doc/style.md: its name, the release
+// whose mk first reads the form it writes, and the edits it proposes over the
+// clean package of session s.
 type canonicalRound struct {
-	name    string
+	name string
+	// since is the zero Version for a form every release reads.
+	since format.Version
+	// same: the short form lowers to the middle form of the long one, so an
+	// edit that changes a body's is refused, however well it checks.
+	same    bool
 	propose func(s *Session, res Result, ov *overlay) []fixCand
 }
 
-// canonicalRounds are the built rounds, in the order they run (short form
-// runs after them, in Fix). Expression-shortening rounds run before `else-jump`,
+// canonicalRounds are the built rounds, in the order they run (short form and
+// formatting run after them). Expression-shortening rounds run before `else-jump`,
 // which runs before `for-bind` (since collapsing an inner braced `else` can make
 // a `for` loop's optional expression single-line), which runs before `for-in`,
 // and `field-shorthand` runs before `error-format`, so one run reaches a fixed point.
+//
+// The rounds of 0.16 that write `.Variant`, names in format holes and `is`
+// belong before `deref-field`, in this order and with format.V016.
 var canonicalRounds = []canonicalRound{
-	{"value-arm", (*Session).valueArms},
-	{"field-shorthand", (*Session).fieldShorthands},
-	{"reborrow", (*Session).reborrowElisions},
-	{"zero-init", (*Session).zeroInits},
-	{"else-jump", (*Session).elseJumps},
-	{"for-bind", (*Session).forBinds},
-	{"for-in", (*Session).forIns},
-	{"error-format", (*Session).errorFormats},
+	{"value-arm", format.Version{}, false, (*Session).valueArms},
+	{"field-shorthand", format.V014, false, (*Session).fieldShorthands},
+	{"reborrow", format.V014, false, (*Session).reborrowElisions},
+	{"zero-init", format.V014, false, (*Session).zeroInits},
+	{"deref-field", format.Version{}, true, (*Session).derefFields},
+	{"index-cast", format.Version{}, true, (*Session).indexCasts},
+	{"unused-param", format.Version{}, true, (*Session).paramDiscards},
+	{"else-jump", format.V014, false, (*Session).elseJumps},
+	{"for-bind", format.V014, false, (*Session).forBinds},
+	{"for-in", format.Version{}, false, (*Session).forIns},
+	{"error-format", format.Version{}, false, (*Session).errorFormats},
 	// A std.pkg field holding its empty value leaves pkg.mk
 	// (manifest_canonical.go).
-	{"manifest-empty", (*Session).manifestEmpties},
+	{"manifest-empty", format.Version{}, false, (*Session).manifestEmpties},
 }
 
-// runCanonical runs the canonical rounds over a clean package: cur and res
-// hold the active clean session and result (updated in place and dropped
-// before rechecks so at most one Session lives at a time), check rechecks with
-// subject syntax kept, and probe rechecks without retaining syntax for
-// bisection trials. It returns the rounds that changed something.
-func runCanonical(cur **Session, res *Result, ov *overlay, check func() (Result, *Session, error), probe func() (Result, error), changed map[string]bool) ([]FixRound, error) {
+// canonicalRun is one run of the rounds: cur and res hold the active clean
+// session and result (dropped before rechecks so at most one Session lives at
+// a time, nil when the next user has to check again), and check rechecks with
+// the subject's syntax kept.
+type canonicalRun struct {
+	s       *Session
+	cur     *Session
+	res     Result
+	ov      *overlay
+	check   func() (Result, *Session, error)
+	version format.Version
+	changed map[string]bool
+	// progress gets a line per recheck, for a run of minutes; may be nil.
+	progress io.Writer
+	// refused are the edits that did not hold, so a later pass does not try
+	// them again (candKey).
+	refused map[string]bool
+}
+
+// say writes a progress line.
+func (r *canonicalRun) say(form string, args ...any) {
+	if r.progress != nil {
+		fmt.Fprintf(r.progress, "mk fix: "+form+"\n", args...)
+	}
+}
+
+// clean makes cur the session of the overlay's text.
+func (r *canonicalRun) clean() error {
+	if r.cur != nil {
+		return nil
+	}
+	res, ns, err := r.check()
+	if err == nil {
+		r.res, r.cur = res, ns
+	}
+	return err
+}
+
+// rounds runs the table over the clean package and returns the rounds that
+// changed something.
+func (r *canonicalRun) rounds() ([]FixRound, error) {
 	var rounds []FixRound
 	for _, rd := range canonicalRounds {
-		var fr FixRound
+		if !r.version.AtLeast(rd.since) {
+			continue // counted by held
+		}
+		fr := FixRound{Phase: rd.name}
 		// A pass takes candidates whose ranges are disjoint; one nested in
 		// another (an Or inside an Or's receiver, an arm inside an arm) is
 		// proposed again by the next pass over the rewritten text.
 		for pass := 0; pass < maxCanonicalPasses; pass++ {
-			if *cur == nil {
-				nres, ns, err := check()
-				if err != nil {
-					return rounds, err
-				}
-				*res, *cur = nres, ns
+			if err := r.clean(); err != nil {
+				return rounds, err
 			}
-			cands := disjointRanges(rd.propose(*cur, *res, ov))
+			cands := disjointRanges(r.fresh(rd.propose(r.cur, r.res, r.ov)))
 			if len(cands) == 0 {
 				break
 			}
-			// Drop the active Session before rechecking so two full Sessions
-			// never overlap in memory; if no candidate is kept, the next round
-			// rebuilds *cur lazily on demand.
-			*cur, *res = nil, Result{}
-			kept, nres, ns, err := applyProven(cands, ov, check, probe)
+			r.say("%s: %d places", rd.name, len(cands))
+			kept, err := r.prove(cands, rd.same)
 			if err != nil {
 				return rounds, err
 			}
 			if len(kept) == 0 {
 				break
 			}
-			fr.Phase = rd.name
-			sortCands(kept)
-			for _, c := range kept {
-				fr.Applied = append(fr.Applied, c.applied)
-				changed[c.path] = true
-			}
-			*res, *cur = nres, ns
+			r.keep(&fr, kept)
 		}
 		if len(fr.Applied) > 0 {
 			rounds = append(rounds, fr)
 		}
 	}
-	if *cur == nil {
-		nres, ns, err := check()
-		if err != nil {
-			return rounds, err
-		}
-		*res, *cur = nres, ns
+	return rounds, r.clean()
+}
+
+// keep records the candidates a round kept.
+func (r *canonicalRun) keep(fr *FixRound, kept []fixCand) {
+	sortCands(kept)
+	for _, c := range kept {
+		c.applied.path = c.path
+		fr.Applied = append(fr.Applied, c.applied)
+		r.changed[c.path] = true
 	}
-	return rounds, nil
+}
+
+// held counts what the rounds the package's `mk` is too old for would write.
+func (r *canonicalRun) held() ([]HeldRound, error) {
+	var out []HeldRound
+	for _, rd := range canonicalRounds {
+		if r.version.AtLeast(rd.since) {
+			continue
+		}
+		if err := r.clean(); err != nil {
+			return nil, err
+		}
+		if n := len(rd.propose(r.cur, r.res, r.ov)); n > 0 {
+			out = append(out, HeldRound{Phase: rd.name, Needs: rd.since.String(), Places: n})
+		}
+	}
+	return out, nil
 }
 
 // maxCanonicalPasses bounds a round's passes over nested candidates.
@@ -295,7 +357,7 @@ func sortCands(out []fixCand) {
 // IsRewriteRound reports whether a FixRound phase is a rewrite of a clean
 // package (short form or a canonical round): no diagnostic, no code.
 func IsRewriteRound(phase string) bool {
-	if phase == "short form" || phase == fsInfoPhase || phase == "pkg-sum" {
+	if phase == "short form" || phase == fsInfoPhase || phase == "pkg-sum" || phase == layoutPhase || phase == raisePhase {
 		return true
 	}
 	for _, r := range canonicalRounds {
