@@ -27,7 +27,7 @@ The manifest is itself Mk: a constant built at compile time.
 // verdict: parse
 const Package = pkg.Package(
     name: "hello",
-    mk: "0.14",
+    mk: "0.16",
     bins: [pkg.Bin(name: "hello", root: "src", subsystem: "console")],
 )
 ```

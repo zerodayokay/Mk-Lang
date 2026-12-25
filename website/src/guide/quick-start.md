@@ -43,10 +43,10 @@ Save this version as `greet.mk`. Arguments after `--` go to the program. `sys.ar
 export Main(sys: &System): int {
     if sys.args.Len() < 2 {
         sys.PrintErr("usage: greet NAME\n") else {} // ignore a failed write
-        return 2 // the exit status
+        return 2                                    // the exit status
     }
     name := sys.args[1]
-    sys.Print("hello, {name}\n", (name)) else {}
+    sys.Print("hello, {name}\n") else {}
     return 0
 }
 ```
@@ -75,7 +75,7 @@ export Main(sys: &System): WriteError!void {
     for i in 1..4 {
         total += i // <- E0404
     }
-    try sys.Print("{total}\n", (total))
+    try sys.Print("{total}\n")
 }
 ```
 
@@ -129,7 +129,7 @@ The manifest is a constant that the compiler evaluates.
 // verdict: parse
 const Package = pkg.Package(
     name: "greeter",
-    mk: "0.9",
+    mk: "0.16",
     bins: [pkg.Bin(name: "greeter", root: "src", subsystem: "console")],
 )
 ```

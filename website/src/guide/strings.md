@@ -37,13 +37,13 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
             scalars += 1
         }
     }
-    try sys.Print("{scalars} letters\n", (scalars)) // prints 9 letters
-    first := s[0..6]                                // byte offsets: "naïve"
+    try sys.Print("{scalars} letters\n") // prints 9 letters
+    first := s[0..6]                     // byte offsets: "naïve"
     if at := s.Find(" ") {
-        try sys.Print("[{first}] space at {at}\n", (first, at)) // prints [naïve] space at 6
+        try sys.Print("[{first}] space at {at}\n") // prints [naïve] space at 6
     }
     loud := try s.ToUpper(sys.arena)
-    try sys.Print("{loud}\n", (loud)) // prints NAÏVE CAFÉ
+    try sys.Print("{loud}\n") // prints NAÏVE CAFÉ
     try sys.Print(Usage)
 }
 ```
@@ -72,7 +72,7 @@ Unicode-aware operations such as graphemes, normalization, case folding and disp
 ```mk
 // verdict: ok
 Label(a: &Arena, name: str, n: int): OutOfMemory!str from a {
-    return try a.Fmt("{name} #{n}", (name, n))
+    return try a.Fmt("{name} #{n}")
 }
 
 Csv(a: &Arena, cells: []str): OutOfMemory!str from a {
@@ -91,11 +91,11 @@ Csv(a: &Arena, cells: []str): OutOfMemory!str from a {
 
 ## Formatting
 
-`Print`, `PrintErr` and `Fmt` take a format string and a record whose field names match its `{holes}`:
+`Print`, `PrintErr` and `Fmt` take a format string with `{holes}`:
 
-- `(x)` is short for `(x: x)`, and a format with no holes takes no record.
-- The compiler checks the holes against the record: every hole needs a field and every field a hole (E0706).
-- A hole may name a field path: `{it.name}`.
+- A hole names a value in scope, `{n}`, or a field of one, `{it.name}`.
+- An expression goes into a record after the string, and the hole names its field: `sys.Print("{n} items\n", (n: xs.Len()))`.
+- The compiler checks the format. A name that is neither a field of the record nor in scope is E0201, and a field that no hole uses is E0706.
 - Write `{{` and `}}` for literal braces.
 
 After a colon, a hole may carry a spec: fill and alignment, width, sign, zero padding, precision and radix.
@@ -112,10 +112,10 @@ export Main(sys: &System): WriteError!void {
     items := [Item(name: "bolt", qty: 12, price: 0.25), Item(name: "washer", qty: 300, price: 0.05)]
     try sys.Print("{a:<8}{b:>5}{c:>8}\n", (a: "name", b: "qty", c: "price"))
     for it in items[..] {
-        try sys.Print("{it.name:<8}{it.qty:>5}{it.price:>8.2}\n", (it)) // a hole may name a field path
+        try sys.Print("{it.name:<8}{it.qty:>5}{it.price:>8.2}\n") // a hole may name a field path
     }
     flags := 42
-    try sys.Print("{flags:08b} {flags:x} {flags:#>6}\n", (flags)) // prints 00101010 2a ####42
+    try sys.Print("{flags:08b} {flags:x} {flags:#>6}\n") // prints 00101010 2a ####42
 }
 ```
 

@@ -14,8 +14,8 @@ export Main(sys: &System): WriteError!void {
     primes := [2, 3, 5, 7, 11] // an array literal: [5]int
     var zeros: [4]int = [0; 4] // [value; N] repeats a value
     zeros[1] = 9
-    head := primes[..2]        // a slice of the first two: []int
-    tail := primes[2..]        // from index 2 to the end
+    head := primes[..2] // a slice of the first two: []int
+    tail := primes[2..] // from index 2 to the end
     mid := primes[1..4]
     try sys.Print("{a} {b} {c} {d}\n", (a: head.Len(), b: tail[0], c: mid.Len(), d: zeros[1])) // prints 2 5 3 9
 }
@@ -52,7 +52,7 @@ export Main(sys: &System): WriteError!void {
     var data := [2, 3, 5]
     before := Sum(&data)
     Clear(mut data)
-    try sys.Print("{before} -> {after}\n", (before, after: Sum(&data)))
+    try sys.Print("{before} -> {after}\n", (after: Sum(&data)))
 }
 ```
 
@@ -76,7 +76,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     xs.Reverse()
     xs.Sort(fn(a: &int, b: &int): bool { return *a < *b })
     last := xs.Pop().Must()
-    try sys.Print("{n} items, last was {last}, first is {first}\n", (n: xs.Len(), last, first: xs[0]))
+    try sys.Print("{n} items, last was {last}, first is {first}\n", (n: xs.Len(), first: xs[0]))
     // prints 4 items, last was 25, first is 1
 }
 ```
@@ -106,7 +106,7 @@ export Main(sys: &System): OutOfMemory|WriteError!void {
     try counts.Set("dog", 0)
     key := "the"
     if n := counts.Get(&key) {
-        try sys.Print("{key}: {n}\n", (key, n: *n)) // prints the: 3
+        try sys.Print("{key}: {n}\n", (n: *n)) // prints the: 3
     }
     cat := "cat"
     try sys.Print("{k} keys, has cat: {c}\n", (k: counts.Len(), c: counts.Has(&cat))) // prints 6 keys, has cat: true

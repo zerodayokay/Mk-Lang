@@ -43,7 +43,7 @@ Parts(v: Vec2): f64 {
 }
 
 Defaults(): (origin: Vec2, cfg: Config) {
-    origin := Zero[Vec2]() // all zero-valid fields set to zero
+    origin := Zero[Vec2]()                               // all zero-valid fields set to zero
     cfg := Config(host: "127.0.0.1", port: 8080, ..zero) // tls = false, max_conns = 0
     return (origin, cfg)
 }
@@ -71,7 +71,7 @@ Square(n: int): Size {
 
 ## Enums
 
-An `enum` is a choice between variants, each with its own fields or none. A value names the type, as in `Shape.Empty`; a pattern may leave it out, as in `.Empty`.
+An `enum` is a choice between variants, each with its own fields or none. A value names the type, as in `Shape.Empty`. Where the type is already known, in a pattern and in most expressions, `.Empty` is enough: an argument, a field, a `return`, an assignment, the other side of `==`.
 
 ```mk
 // verdict: ok
@@ -97,9 +97,9 @@ Area(s: Shape): f64 {
 
 export Main(sys: &System): WriteError!void {
     a := Area(Shape.Rect(w: 2.0, h: 3.0))
-    b := Area(Shape.Circle(r: 1.0))
-    tag := u8(Level.Info) // an enum with a tag type converts to it
-    try sys.Print("{a} {b} {tag}\n", (a, b, tag))
+    b := Area(.Circle(r: 1.0)) // the parameter's type is Shape, so its name may be left out
+    tag := u8(Level.Info)      // an enum with a tag type converts to it
+    try sys.Print("{a} {b} {tag}\n")
 }
 ```
 
@@ -109,7 +109,7 @@ export Main(sys: &System): WriteError!void {
 
 - A `match` on an enum must name every variant or end with `_`.
 - A variant's fields bind by name: `.Rect(w: width, h: height)` renames them, `.Rect(w, ..)` binds `w` and skips remaining non-linear fields, and `.Rect(..)` or `.Rect` skips all non-linear fields. Constructing a variant also supports field shorthand (`Shape.Rect(w, h)`) and `..zero` for zero-valid omitted fields.
-- An enum without payloads compares with `==` and converts to its tag type (`u8(Level.Info)`). Payload enums may also declare an explicit integer tag type (`enum Op: u8 { Imm(v: i32), Add }`) to control layout, and are tested with `match`.
+- An enum without payloads compares with `==` and converts to its tag type (`u8(Level.Info)`). Payload enums may also declare an explicit integer tag type (`enum Op: u8 { Imm(v: i32), Add }`) to control layout, and are tested with `match` or `s is .Empty`.
 - `open enum` lets a library add variants in a later release, so a `match` on one from another package needs a `_` arm ([open sets](/guide/codebase#open-sets)).
 
 ## Records

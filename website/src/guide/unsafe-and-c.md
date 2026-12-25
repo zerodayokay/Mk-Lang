@@ -27,7 +27,7 @@ export Main(sys: &System): WriteError!void {
     unsafe "xs holds four i32 values for the whole call" {
         t = Sum(raw.Data(xs[..]), xs.Len())
     }
-    try sys.Print("{t}\n", (t)) // prints 10
+    try sys.Print("{t}\n") // prints 10
 }
 ```
 
@@ -43,7 +43,7 @@ A module may hold `unsafe` blocks only when the package's manifest lists it in `
 // verdict: parse
 const Package = pkg.Package(
     name: "sum",
-    mk: "0.9",
+    mk: "0.16",
     bins: [pkg.Bin(name: "sum", root: "src", subsystem: "console")],
     unsafe_modules: ["src"],
 )
@@ -59,7 +59,7 @@ An `extern` function, and any Mk function used as a value, uses the platform's C
 // verdict: parse
 import c.sqlite3
 
-extern abs(n: i32): i32     // a C function, linked by name
+extern abs(n: i32): i32 // a C function, linked by name
 
 export extern MkTwice(n: i32): i32 { // an Mk function C can call
     return n * 2

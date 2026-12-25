@@ -26,6 +26,26 @@ Abs(n: int): int {
 
 An `if` with an `else` is an expression wherever an expression stands: each branch's last line is its value. `if x := e { }` runs when an optional is `some`, with `x` bound to its value; you can also bind mutably (`if var x := e`) or destructure directly (`if Point(x, ..) := e`, `if [a, b] := e`) ([optionals](./errors#optionals)).
 
+An `if` may ask several questions, separated by commas. Each part sees the names of the parts before it, and one `else` serves them all:
+
+```mk
+// verdict: ok
+enum Shape {
+    Circle(r: int)
+    Rect(w: int, h: int)
+}
+
+Label(first: ?Shape): str {
+    if s := first, s is .Rect(w, h), w > h {
+        return "wide"
+    } else {
+        return "other"
+    }
+}
+```
+
+Use a comma where a part names something, as `s`, `w` and `h` here, and `&&` between plain conditions. [Conditions with a comma](/reference/language/statements#conditions-with-a-comma) has the rules.
+
 ## for
 
 `for` is the only loop. It counts over a range, walks a slice or an iterator, or repeats while a condition holds.
@@ -35,20 +55,20 @@ An `if` with an `else` is an expression wherever an expression stands: each bran
 export Main(sys: &System): WriteError!void {
     xs := [3, 1, 4, 1, 5]
     var sum := 0
-    for i in 0..xs.Len() {  // a half-open range: 0, 1, 2, 3, 4
+    for i in 0..xs.Len() { // a half-open range: 0, 1, 2, 3, 4
         sum += xs[i]
     }
-    for x in xs {           // each element, copied
+    for x in xs { // each element, copied
         sum += x
     }
-    for i, x in xs {        // with its index
+    for i, x in xs { // with its index
         if i == 0 {
             sum += x
         }
     }
     var n := 27
     var steps := 0
-    for n != 1 {            // a while loop
+    for n != 1 { // a while loop
         n = if n % 2 == 0 { n / 2 } else { 3 * n + 1 }
         steps += 1
     }
@@ -61,7 +81,7 @@ export Main(sys: &System): WriteError!void {
             }
         }
     }
-    try sys.Print("{sum} {steps} {found}\n", (sum, steps, found)) // prints 31 111 6
+    try sys.Print("{sum} {steps} {found}\n") // prints 31 111 6
 }
 ```
 
@@ -100,9 +120,7 @@ struct Queue {
 }
 
 Queue.Pop(mut self): ?Entry {
-    if self.pos >= self.items.Len() {
-        return none
-    }
+    if self.pos >= self.items.Len() { return none }
     item := self.items[self.pos]
     self.pos += 1
     return some(item)
@@ -133,9 +151,7 @@ struct Countdown {
 }
 
 Countdown.Next(mut self): ?int {
-    if self.left == 0 {
-        return none
-    }
+    if self.left == 0 { return none }
     self.left -= 1
     return some(self.left)
 }
@@ -166,8 +182,8 @@ There are no `.map`, `.filter` or `.collect` chains: write the loop.
 Classify(n: int): str {
     return match n {
         0 { "zero" }
-        1..10 { "small" }    // a half-open range
-        10.. { "large" }     // an open end runs to the type's limit
+        1..10 { "small" } // a half-open range
+        10.. { "large" }  // an open end runs to the type's limit
         _ { "negative" }
     }
 }
@@ -180,7 +196,7 @@ Method(name: str): int {
         "POST" {
             return 2
         }
-        other {              // a name binds the whole value
+        other { // a name binds the whole value
             return other.Len()
         }
     }
@@ -202,6 +218,8 @@ Patterns include:
 | `Point(x, ..)`, `.Rect(w, ..)`, `.Pair(..)` | Partial struct or variant pattern, skipping remaining non-linear fields |
 | `some(x)`, `none` | An optional |
 | `ok(v)`, `err(e)` | A result ([errors](./errors#handling-both-cases-with-match)) |
+
+To ask about one pattern only, write `x is P`. It is a `bool`: `c is 'a'..'{'`, `name is "GET" | "HEAD"`, `s is .Circle(r: 0)`. As a condition of an `if` it may also bind names, as above.
 
 `match` can also test several values at once (`match a, b { ... }`) with comma-separated patterns on each arm. A missing case does not compile:
 
