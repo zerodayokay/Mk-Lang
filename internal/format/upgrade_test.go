@@ -179,8 +179,8 @@ func TestUpgradeConditions(t *testing.T) {
 		{"a loop", "for a {\n    if b {\n        C()\n    }\n}", ""},
 	})
 	runUp(t, V014, []upCase{
-		{"&& needs no version", "if a {\n    if b {\n        C()\n    }\n}", "if a && b {\n    C()\n}"},
-		{"a comma does", "if x := A() {\n    if b {\n        C()\n    }\n}", ""},
+		{"an older package keeps its nested ifs", "if a {\n    if b {\n        C()\n    }\n}", ""},
+		{"and has no comma", "if x := A() {\n    if b {\n        C()\n    }\n}", ""},
 	})
 }
 

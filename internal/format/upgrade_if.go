@@ -158,7 +158,13 @@ func (t tree) commaTests(l *ast.CondList) []edit {
 	return es
 }
 
+// nestedIfs joins x and the if alone in its body, from 0.16 on. An older mk
+// lowers the body of `if target.os == "windows" && x` for every target, where
+// it skips that of the nested form, so an `&&` too waits for the version.
 func (t tree) nestedIfs(x, in *ast.IfStmt, v Version) []edit {
+	if !v.AtLeast(V016) {
+		return nil
+	}
 	open, end := in.Then.Sp.Start, x.Then.Sp.End
 	if t.comment(x.Sp.Start, open) || t.comment(in.Sp.End, end) {
 		return nil
@@ -180,8 +186,6 @@ func (t tree) nestedIfs(x, in *ast.IfStmt, v Version) []edit {
 		if isOr(b) {
 			join, after = join+"(", ")"
 		}
-	} else if !v.AtLeast(V016) {
-		return nil
 	}
 	sa, sb := a.Span(), b.Span()
 	head := t.text[t.lineStart(x.Sp.Start):sa.End] + before + join + t.text[sb.Start:open] + after + "{"

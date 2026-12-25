@@ -173,7 +173,7 @@ It also writes the short form where a longer one means the same:
 |---|---|---|
 | Three or more lines in a row that begin with `try`, or assign from a call that does, and bind no name | One `try { }` around them, without the word on each line | 0.16 |
 | A `try { }` of one or two lines | The lines, each with its `try` | |
-| `if a { if b { … } }`, where neither has an `else` and nothing else stands in the outer body | `if a && b { … }`, with parentheses around a test that is an "or"; `if a, b { … }` when one of them binds a name | 0.16 for the comma |
+| `if a { if b { … } }`, where neither has an `else` and nothing else stands in the outer body | `if a && b { … }`, with parentheses around a test that is an "or"; `if a, b { … }` when one of them binds a name | 0.16 |
 | `if a, b` between two tests that bind no name | `if a && b` | |
 | `if c { return x }` on three lines (also `fail`, `break`, `continue`), with no `else` | One line, when it fits in 100 columns; three lines when it does not | |
 | `Point(x: x)`, `(x: x)` | `Point(x)`, `(x)` | 0.14 |
